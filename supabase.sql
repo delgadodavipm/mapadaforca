@@ -1,0 +1,606 @@
+-- =====================================================================
+--  MAPA DA FORÇA • OPERAÇÕES  —  Banco de dados (Supabase / PostgreSQL)
+--  Cole TUDO no "SQL Editor" do Supabase e clique em RUN (uma vez só).
+--  Pode rodar de novo sem perder dados: o script é idempotente.
+-- =====================================================================
+
+create extension if not exists pgcrypto;
+
+-- ---------------------------------------------------------------------
+-- 1. PERFIS (quem tem acesso ao painel de comando)
+--    papel: pendente | comando | admin | bloqueado
+--    O PRIMEIRO usuário cadastrado vira ADMIN automaticamente.
+-- ---------------------------------------------------------------------
+create table if not exists public.perfis (
+  id          uuid primary key references auth.users(id) on delete cascade,
+  nome        text not null default '',
+  posto       text not null default '',
+  matricula   text not null default '',
+  telefone    text not null default '',
+  papel       text not null default 'pendente'
+              check (papel in ('pendente','comando','admin','bloqueado')),
+  criado_em   timestamptz not null default now()
+);
+
+create or replace function public.papel_atual() returns text
+language sql stable security definer set search_path = public as $$
+  select papel from public.perfis where id = auth.uid()
+$$;
+
+create or replace function public.is_staff() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select papel in ('comando','admin') from public.perfis where id = auth.uid()), false)
+$$;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select papel = 'admin' from public.perfis where id = auth.uid()), false)
+$$;
+
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.perfis (id, nome, posto, matricula, telefone, papel)
+  values (
+    new.id,
+    left(coalesce(new.raw_user_meta_data->>'nome', ''), 80),
+    left(coalesce(new.raw_user_meta_data->>'posto', ''), 20),
+    left(coalesce(new.raw_user_meta_data->>'matricula', ''), 20),
+    left(coalesce(new.raw_user_meta_data->>'telefone', ''), 20),
+    case when exists (select 1 from public.perfis where papel = 'admin') then 'pendente' else 'admin' end
+  )
+  on conflict (id) do nothing;
+  return new;
+end $$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ---------------------------------------------------------------------
+-- 2. SERVIÇOS (cada turno de cada operação)
+-- ---------------------------------------------------------------------
+create or replace function public.gen_codigo() returns text
+language plpgsql volatile as $$
+declare
+  alfabeto text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';  -- sem 0/O, 1/I
+  r text := '';
+  b bytea := gen_random_bytes(6);
+begin
+  for i in 0..5 loop
+    r := r || substr(alfabeto, (get_byte(b, i) % 32) + 1, 1);
+  end loop;
+  return r;
+end $$;
+
+create table if not exists public.servicos (
+  id            uuid primary key default gen_random_uuid(),
+  operacao      text not null,
+  data          date not null,
+  turno         text not null default '2º TURNO',
+  horario       text not null default '23h às 06h',
+  pr            text not null default '',
+  cpa_resp      text not null default '',
+  coord         text not null default '',
+  cmt_operacao  text not null default '',
+  cpo           text not null default '',
+  setores       text[] not null default '{}',
+  codigos       jsonb  not null default '[
+     {"c":"1/0","d":"","t":"neutro"},{"c":"1/1","d":"","t":"neutro"},
+     {"c":"1/2","d":"","t":"neutro"},{"c":"1/3","d":"","t":"neutro"},
+     {"c":"1/4","d":"","t":"neutro"},{"c":"1/5","d":"","t":"neutro"},
+     {"c":"1/6","d":"","t":"neutro"},{"c":"1/7","d":"","t":"neutro"},
+     {"c":"1/8","d":"","t":"neutro"},{"c":"1/9","d":"","t":"neutro"}]'::jsonb,
+  produtividade jsonb  not null default '{}'::jsonb,
+  info          text not null default '',
+  codigo        text not null unique default public.gen_codigo(),
+  estado        text not null default 'fechado'
+                check (estado in ('aberto','fechado','encerrado')),
+  criado_por    uuid default auth.uid(),
+  criado_em     timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- 3. VIATURAS / GUARNIÇÕES
+-- ---------------------------------------------------------------------
+create table if not exists public.viaturas (
+  id            uuid primary key default gen_random_uuid(),
+  servico_id    uuid not null references public.servicos(id) on delete cascade,
+  prefixo       text not null check (length(trim(prefixo)) between 1 and 40),
+  tipo          text not null default 'VTR',
+  qtd           int  not null default 1 check (qtd between 1 and 50),
+  opm           text not null default '',
+  comando       text not null default '',
+  setor         text not null default '',
+  missao        text not null default '',
+  integrantes   jsonb not null default '[]'::jsonb,
+  obs           text not null default '',
+  status        text not null default '',
+  status_obs    text not null default '',
+  status_em     timestamptz,
+  ordem         int  not null default 0,
+  origem        text not null default 'comando',
+  token         uuid not null default gen_random_uuid(),
+  criado_em     timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+create unique index if not exists viaturas_prefixo_unico
+  on public.viaturas (servico_id, upper(regexp_replace(prefixo, '\s', '', 'g')));
+create index if not exists viaturas_servico on public.viaturas (servico_id);
+create unique index if not exists viaturas_token on public.viaturas (token);
+
+-- ---------------------------------------------------------------------
+-- 4. EVENTOS (histórico de status/destinos de cada VTR)
+-- ---------------------------------------------------------------------
+create table if not exists public.eventos (
+  id          bigint generated always as identity primary key,
+  servico_id  uuid not null references public.servicos(id) on delete cascade,
+  viatura_id  uuid references public.viaturas(id) on delete cascade,
+  codigo      text not null default '',
+  obs         text not null default '',
+  autor       text not null default '',
+  em          timestamptz not null default now()
+);
+create index if not exists eventos_servico on public.eventos (servico_id, em desc);
+
+-- ---------------------------------------------------------------------
+-- 5. CADASTRO DE POLICIAIS (autopreenchimento pela matrícula)
+--    Nunca fica exposto: só o comando lê; o PM só consegue buscar
+--    a SUA matrícula, e apenas com o código de um serviço ativo.
+-- ---------------------------------------------------------------------
+create table if not exists public.policiais (
+  matricula     text primary key,
+  nome          text not null default '',
+  nome_guerra   text not null default '',
+  posto         text not null default '',
+  telefone      text not null default '',
+  atualizado_em timestamptz not null default now()
+);
+alter table public.policiais add column if not exists quadro   text not null default '';
+alter table public.policiais add column if not exists opm      text not null default '';
+alter table public.policiais add column if not exists opm_data text not null default '';
+alter table public.policiais add column if not exists fonte    text not null default '';
+
+-- Efetivo ativo do Portal da Transparência (nome completo + graduação).
+-- Não tem CI: serve para achar o PM pelo nome quando a CI ainda não é conhecida.
+create table if not exists public.efetivo (
+  id        bigint generated always as identity primary key,
+  nome      text not null,
+  posto     text not null default '',
+  lotacao   text not null default '',
+  busca     text not null default ''
+);
+create index if not exists efetivo_busca on public.efetivo (busca text_pattern_ops);
+
+-- ---------------------------------------------------------------------
+-- 6. FUNÇÕES AUXILIARES
+-- ---------------------------------------------------------------------
+create or replace function public.touch() returns trigger
+language plpgsql as $$ begin new.atualizado_em := now(); return new; end $$;
+
+drop trigger if exists servicos_touch on public.servicos;
+create trigger servicos_touch before update on public.servicos
+  for each row execute function public.touch();
+drop trigger if exists viaturas_touch on public.viaturas;
+create trigger viaturas_touch before update on public.viaturas
+  for each row execute function public.touch();
+
+-- Normaliza a lista de integrantes (limites de tamanho, só campos esperados)
+create or replace function public.limpa_integrantes(j jsonb) returns jsonb
+language sql immutable as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'posto',     left(upper(trim(coalesce(e->>'posto',''))), 12),
+      'nome',      left(upper(trim(coalesce(e->>'nome',''))), 60),
+      'nome_completo', left(upper(trim(coalesce(e->>'nome_completo',''))), 90),
+      'matricula', left(regexp_replace(coalesce(e->>'matricula',''), '[^0-9A-Za-z]', '', 'g'), 15),
+      'telefone',  left(regexp_replace(coalesce(e->>'telefone',''), '[^0-9]', '', 'g'), 13),
+      'cmt',       coalesce((e->>'cmt')::boolean, false)
+    ) order by ord), '[]'::jsonb)
+  from jsonb_array_elements(case when jsonb_typeof(j) = 'array' then j else '[]'::jsonb end)
+       with ordinality as t(e, ord)
+  where ord <= 15 and trim(coalesce(e->>'nome','')) <> ''
+$$;
+
+-- Matrícula que já está em OUTRA viatura do mesmo serviço (ou null)
+create or replace function public.conflito_matricula(p_servico uuid, p_excluir uuid, p_integ jsonb)
+returns text language sql stable security definer set search_path = public as $$
+  select n.e->>'matricula' || ' (' || (n.e->>'posto') || ' ' || (n.e->>'nome') || ') já está na VTR ' || v.prefixo
+  from jsonb_array_elements(p_integ) n(e)
+  join public.viaturas v on v.servico_id = p_servico and v.id is distinct from p_excluir
+  join lateral jsonb_array_elements(v.integrantes) o(e) on true
+  where coalesce(n.e->>'matricula','') <> '' and o.e->>'matricula' = n.e->>'matricula'
+  limit 1
+$$;
+
+-- Aprende com cada cadastro: guarda nome/posto/telefone por matrícula
+create or replace function public.aprende_policiais() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare e jsonb;
+begin
+  for e in select * from jsonb_array_elements(new.integrantes) loop
+    if coalesce(e->>'matricula','') <> '' then
+      insert into public.policiais as p (matricula, nome, nome_guerra, posto, telefone)
+      values (e->>'matricula', coalesce(e->>'nome_completo',''), coalesce(e->>'nome',''), coalesce(e->>'posto',''), coalesce(e->>'telefone',''))
+      on conflict (matricula) do update set
+        nome          = case when p.nome = '' then excluded.nome else p.nome end,
+        nome_guerra   = case when p.nome_guerra = '' then excluded.nome_guerra else p.nome_guerra end,
+        posto         = case when excluded.posto <> '' then excluded.posto else p.posto end,
+        telefone      = case when excluded.telefone <> '' then excluded.telefone else p.telefone end,
+        atualizado_em = now();
+    end if;
+  end loop;
+  return new;
+end $$;
+
+drop trigger if exists viaturas_aprende on public.viaturas;
+create trigger viaturas_aprende after insert or update of integrantes on public.viaturas
+  for each row execute function public.aprende_policiais();
+
+-- Dados de um serviço que podem ser vistos por quem tem o código
+create or replace function public.servico_publico(s public.servicos) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'id', s.id, 'operacao', s.operacao, 'data', s.data, 'turno', s.turno,
+    'horario', s.horario, 'pr', s.pr, 'setores', to_jsonb(s.setores),
+    'codigos', s.codigos, 'estado', s.estado, 'codigo', s.codigo)
+$$;
+
+-- ---------------------------------------------------------------------
+-- 7. FUNÇÕES PÚBLICAS (usadas pelo PM sem login, com código/token)
+-- ---------------------------------------------------------------------
+create or replace function public.pub_servico(p_codigo text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare s public.servicos;
+begin
+  select * into s from public.servicos where codigo = upper(trim(p_codigo));
+  if not found or s.estado = 'encerrado' then
+    raise exception 'Código inválido ou serviço encerrado.';
+  end if;
+  return public.servico_publico(s);
+end $$;
+
+create or replace function public.pub_lookup(p_codigo text, p_matricula text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare p public.policiais;
+begin
+  if not exists (select 1 from public.servicos where codigo = upper(trim(p_codigo)) and estado <> 'encerrado') then
+    return null;
+  end if;
+  select * into p from public.policiais
+   where matricula = regexp_replace(coalesce(p_matricula,''), '[^0-9A-Za-z]', '', 'g');
+  if not found then return null; end if;
+  return jsonb_build_object('nome', coalesce(nullif(p.nome_guerra,''), ''), 'nome_completo', p.nome, 'posto', p.posto, 'opm', p.opm);
+end $$;
+
+-- Busca pelo nome completo no efetivo do Portal da Transparência
+create or replace function public.pub_busca_nome(p_codigo text, p_q text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare q text := upper(trim(translate(coalesce(p_q,''),
+  'áàâãäéèêëíìîïóòôõöúùûüçÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ',
+  'aaaaaeeeeiiiiooooouuuucAAAAAEEEEIIIIOOOOOUUUUC')));
+  w text; cond text := '';
+begin
+  if not public.is_staff() and not exists (select 1 from public.servicos where codigo = upper(trim(p_codigo)) and estado <> 'encerrado') then
+    return '[]'::jsonb;
+  end if;
+  if length(q) < 4 then return '[]'::jsonb; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('nome', nome, 'posto', posto, 'lotacao', lotacao))
+    from (
+      select nome, posto, lotacao from public.efetivo e
+      where (select bool_and(e.busca like '%' || x || '%') from unnest(string_to_array(q, ' ')) x where x <> '')
+      order by (e.busca like q || '%') desc, nome
+      limit 8
+    ) t), '[]'::jsonb);
+end $$;
+
+create or replace function public.pub_submit(p_codigo text, p_dados jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  s public.servicos;
+  v public.viaturas;
+  integ jsonb := public.limpa_integrantes(p_dados->'integrantes');
+  conflito text;
+begin
+  select * into s from public.servicos where codigo = upper(trim(p_codigo));
+  if not found then raise exception 'Código inválido.'; end if;
+  if s.estado <> 'aberto' then raise exception 'O preenchimento está fechado. Fale com o comando da operação.'; end if;
+  if trim(coalesce(p_dados->>'prefixo','')) = '' then raise exception 'Informe o prefixo da viatura.'; end if;
+  if jsonb_array_length(integ) = 0 then raise exception 'Informe ao menos um integrante.'; end if;
+  if exists (select 1 from public.viaturas where servico_id = s.id
+             and upper(regexp_replace(prefixo,'\s','','g')) = upper(regexp_replace(p_dados->>'prefixo','\s','','g'))) then
+    raise exception 'A VTR % já foi cadastrada neste serviço. Se precisar corrigir, use o link de edição ou fale com o comando.', upper(trim(p_dados->>'prefixo'));
+  end if;
+  conflito := public.conflito_matricula(s.id, null, integ);
+  if conflito is not null then raise exception 'Matrícula %', conflito; end if;
+
+  insert into public.viaturas (servico_id, prefixo, tipo, qtd, opm, comando, setor, missao, integrantes, obs, origem, horario, modalidade)
+  values (s.id,
+    left(upper(trim(p_dados->>'prefixo')), 40),
+    left(upper(coalesce(nullif(trim(p_dados->>'tipo'),''),'VTR')), 15),
+    greatest(1, least(50, coalesce((p_dados->>'qtd')::int, 1))),
+    left(upper(trim(coalesce(p_dados->>'opm',''))), 40),
+    left(upper(trim(coalesce(p_dados->>'comando',''))), 40),
+    left(upper(trim(coalesce(p_dados->>'setor',''))), 80),
+    left(upper(trim(coalesce(p_dados->>'missao',''))), 80),
+    integ,
+    left(trim(coalesce(p_dados->>'obs','')), 300),
+    'publico',
+    left(trim(coalesce(p_dados->>'horario','')), 30),
+    left(upper(trim(coalesce(p_dados->>'modalidade',''))), 30))
+  returning * into v;
+
+  insert into public.eventos (servico_id, viatura_id, codigo, obs, autor)
+  values (s.id, v.id, 'CADASTRO', 'Cadastrada pela guarnição', 'GU ' || v.prefixo);
+
+  return jsonb_build_object('id', v.id, 'token', v.token);
+end $$;
+
+create or replace function public.pub_get(p_token uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v public.viaturas; s public.servicos;
+begin
+  select * into v from public.viaturas where token = p_token;
+  if not found then raise exception 'Cadastro não encontrado (pode ter sido removido pelo comando).'; end if;
+  select * into s from public.servicos where id = v.servico_id;
+  if s.estado = 'encerrado' then raise exception 'Serviço encerrado.'; end if;
+  return jsonb_build_object(
+    'servico', public.servico_publico(s),
+    'viatura', to_jsonb(v) - 'token');
+end $$;
+
+create or replace function public.pub_update(p_token uuid, p_dados jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v public.viaturas; s public.servicos;
+  integ jsonb := public.limpa_integrantes(p_dados->'integrantes');
+  conflito text;
+begin
+  select * into v from public.viaturas where token = p_token;
+  if not found then raise exception 'Cadastro não encontrado.'; end if;
+  select * into s from public.servicos where id = v.servico_id;
+  if s.estado <> 'aberto' then raise exception 'O preenchimento está fechado. Alterações só pelo comando.'; end if;
+  if trim(coalesce(p_dados->>'prefixo','')) = '' then raise exception 'Informe o prefixo da viatura.'; end if;
+  if jsonb_array_length(integ) = 0 then raise exception 'Informe ao menos um integrante.'; end if;
+  if exists (select 1 from public.viaturas where servico_id = s.id and id <> v.id
+             and upper(regexp_replace(prefixo,'\s','','g')) = upper(regexp_replace(p_dados->>'prefixo','\s','','g'))) then
+    raise exception 'Já existe outra VTR % neste serviço.', upper(trim(p_dados->>'prefixo'));
+  end if;
+  conflito := public.conflito_matricula(s.id, v.id, integ);
+  if conflito is not null then raise exception 'Matrícula %', conflito; end if;
+
+  update public.viaturas set
+    prefixo = left(upper(trim(p_dados->>'prefixo')), 40),
+    tipo    = left(upper(coalesce(nullif(trim(p_dados->>'tipo'),''),'VTR')), 15),
+    qtd     = greatest(1, least(50, coalesce((p_dados->>'qtd')::int, 1))),
+    opm     = left(upper(trim(coalesce(p_dados->>'opm',''))), 40),
+    comando = left(upper(trim(coalesce(p_dados->>'comando',''))), 40),
+    setor   = left(upper(trim(coalesce(p_dados->>'setor',''))), 80),
+    missao  = left(upper(trim(coalesce(p_dados->>'missao',''))), 80),
+    integrantes = integ,
+    obs     = left(trim(coalesce(p_dados->>'obs','')), 300),
+    horario = left(trim(coalesce(p_dados->>'horario','')), 30),
+    modalidade = left(upper(trim(coalesce(p_dados->>'modalidade',''))), 30)
+  where id = v.id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Status / destino: comando a qualquer momento; guarnição pelo token
+create or replace function public.set_status(p_viatura uuid, p_token uuid, p_codigo text, p_obs text)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare v public.viaturas; s public.servicos; autor text;
+begin
+  if public.is_staff() and p_viatura is not null then
+    select * into v from public.viaturas where id = p_viatura;
+    select coalesce(nullif(trim(posto || ' ' || nome), ''), 'COMANDO') into autor from public.perfis where id = auth.uid();
+  else
+    select * into v from public.viaturas where token = p_token;
+    autor := 'GU ' || coalesce(v.prefixo, '');
+  end if;
+  if v.id is null then raise exception 'Viatura não encontrada.'; end if;
+  select * into s from public.servicos where id = v.servico_id;
+  if s.estado = 'encerrado' then raise exception 'Serviço encerrado.'; end if;
+
+  update public.viaturas set
+    status = left(trim(coalesce(p_codigo,'')), 12),
+    status_obs = left(trim(coalesce(p_obs,'')), 160),
+    status_em = now()
+  where id = v.id;
+
+  insert into public.eventos (servico_id, viatura_id, codigo, obs, autor)
+  values (s.id, v.id, left(trim(coalesce(p_codigo,'')), 12), left(trim(coalesce(p_obs,'')), 160), autor);
+  return jsonb_build_object('ok', true, 'em', now());
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 8. SEGURANÇA (RLS) — ninguém lê nada sem ser comando/admin
+-- ---------------------------------------------------------------------
+alter table public.perfis    enable row level security;
+alter table public.servicos  enable row level security;
+alter table public.viaturas  enable row level security;
+alter table public.eventos   enable row level security;
+alter table public.policiais enable row level security;
+alter table public.efetivo   enable row level security;
+
+drop policy if exists efetivo_sel on public.efetivo;
+create policy efetivo_sel on public.efetivo for select using (public.is_staff());
+drop policy if exists efetivo_adm on public.efetivo;
+create policy efetivo_adm on public.efetivo for all using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists perfis_sel on public.perfis;
+create policy perfis_sel on public.perfis for select using (id = auth.uid() or public.is_admin());
+drop policy if exists perfis_upd on public.perfis;
+create policy perfis_upd on public.perfis for update using (public.is_admin()) with check (public.is_admin());
+drop policy if exists perfis_del on public.perfis;
+create policy perfis_del on public.perfis for delete using (public.is_admin() and id <> auth.uid());
+
+drop policy if exists servicos_sel on public.servicos;
+create policy servicos_sel on public.servicos for select using (public.is_staff());
+drop policy if exists servicos_ins on public.servicos;
+create policy servicos_ins on public.servicos for insert with check (public.is_staff());
+drop policy if exists servicos_upd on public.servicos;
+create policy servicos_upd on public.servicos for update using (public.is_staff()) with check (public.is_staff());
+drop policy if exists servicos_del on public.servicos;
+create policy servicos_del on public.servicos for delete using (public.is_admin());
+
+drop policy if exists viaturas_all on public.viaturas;
+create policy viaturas_all on public.viaturas for all using (public.is_staff()) with check (public.is_staff());
+
+drop policy if exists eventos_sel on public.eventos;
+create policy eventos_sel on public.eventos for select using (public.is_staff());
+drop policy if exists eventos_ins on public.eventos;
+create policy eventos_ins on public.eventos for insert with check (public.is_staff());
+
+drop policy if exists policiais_sel on public.policiais;
+create policy policiais_sel on public.policiais for select using (public.is_staff());
+drop policy if exists policiais_adm on public.policiais;
+create policy policiais_adm on public.policiais for all using (public.is_admin()) with check (public.is_admin());
+
+-- Permissões das funções
+revoke all on function public.pub_servico(text)            from public;
+revoke all on function public.pub_lookup(text, text)       from public;
+revoke all on function public.pub_submit(text, jsonb)      from public;
+revoke all on function public.pub_get(uuid)                from public;
+revoke all on function public.pub_update(uuid, jsonb)      from public;
+revoke all on function public.set_status(uuid, uuid, text, text) from public;
+revoke all on function public.conflito_matricula(uuid, uuid, jsonb) from public;
+grant execute on function public.pub_servico(text)         to anon, authenticated;
+grant execute on function public.pub_lookup(text, text)    to anon, authenticated;
+revoke all on function public.pub_busca_nome(text, text)   from public;
+grant execute on function public.pub_busca_nome(text, text) to anon, authenticated;
+grant execute on function public.pub_submit(text, jsonb)   to anon, authenticated;
+grant execute on function public.pub_get(uuid)             to anon, authenticated;
+grant execute on function public.pub_update(uuid, jsonb)   to anon, authenticated;
+grant execute on function public.set_status(uuid, uuid, text, text) to anon, authenticated;
+grant execute on function public.conflito_matricula(uuid, uuid, jsonb) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 9. TEMPO REAL (o painel atualiza sozinho)
+-- ---------------------------------------------------------------------
+do $$
+begin
+  begin alter publication supabase_realtime add table public.servicos;  exception when others then null; end;
+  begin alter publication supabase_realtime add table public.viaturas;  exception when others then null; end;
+  begin alter publication supabase_realtime add table public.eventos;   exception when others then null; end;
+end $$;
+
+
+-- ---------------------------------------------------------------------
+-- 10. COMANDO E CONTROLE: roteiro, previsão, mapa, ocorrências, modelos
+-- ---------------------------------------------------------------------
+alter table public.servicos add column if not exists previsto    jsonb not null default '[]'::jsonb;
+alter table public.servicos add column if not exists roteiro     jsonb not null default '[]'::jsonb;
+alter table public.servicos add column if not exists pontos      jsonb not null default '[]'::jsonb;
+alter table public.servicos add column if not exists contatos    jsonb not null default '[]'::jsonb;
+alter table public.servicos add column if not exists materiais   jsonb not null default '{}'::jsonb;
+alter table public.servicos add column if not exists observacoes jsonb not null default '{}'::jsonb;
+alter table public.servicos add column if not exists extras      jsonb not null default '{}'::jsonb;
+
+alter table public.viaturas add column if not exists lat      double precision;
+alter table public.viaturas add column if not exists lng      double precision;
+alter table public.viaturas add column if not exists pos_prec real;
+alter table public.viaturas add column if not exists pos_em   timestamptz;
+
+create table if not exists public.registros (
+  id          bigint generated always as identity primary key,
+  servico_id  uuid not null references public.servicos(id) on delete cascade,
+  tipo        text not null check (tipo in ('ocorrencia','falta','atraso','nota')),
+  dados       jsonb not null default '{}'::jsonb,
+  autor       text not null default '',
+  criado_em   timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+create index if not exists registros_servico on public.registros (servico_id, criado_em desc);
+drop trigger if exists registros_touch on public.registros;
+create trigger registros_touch before update on public.registros for each row execute function public.touch();
+
+create table if not exists public.posicoes (
+  id          bigint generated always as identity primary key,
+  servico_id  uuid not null references public.servicos(id) on delete cascade,
+  viatura_id  uuid not null references public.viaturas(id) on delete cascade,
+  lat double precision not null, lng double precision not null, prec real,
+  em          timestamptz not null default now()
+);
+create index if not exists posicoes_vtr on public.posicoes (viatura_id, em desc);
+
+create table if not exists public.modelos (
+  id          uuid primary key default gen_random_uuid(),
+  nome        text not null,
+  dados       jsonb not null default '{}'::jsonb,
+  atualizado_em timestamptz not null default now()
+);
+
+alter table public.registros enable row level security;
+alter table public.posicoes  enable row level security;
+alter table public.modelos   enable row level security;
+drop policy if exists registros_all on public.registros;
+create policy registros_all on public.registros for all using (public.is_staff()) with check (public.is_staff());
+drop policy if exists posicoes_sel on public.posicoes;
+create policy posicoes_sel on public.posicoes for select using (public.is_staff());
+drop policy if exists modelos_all on public.modelos;
+create policy modelos_all on public.modelos for all using (public.is_staff()) with check (public.is_staff());
+
+-- Posição enviada pela guarnição (link da VTR) ou pelo comando
+create or replace function public.pub_posicao(p_token uuid, p_lat double precision, p_lng double precision, p_prec real)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare v public.viaturas; s public.servicos;
+begin
+  select * into v from public.viaturas where token = p_token;
+  if not found then raise exception 'Viatura não encontrada.'; end if;
+  select * into s from public.servicos where id = v.servico_id;
+  if s.estado = 'encerrado' then raise exception 'Serviço encerrado.'; end if;
+  if p_lat is null or p_lng is null or abs(p_lat) > 90 or abs(p_lng) > 180 then raise exception 'Posição inválida.'; end if;
+  if v.pos_em is not null and v.pos_em > now() - interval '20 seconds' then return jsonb_build_object('ok', true, 'ignorado', true); end if;
+  update public.viaturas set lat = p_lat, lng = p_lng, pos_prec = p_prec, pos_em = now() where id = v.id;
+  insert into public.posicoes (servico_id, viatura_id, lat, lng, prec) values (s.id, v.id, p_lat, p_lng, p_prec);
+  return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.pub_posicao(uuid, double precision, double precision, real) from public;
+grant execute on function public.pub_posicao(uuid, double precision, double precision, real) to anon, authenticated;
+
+do $$
+begin
+  begin alter publication supabase_realtime add table public.registros; exception when others then null; end;
+end $$;
+
+
+-- ---------------------------------------------------------------------
+-- 11. SERVIÇO ORDINÁRIO E PRODUTIVIDADE POR GUARNIÇÃO
+-- ---------------------------------------------------------------------
+alter table public.viaturas add column if not exists horario text not null default '';
+alter table public.viaturas add column if not exists modalidade text not null default '';
+alter table public.viaturas add column if not exists produtividade jsonb not null default '{}'::jsonb;
+alter table public.registros drop constraint if exists registros_tipo_check;
+alter table public.registros add constraint registros_tipo_check
+  check (tipo in ('ocorrencia','falta','atraso','dispensa','funcao','nao_montada','nota'));
+
+-- A guarnição lança a produtividade da própria VTR pelo link
+create or replace function public.pub_prod(p_token uuid, p_dados jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare v public.viaturas; s public.servicos; limpo jsonb := '{}'::jsonb; k text; val text;
+begin
+  select * into v from public.viaturas where token = p_token;
+  if not found then raise exception 'Viatura não encontrada.'; end if;
+  select * into s from public.servicos where id = v.servico_id;
+  if s.estado = 'encerrado' then raise exception 'Serviço encerrado.'; end if;
+  for k, val in select key, value #>> '{}' from jsonb_each(coalesce(p_dados, '{}'::jsonb)) loop
+    if k ~ '^[a-z_]{1,30}$' and val ~ '^[0-9]{1,6}$' and val::int > 0 then limpo := limpo || jsonb_build_object(k, val::int); end if;
+  end loop;
+  update public.viaturas set produtividade = limpo where id = v.id;
+  return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.pub_prod(uuid, jsonb) from public;
+grant execute on function public.pub_prod(uuid, jsonb) to anon, authenticated;
+
+-- FIM. Depois de rodar: abra a página, clique em "Comando" > "Criar conta".
+-- A primeira conta criada vira ADMINISTRADOR.
+
+-- ---------------------------------------------------------------------
+-- 12. PERMISSÕES DA API (projetos novos não expõem tabelas automaticamente)
+--     O acesso real continua controlado pelas regras RLS acima.
+-- ---------------------------------------------------------------------
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
