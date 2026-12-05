@@ -2642,6 +2642,9 @@ details.pg[open] summary{margin-bottom:4px}
 .obsBan svg{color:var(--acc);flex:none}
 .cartVtr{font-size:14px;padding:8px 10px;border-radius:var(--rc);background:var(--bg2)}
 .dlist{margin:6px 0 10px;padding-left:18px;font-size:14px}.dlist li{margin:5px 0}
+#cpFixo{position:fixed;left:0;right:0;top:0;z-index:4500;display:flex;gap:10px;align-items:center;padding:10px 14px calc(10px) 14px;padding-top:max(10px,env(safe-area-inset-top));background:#b7832f;color:#fff;font-size:14px;box-shadow:0 2px 10px #0006}
+#cpFixo.urg{background:#c53030}#cpFixo .btn{background:#fff;color:#111;border-color:#fff;flex:none}
+body.comFixo{padding-top:62px}
 </style>
 </head>
 <body>
@@ -3629,7 +3632,7 @@ function formVtr(v, srv, staff) {
       <div id="qtdBox" class="${tipo === "MOTO" || tipo === "OUTRO" ? "" : "hide"}"><label class="f">Quantidade de veículos</label><input name="qtd" type="number" min="1" max="50" inputmode="numeric" value="${esc(v.qtd || 1)}"></div>
       <div><label class="f">OPM de origem *</label><input name="opm" class="up" list="dlOpm" autocomplete="off" placeholder="Ex.: 24ª CICOM" value="${esc(N(v.opm || ""))}"></div>
       <div><label class="f">Grande comando</label><select name="comando"><option value="">— selecione —</option>${COMANDOS.map(c => `<option ${c === up(v.comando) ? "selected" : ""}>${c}</option>`).join("")}${v.comando && !COMANDOS.includes(up(v.comando)) ? `<option selected>${esc(N(up(v.comando)))}</option>` : ""}</select></div>
-      <div><label class="f">Setor de atuação${v.setor_fixo && !staff ? " (definido pelo comando)" : ""}</label><input name="setor" class="up" list="dlSetor" autocomplete="off" ${v.setor_fixo && !staff ? "readonly" : ""} placeholder="${setores.length ? "Escolha ou digite" : "Ex.: ORLA DO CENTRO"}" value="${esc(N(v.setor || ""))}">
+      <div><label class="f">Setor de atuação${!staff ? " (definido pelo comando)" : ""}</label><input name="setor" class="up" list="dlSetor" autocomplete="off" ${!staff ? `readonly placeholder="Aguardando o comando"` : `placeholder="${setores.length ? "Escolha ou digite" : "Ex.: ORLA DO CENTRO"}"`} value="${esc(N(v.setor || ""))}">
         ${staff ? `<label class="chk" style="min-height:0"><input type="checkbox" name="setor_fixo" ${v.setor_fixo ? "checked" : ""}> Setor definido pelo comando (a guarnição não altera)</label>` : ""}</div>
       <div><label class="f">Função da VTR</label><input name="missao" class="up" list="dlMissao" autocomplete="off" placeholder="Ex.: VTR DE ÁREA" value="${esc(N(v.missao || ""))}"></div>
       <div><label class="f">Serviço</label><div class="seg" id="modSeg">${[["ORDINÁRIO", "Ordinário"], ["SEG", "SEG (extra gratificado)"]].map(([k, l]) => `<button type="button" data-mod="${k}" class="${(ehSeg(v) ? "SEG" : "ORDINÁRIO") === k ? "on" : ""}">${l}</button>`).join("")}</div>
@@ -3814,7 +3817,7 @@ async function telaMinhaVtr(app, token) {
       <button class="stbtn ${ci.t}" id="stAt"><span class="cd">${esc(v.status || "—")}</span><span class="ob">${esc(v.status_obs || ci.d || "Toque para informar")}</span><span class="tiny">${v.status_em ? hhmm(v.status_em) : ""}</span></button>
       <p class="tiny">Atualize sempre que mudar de situação. O comando vê na hora.</p>
     </div>
-    ${htmlPainelCartao(s, v)}
+    ${htmlPainelCartao(s, v) || (v.setor ? (() => { const pt = (s.pontos || []).find(p => p.tipo === "setor" && up(v.setor).includes(up(p.nome).split(" (")[0])); return `<div class="card cartPub"><div class="row"><span class="sp"><div class="tiny">Setor de atuação definido pelo comando</div><b style="font-size:17px">${esc(N(v.setor))}</b></span>${pt ? `<a class="btn sm" href="${linkRota(pt.lat, pt.lng)}" target="_blank" rel="noopener">${ic("pin")} Rota</a>` : ""}</div></div>`; })() : `<div class="card"><div class="tiny">${ic("pin", 13)} Setor de atuação: aguardando definição do comando.</div></div>`)}
     <div class="card"><h3>${ic("pin")} Localização para o comando</h3>
       ${(() => { const b = gpsBloqueio(s, v); return b ? `<div class="alert">${ic("alert")} ${esc(b)}</div>` : `<label class="chk"><input type="checkbox" id="gpsOn" ${LS.get("mf_gps_" + token, false) ? "checked" : ""}> Compartilhar a localização da VTR</label>
       <button class="btn blk mt" id="btBolso" type="button">${ic("pin")} Modo bolso (tela preta, localização ativa)</button>
@@ -3841,13 +3844,17 @@ async function telaMinhaVtr(app, token) {
   }
   mapaGuarnicao(s, v);
   ligaPainelCartao(s, v, token);
+  { const b = $("#cpFixo"); if (b && !cartaoDaVtr(s, v)) { b.remove(); document.body.classList.remove("comFixo"); } }
   if (GPS._pollT) clearInterval(GPS._pollT);
   const sigCart = JSON.stringify(cartaoDaVtr(s, v));
+  { const mc = cartaoDaVtr(s, v), kSig = "mf_cart_sig_" + token, ant = LS.get(kSig, null), novoSig = mc ? mc.id + "|" + mc.local + "|" + mc.lat + "," + mc.lng : "";
+    if (novoSig && novoSig !== ant) { setTimeout(() => { toast(`Sua VTR foi designada ao cartão-programa ${mc.nome}. Desloque-se para ${mc.local}.`, "err"); if (LS.get("mf_cart_som", true)) { bipCart(3); try { navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 400]); } catch (_) { } } notificaCart(`Cartão-programa ${mc.nome}`, `Desloque-se para ${mc.local}.`); const e = $("#mvCart"); if (e) e.scrollIntoView({ behavior: "smooth", block: "start" }); }, 600); }
+    LS.set(kSig, novoSig); }
   GPS._pollT = setInterval(async () => {
     if (!$("#stAt")) { clearInterval(GPS._pollT); GPS._pollT = null; return; }
     if ($("#modal").innerHTML || document.visibilityState !== "visible" || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "")) return;
     try { const r2 = await S.api.pubGet(token); if (JSON.stringify(cartaoDaVtr(r2.servico, r2.viatura)) !== sigCart) { toast("O comando atualizou o seu cartão-programa.", "ok"); telaMinhaVtr(app, token); } } catch (_) { }
-  }, 90000);
+  }, 60000);
   $("#cpL").onclick = () => copiar(baseUrl() + "?t=" + token);
   $("#gpBtn").onclick = () => { const sh = openModal(`<div class="sh"><h2>Produtividade – ${esc(nomeVtr(v))}</h2><button class="ib" data-x>${ic("x")}</button></div><p class="tiny">Informe o total acumulado da VTR no serviço (não só o novo).</p>${gridProd(v.produtividade || {}, "data-gp")}<button class="btn gold blk mt" id="gpOk">${ic("check")} Salvar</button>`);
     $("#gpOk", sh).onclick = async () => { try { await S.api.pubProd(token, lerGrid(sh, "data-gp")); closeModal(); toast("Produtividade enviada ao comando.", "ok"); telaMinhaVtr(app, token); } catch (x) { toast(errMsg(x), "err"); } }; };
@@ -4241,9 +4248,14 @@ function substituirVtr(v) {
 /* ---- setor de cada viatura definido pelo comando ---- */
 function definirSetor(vs) {
   const s = S.srv, ops = [...new Set([...(s.pontos || []).filter(p => p.tipo === "setor").map(p => up(p.nome)), ...(s.setores || [])])];
-  const sel = v => `<select data-v="${esc(v.id)}"><option value="">— sem setor —</option>${ops.map(o => `<option value="${esc(o)}" ${up(v.setor) === o ? "selected" : ""}>${esc(N(o))}</option>`).join("")}${v.setor && !ops.includes(up(v.setor)) ? `<option selected value="${esc(up(v.setor))}">${esc(N(v.setor))}</option>` : ""}</select>`;
+  const cs = cartoesDe(s);
+  const sel = v => { const mc = cartaoDaVtr(s, v); return `<select data-v="${esc(v.id)}"><option value="">— sem setor —</option>
+    ${cs.length ? `<optgroup label="Cartões-programa">${cs.map(c => { const o = c.vtr_id && c.vtr_id !== v.id ? S.vtrs.find(x => x.id === c.vtr_id) : null; return `<option value="cart:${esc(c.id)}" ${mc && mc.id === c.id ? "selected" : ""}>${esc(c.nome)} – ${esc(c.local)}${o ? " (hoje com " + esc(nomeVtr(o)) + ")" : ""}</option>`; }).join("")}</optgroup>` : ""}
+    ${ops.length ? `<optgroup label="Setores">${ops.map(o => `<option value="${esc(o)}" ${!mc && up(v.setor) === o ? "selected" : ""}>${esc(N(o))}</option>`).join("")}</optgroup>` : ""}
+    ${!mc && v.setor && !ops.includes(up(v.setor)) ? `<option selected value="${esc(up(v.setor))}">${esc(N(v.setor))}</option>` : ""}</select>`; };
   const sh = openModal(`<div class="sh"><h2>${vs.length === 1 ? "Setor da " + esc(nomeVtr(vs[0])) : "Distribuir setores"}</h2><button class="ib" data-x>${ic("x")}</button></div>
-    ${ops.length ? "" : `<div class="alert">${ic("alert")} Nenhum setor cadastrado. Cadastre em Mapa → Editar pontos (tipo Setor).</div>`}
+    ${ops.length || cs.length ? "" : `<div class="alert">${ic("alert")} Nenhum setor nem cartão-programa cadastrado. Crie cartões na aba Cartões ou pontos de setor em Mapa → Editar pontos.</div>`}
+    ${cs.length ? `<p class="tiny" style="margin-top:0">Ao escolher um cartão-programa, a guarnição passa a ver no link o ponto, o perímetro, os horários e os avisos de deslocamento.</p>` : ""}
     <div class="grid" style="gap:8px">${vs.map(v => `<div class="row" style="gap:8px;align-items:center"><b style="min-width:110px">${esc(nomeVtr(v))}</b><span class="tiny" style="min-width:90px">${esc(N(v.opm))}</span><span class="sp">${sel(v)}</span></div>`).join("")}</div>
     <label class="chk mt"><input type="checkbox" id="fix" checked> Fixar: a guarnição não pode trocar o setor</label>
     <div class="row mt"><span class="sp"></span><button class="btn" data-x>Cancelar</button><button class="btn gold" id="ok">${ic("check")} Salvar</button></div>`);
@@ -4252,7 +4264,10 @@ function definirSetor(vs) {
     try {
       for (const el of $$("select[data-v]", sh)) {
         const v = vs.find(x => x.id === el.dataset.v); if (!v) continue;
-        if (up(v.setor) === el.value && !!v.setor_fixo === (fix && !!el.value)) continue;
+        const mc = cartaoDaVtr(S.srv, v);
+        if (el.value.startsWith("cart:")) { const c = cartoesDe(S.srv).find(x => "cart:" + x.id === el.value); if (c && (!mc || mc.id !== c.id)) { await designaVtrCartao(c, v.id); n++; } continue; }
+        if (mc) { await salvaCartoes(cartoesDe(S.srv).map(x => x.vtr_id === v.id ? { ...x, vtr_id: null } : x)); }
+        if (!mc && up(v.setor) === el.value && !!v.setor_fixo === (fix && !!el.value)) continue;
         await S.api.saveViatura({ ...v, setor: el.value, setor_fixo: fix && !!el.value, id: v.id, servico_id: s.id }); n++;
       }
       closeModal(); toast(n ? `Setor atualizado em ${n} viatura(s).` : "Nada mudou.", "ok"); carregaServico(true);
@@ -5419,9 +5434,10 @@ function ligaPainelCartao(s, v, token) {
   const bn = $("#cpNot"); if (bn) bn.onclick = async () => { try { const p = await Notification.requestPermission(); if (p === "granted") { bn.remove(); toast("Notificações ativadas.", "ok"); notificaCart("Mapa da Força", "Você será avisado a cada horário do cartão."); } else toast("Notificação não permitida no navegador.", "err"); } catch (_) { } };
   document.addEventListener("click", () => { try { if (!CART_AV.ctx) CART_AV.ctx = new (window.AudioContext || window.webkitAudioContext)(); CART_AV.ctx.resume(); } catch (_) { } }, { once: true });
   const chave = "mf_cart_av_" + token;
+  ligaPainelCartao._lemb = Date.now() - 240000;
   let ultK = null;
   const tick = () => {
-    if (!$("#mvCart")) { clearInterval(GPS._cartT); GPS._cartT = null; return; }
+    if (!$("#mvCart")) { clearInterval(GPS._cartT); GPS._cartT = null; const b = $("#cpFixo"); if (b) b.remove(); document.body.classList.remove("comFixo"); return; }
     const now = Date.now(), mo = momentoCart(s, c, now), a = mo.atual, p = mo.prox;
     const pos = GPS.pos ? [GPS.pos.coords.latitude, GPS.pos.coords.longitude] : (v.lat ? [v.lat, v.lng] : null);
     const d = pos && c.lat ? distM(pos, [c.lat, c.lng]) : null, dentro = d != null && d <= (c.raio || RAIO_CART);
@@ -5433,6 +5449,19 @@ function ligaPainelCartao(s, v, token) {
       : mo.fase === "lacuna" ? `<div class="cpRot">Intervalo</div><div class="cpAtv" style="font-size:18px">Sem atividade prevista no cartão</div>${p ? `<div class="cpFalta">${esc(atvNome(p))} às ${hmin(p.ini)} • em <b>${fmtFaltaSeg(+p.a - now)}</b></div>` : ""}`
       : mo.fase === "fim" ? `<div class="cpAtv" style="font-size:18px">Quadro de horários cumprido</div>` : `<div class="tiny">Cartão sem horários.</div>`;
     if (d != null) nowEl.insertAdjacentHTML("beforeend", `<div class="cpDist ${dentro ? "ok" : "bad"}">${dentro ? `Dentro do perímetro (${fmtDist(d)} do ponto)` : `Fora do perímetro: ${fmtDist(d)} do ponto`}</div>`);
+    // orientação de deslocamento: barra fixa no topo enquanto a VTR não estiver no ponto
+    const ativoQ = mo.fase === "durante" || mo.fase === "lacuna" || (mo.fase === "antes" && p && +p.a - now < 30 * 60000);
+    const alvoAtv = a || p, localAlvo = alvoAtv && alvoAtv.local ? F(alvoAtv.local) : c.local;
+    const precisa = ativoQ && c.lat && (d == null || !dentro) && mo.fase !== "fim";
+    let bar = $("#cpFixo");
+    if (precisa) {
+      if (!bar) { bar = document.createElement("div"); bar.id = "cpFixo"; document.body.appendChild(bar); document.body.classList.add("comFixo"); }
+      const prcvJa = (a && a.atv === "prcv") || (p && p.atv === "prcv" && +p.a - now < 10 * 60000);
+      bar.className = prcvJa ? "urg" : "";
+      bar.innerHTML = `<span class="sp">${prcvJa ? "Desloque-se para o ponto" : "Seu setor"}: <b>${esc(c.nome)}</b> – ${esc(localAlvo)}${d != null ? ` • a <b>${fmtDist(d)}</b>` : " • ative a localização para ver a distância"}${p && !a ? ` • ${esc(atvNome(p))} às ${hmin(p.ini)}` : a && a.atv === "prcv" ? " • PRCV em andamento" : ""}</span><a class="btn sm" href="${linkRota(c.lat, c.lng)}" target="_blank" rel="noopener">${ic("pin", 14)} Rota</a>`;
+      // lembrete a cada 5 min fora do ponto, com a localização ligada
+      if (d != null && GPS.watch != null && now - (ligaPainelCartao._lemb || 0) > 300000 && (prcvJa || d > (c.raio || RAIO_CART) * 2)) { ligaPainelCartao._lemb = now; avisa(prcvJa ? "Desloque-se para o ponto" : "Fora do setor", `${c.nome}: ${localAlvo} (a ${fmtDist(d)})`, prcvJa); }
+    } else if (bar) { bar.remove(); document.body.classList.remove("comFixo"); }
     // status sugerido para a atividade atual
     const sv = a && atvDe(a).sv, sug = $("#cpSug");
     const atualSt = (S.minhaVtr && S.minhaVtr.status) || v.status || "";
