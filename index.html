@@ -2832,6 +2832,12 @@ function idPMs(str, o = {}) {
   return idPM("", corpo, ci, o);
 }
 const iPM = (i, o) => idPM(i.posto, i.nome, i.matricula, o);
+/* funções de comando em ordem de antiguidade (o mais antigo primeiro) */
+function cmdOrdem(s, rot = {}) {
+  const r = { coord: "Coordenador", cmt_operacao: "Comandante da operação", cpo: "CPO/SA", ...rot };
+  return ["coord", "cmt_operacao", "cpo"].filter(k => String(s[k] || "").trim()).map((k, i) => ({ k, rot: r[k], val: s[k], i }))
+    .sort((a, b) => (antig(a.val) - antig(b.val)) || a.i - b.i);
+}
 const dPM = (d, o) => idPM(d.posto, d.nome, d.ci, o);
 
 function nomeVtr(v) {
@@ -3824,7 +3830,7 @@ function desenhaServico(silencioso) {
   app.innerHTML = `<div class="wrap">
     <div class="row mt noprint" style="align-items:flex-start;flex-wrap:nowrap"><a class="ib" href="#/cmd">${ic("back")}</a>
       <span class="sp srvh" style="min-width:0"><div class="tiny">${ex(s).tipo === "ordinario" ? "Serviço" : ex(s).tipo === "evento" ? "Evento" : "Operação"}</div><h1>${esc(N(up(s.operacao)))}</h1>
-        <dl><div><dt>Data</dt><dd>${esc(fmtDataT(s.data))}</dd></div><div><dt>Turno</dt><dd>${esc(N(s.turno))}, ${esc(s.horario)}</dd></div>${s.pr ? `<div><dt>PR</dt><dd>${esc(N(s.pr))}</dd></div>` : ""}${s.cmt_operacao ? `<div><dt>Comandante</dt><dd>${idPMs(s.cmt_operacao, { fmt: "html" })}</dd></div>` : ""}${s.coord ? `<div><dt>Coordenador</dt><dd>${idPMs(s.coord, { fmt: "html" })}</dd></div>` : ""}</dl></span>
+        <dl><div><dt>Data</dt><dd>${esc(fmtDataT(s.data))}</dd></div><div><dt>Turno</dt><dd>${esc(N(s.turno))}, ${esc(s.horario)}</dd></div>${s.pr ? `<div><dt>PR</dt><dd>${esc(N(s.pr))}</dd></div>` : ""}${cmdOrdem(s, { cmt_operacao: "Comandante" }).map(c => `<div><dt>${c.rot}</dt><dd>${idPMs(c.val, { fmt: "html" })}</dd></div>`).join("")}</dl></span>
       <button class="btn sm" id="edS">${ic("edit")}<span class="hide-m">Dados</span></button></div>
     <div class="card mt noprint">
       <div class="row"><span class="sp"><div class="tiny">Código de acesso das guarnições</div><span class="codebox">${esc(s.codigo)}</span></span>
@@ -4045,9 +4051,7 @@ function textoLista(o) {
   L.push(`*Data:* ${fmtDataT(s.data)}`, `*Turno:* ${N(s.turno)}, ${N(s.horario)}`);
   if (s.pr) L.push(`*Ponto de reunião:* ${N(s.pr)}`);
   if (s.cpa_resp) L.push(`*CPA responsável:* ${N(s.cpa_resp)}`);
-  if (s.coord) L.push(`*Coordenador:* ${idPMs(s.coord)}`);
-  if (s.cmt_operacao) L.push(`*Comandante da operação:* ${idPMs(s.cmt_operacao)}`);
-  if (s.cpo) L.push(`*CPO/SA:* ${idPMs(s.cpo)}`);
+  for (const c of cmdOrdem(s)) L.push(`*${c.rot}:* ${idPMs(c.val)}`);
   const chave = v => o.agrupar === "opm" ? (v.opm || "SEM OPM") : o.agrupar === "setor" ? (v.setor || "SEM SETOR") : (v.comando || "SEM GRANDE COMANDO");
   const by = {}; for (const v of vs) (by[chave(v)] ||= []).push(v);
   let n = 0;
@@ -4766,9 +4770,7 @@ function textoDetalhado() {
   if (s.pr) L.push(`📍 *PR:* ${up(s.pr)}`);
   L.push("", "━━━━━━━━━━━━━━━━", "*1. COMANDO*", "━━━━━━━━━━━━━━━━");
   if (e.cmt_grande) L.push(`*${up(e.cmt_grande_rot || "CMT")}:* ${idPMs(e.cmt_grande, { caps: true })}`);
-  if (s.coord) L.push(`*Coordenador:* ${idPMs(s.coord, { caps: true })}`);
-  if (s.cmt_operacao) L.push(`*Comandante:* ${idPMs(s.cmt_operacao, { caps: true })}`);
-  if (s.cpo) L.push(`*CPO/S.A:* ${idPMs(s.cpo, { caps: true })}`);
+  for (const c of cmdOrdem(s, { cmt_operacao: "Comandante", cpo: "CPO/S.A" })) L.push(`*${c.rot}:* ${idPMs(c.val, { caps: true })}`);
   const by = {}; for (const v of S.vtrs) (by[v.comando || "OUTROS"] ||= []).push(v);
   L.push("", "━━━━━━━━━━━━━━━━", "*2. VIATURAS MONTADAS*", "━━━━━━━━━━━━━━━━");
   for (const g of Object.keys(by).sort()) {
@@ -4882,9 +4884,7 @@ function textoConsolidado() {
   if (s.pr) L.push(`Ponto de reunião: ${N(s.pr)}`);
   const cmd = [];
   if (e.cmt_grande) cmd.push(`${N(e.cmt_grande_rot || "CMT")}: ${idPMs(e.cmt_grande)}`);
-  if (s.coord) cmd.push(`Coordenador: ${idPMs(s.coord)}`);
-  if (s.cmt_operacao) cmd.push(`Comandante da operação: ${idPMs(s.cmt_operacao)}`);
-  if (s.cpo) cmd.push(`CPO/SA: ${idPMs(s.cpo)}`);
+  for (const c of cmdOrdem(s)) cmd.push(`${c.rot}: ${idPMs(c.val)}`);
   if (e.tel_func) cmd.push(`Telefone de plantão: ${e.tel_func}`);
   if (cmd.length) L.push(linhaS, "", "*Comando*", ...cmd);
   const sup = U.filter(u => u.ssa).map(u => `${N(u.nome)}: ${dPM(u.ssa)}`)
@@ -4951,7 +4951,7 @@ async function pdfMapa() {
   const sec = t => { y = (doc.lastAutoTable && doc.lastAutoTable.finalY > y ? doc.lastAutoTable.finalY : y) + 5; if (y > H - 30) { doc.addPage(); y = 20; } doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(...azul); doc.text(t, ML, y); doc.setTextColor(20); y += 1.5; };
   sec("1 INFORMAÇÕES DO SERVIÇO");
   const info = [["Data", fmtDataT(s.data)], ["Turno", `${N(s.turno)}${s.horario ? ", " + N(s.horario) : ""}`], s.pr && ["Ponto de reunião", N(s.pr)], s.cpa_resp && ["CPA responsável", N(s.cpa_resp)],
-    s.coord && ["Coordenador", txt(s.coord)], s.cmt_operacao && ["Comandante da operação", txt(s.cmt_operacao)], s.cpo && ["CPO/SA", txt(s.cpo)], e.tel_func && ["Telefone de plantão", e.tel_func],
+    ...cmdOrdem(s).map(c => [c.rot, txt(c.val)]), e.tel_func && ["Telefone de plantão", e.tel_func],
     ["Emitido em", `${fmtDataT(hoje())}, às ${hmin(hhmm(new Date()))}`]].filter(Boolean);
   doc.autoTable({ ...base, theme: "plain", startY: y, body: info, styles: { ...base.styles, fontSize: 9, cellPadding: 0.7, lineWidth: 0 }, columnStyles: { 0: { fontStyle: "bold", cellWidth: 42, textColor: [76, 88, 101] } } });
   sec("2 DISTRIBUIÇÃO DO EFETIVO E DAS VIATURAS");
