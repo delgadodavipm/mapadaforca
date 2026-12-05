@@ -513,6 +513,17 @@ alter table public.servicos add column if not exists materiais   jsonb not null 
 alter table public.servicos add column if not exists observacoes jsonb not null default '{}'::jsonb;
 alter table public.servicos add column if not exists extras      jsonb not null default '{}'::jsonb;
 
+-- pontos (sem os alvos) e área do serviço para o mapa da guarnição
+create or replace function public.servico_publico(s public.servicos) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'id', s.id, 'operacao', s.operacao, 'data', s.data, 'turno', s.turno,
+    'horario', s.horario, 'pr', s.pr, 'setores', to_jsonb(s.setores),
+    'codigos', s.codigos, 'estado', s.estado, 'codigo', s.codigo,
+    'pontos', coalesce((select jsonb_agg(p) from jsonb_array_elements(s.pontos) p where p->>'tipo' <> 'alvo'), '[]'::jsonb),
+    'extras', jsonb_build_object('area', coalesce(s.extras->>'area', '')))
+$$;
+
 alter table public.viaturas add column if not exists lat      double precision;
 alter table public.viaturas add column if not exists lng      double precision;
 alter table public.viaturas add column if not exists pos_prec real;

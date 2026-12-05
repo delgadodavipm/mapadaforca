@@ -2493,6 +2493,10 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .vpin{transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;background:var(--c);color:#111;border:2px solid #fff;border-radius:6px;padding:2px 6px;font:700 12.5px/1.1 var(--cond);box-shadow:0 2px 10px #0007;white-space:nowrap}
 .vpin span{font-size:10px;font-weight:600}
 .vpin.old{opacity:.45;filter:grayscale(.6)}
+.vpin.fora{box-shadow:0 0 0 3px #dc2626}
+.mepin{width:18px;height:18px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 2px #2563eb,0 1px 4px rgba(0,0,0,.4);transform:translate(-50%,-50%)}
+.sitArea{margin-top:8px;padding:8px 10px;border-radius:8px;font-size:14px;background:var(--bg2)}
+.sitArea.fora{background:#fde8e8;color:#991b1b;font-weight:600}
 .chip input{width:16px;height:16px;min-height:0;margin:0 4px 0 0;vertical-align:-3px}
 .leaflet-container{font-family:var(--font);border-radius:var(--r)}
 .chk{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:500;cursor:pointer;min-height:44px}
@@ -2609,6 +2613,11 @@ function fmtTel(t) {
   if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
   if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
   return t || "";
+}
+function contatoPM(i) {
+  const d = digits(i.telefone);
+  if (!d) return `<span class="tiny" style="color:var(--warn,#b26a00)">sem telefone</span>`;
+  return `<span class="ctt"><a href="tel:${esc(d)}">${ic("phone", 13)} ${esc(fmtTel(i.telefone))}</a> <a href="https://wa.me/55${esc(d)}" target="_blank" rel="noopener" class="tiny">WhatsApp</a></span>`;
 }
 function telOk(t) { const d = digits(t); return d.length === 11 && d[2] === "9"; }
 function maskTel(el) {
@@ -2831,7 +2840,8 @@ function alertasVtr(v, todas) {
   if (!it.length) a.push(["bad", "Sem integrantes"]);
   if (it.length && !it.some(i => i.cmt)) a.push(["warn", "Comandante não marcado"]);
   const c = cmtDe(v);
-  if (c && !telOk(c.telefone)) a.push(["warn", "Telefone do comandante ausente/incompleto"]);
+  const semTel = it.filter(i => String(i.nome || "").trim() && !telOk(i.telefone));
+  if (semTel.length) a.push(["warn", `Sem telefone válido: ${semTel.map(i => iPM(i, { fmt: "txt" })).join("; ")}`]);
   const outros = new Map();
   for (const o of todas) if (o.id !== v.id) for (const i of o.integrantes || []) if (i.matricula) outros.set(i.matricula, o);
   for (const i of it) if (i.matricula && outros.has(i.matricula)) a.push(["bad", `${i.posto} ${i.nome} (${i.matricula}) também está em ${nomeVtr(outros.get(i.matricula))}`]);
@@ -3076,7 +3086,7 @@ function apiDemo() {
     if (LOCAL.modelos && (!db.modelos || !db.modelos.length)) { db.modelos = LOCAL.modelos.map(m => ({ ...m, id: uid() })); LS.set(K, db); }
   }
   const D = () => (db = load() || db);
-  const srvPub = s => ({ id: s.id, operacao: s.operacao, data: s.data, turno: s.turno, horario: s.horario, pr: s.pr, setores: s.setores, codigos: s.codigos, estado: s.estado, codigo: s.codigo });
+  const srvPub = s => ({ id: s.id, operacao: s.operacao, data: s.data, turno: s.turno, horario: s.horario, pr: s.pr, setores: s.setores, codigos: s.codigos, estado: s.estado, codigo: s.codigo, pontos: (s.pontos || []).filter(p => p.tipo !== "alvo"), extras: { area: ex(s).area || "" } });
   const conflito = (sid, excl, integ) => {
     for (const o of D().viaturas) if (o.servico_id === sid && o.id !== excl) for (const i of o.integrantes) for (const n of integ) if (n.matricula && n.matricula === i.matricula) return `${n.matricula} (${n.posto} ${n.nome}) já está na VTR ${o.prefixo}`;
     return null;
@@ -3178,7 +3188,7 @@ const S = {
   api: null, sess: null, perfil: null,
   srv: null, vtrs: [], evs: [], regs: [], unsub: null, tab: "rot", mapa: null,
   filtro: { q: "", grupo: "", st: "" },
-  txt: LS.get("mf_txtopt", { integ: "todos", tel: "cmt", status: true, agrupar: "comando" }),
+  txt: Object.assign(LS.get("mf_txtopt", {}), { integ: "todos", tel: "todos" }, { status: LS.get("mf_txtopt", {}).status ?? true, agrupar: LS.get("mf_txtopt", {}).agrupar || "comando" }),
   pub: null
 };
 const minhas = { get: () => LS.get("mf_minhas", []), add(x) { const l = this.get().filter(i => i.token !== x.token); l.unshift(x); LS.set("mf_minhas", l.slice(0, 20)); }, del(t) { LS.set("mf_minhas", this.get().filter(i => i.token !== t)); } };
@@ -3384,7 +3394,7 @@ function memRow(i = {}) {
       <button type="button" class="chip" data-busca>${ic("users", 13)} ${i.nome_completo ? esc(N(i.nome_completo)) : "Não achou pela CI? Buscar pelo nome completo"}</button>
       <div class="bnBox hide"><input data-q class="up" autocomplete="off" placeholder="Digite parte do nome completo (mín. 4 letras)"><div class="sug"></div></div>
     </div>
-    <div class="tel"><label class="f">Telefone (WhatsApp)</label><input data-k="telefone" type="tel" inputmode="tel" placeholder="(92) 99999-9999" autocomplete="off" value="${esc(fmtTel(i.telefone || ""))}"></div>
+    <div class="tel"><label class="f">Telefone (WhatsApp)*</label><input data-k="telefone" type="tel" inputmode="tel" placeholder="(92) 99999-9999" autocomplete="off" value="${esc(fmtTel(i.telefone || ""))}"></div>
     <label class="chk cm"><input type="radio" name="cmt" data-k="cmt" ${i.cmt ? "checked" : ""}> Comandante da GU</label>
     <div class="lk"></div>
   </div>`;
@@ -3485,8 +3495,7 @@ function validaVtr(d) {
   const tels = it.map(i => digits(i.telefone)).filter(Boolean);
   if (tels.some(t => t.length !== 11 && t.length !== 10)) return "Telefone incompleto. Use DDD + número, ex.: (92) 99999-9999.";
   if (!it.some(i => i.cmt)) it.reduce((x, i) => antig(i.posto) < antig(x.posto) ? i : x, it[0]).cmt = true; // POP 5.01.02: o mais antigo comanda
-  const c = it.find(i => i.cmt);
-  if (!digits(c.telefone)) return "Informe o telefone do comandante da guarnição.";
+  if (it.some(i => !digits(i.telefone))) return "Informe o telefone de todos os integrantes (contato durante o serviço).";
   return null;
 }
 
@@ -3516,6 +3525,11 @@ async function telaMinhaVtr(app, token) {
       <label class="chk"><input type="checkbox" id="gpsOn" ${LS.get("mf_gps_" + token, false) ? "checked" : ""}> Compartilhar a localização da VTR</label>
       <div class="tiny" id="gpsInfo">Envia a posição a cada ~1 minuto enquanto esta tela estiver aberta. Só o comando da operação vê.</div>
     </div>
+    <div class="card"><h3>${ic("pin")} Mapa da área do serviço</h3>
+      <div id="mvMapa" style="height:46vh;min-height:300px;border-radius:12px;border:1px solid var(--line);overflow:hidden;background:var(--bg2)"></div>
+      <div class="sitArea" id="mvSit">Ative "Compartilhar a localização da VTR" para ver a sua posição no mapa.</div>
+      <div class="tiny mt">Contorno azul: área do serviço. Círculos: setores${v.setor ? ` (o seu, ${esc(N(v.setor))}, em laranja)` : ""}. Só a sua viatura aparece aqui; o comando vê todas.</div>
+    </div>
     <div class="card"><h3>${ic("chart")} Produtividade da VTR</h3><div class="tiny">${(() => { const it = Object.entries(v.produtividade || {}).filter(([, n]) => +n > 0); return it.length ? it.map(([k, n]) => `${esc(PROD_LABEL[k] || k)}: <b>${n}</b>`).join(" • ") : "Nada lançado ainda. Lance ao longo do serviço (abordagens, apreensões, ocorrências)."; })()}</div>
       <button class="btn blk mt" id="gpBtn">${ic("edit")} Lançar / corrigir produtividade</button></div>
     <div class="row mt"><a class="btn sp" href="#/">${ic("back")} Início</a><button class="btn sp" id="cpL">${ic("copy")} Copiar meu link</button></div>
@@ -3524,6 +3538,7 @@ async function telaMinhaVtr(app, token) {
   const gi = t => { const e = $("#gpsInfo"); if (e) e.textContent = t; };
   $("#gpsOn").onchange = e => { if (e.target.checked) { if (!gpsLigar(token, gi)) e.target.checked = false; else gi("Obtendo localização..."); } else { gpsDesligar(); gi("Compartilhamento desligado."); } };
   if (LS.get("mf_gps_" + token, false) && GPS.watch == null) gpsLigar(token, gi);
+  mapaGuarnicao(s, v);
   $("#cpL").onclick = () => copiar(baseUrl() + "?t=" + token);
   $("#gpBtn").onclick = () => { const sh = openModal(`<div class="sh"><h2>Produtividade – ${esc(nomeVtr(v))}</h2><button class="ib" data-x>${ic("x")}</button></div><p class="tiny">Informe o total acumulado da VTR no serviço (não só o novo).</p>${gridProd(v.produtividade || {}, "data-gp")}<button class="btn gold blk mt" id="gpOk">${ic("check")} Salvar</button>`);
     $("#gpOk", sh).onclick = async () => { try { await S.api.pubProd(token, lerGrid(sh, "data-gp")); closeModal(); toast("Produtividade enviada ao comando.", "ok"); telaMinhaVtr(app, token); } catch (x) { toast(errMsg(x), "err"); } }; };
@@ -3681,6 +3696,7 @@ async function formServico(s, base) {
         <div class="grid g2"><div><label class="f">Rótulo grande comando</label><input name="x_cmt_grande_rot" class="up" value="${xv("cmt_grande_rot")}" placeholder="CMT DO CPA"></div><div><label class="f">Nome</label><input name="x_cmt_grande" class="up" value="${xv("cmt_grande")}"></div>
           <div><label class="f">Rótulo cmt da OPM</label><input name="x_cmt_opm_rot" class="up" value="${xv("cmt_opm_rot")}" placeholder="CMT DA 4ª CICOM"></div><div><label class="f">Nome</label><input name="x_cmt_opm" class="up" value="${xv("cmt_opm")}"></div>
           <div><label class="f">SSA</label><input name="x_ssa" class="up" value="${xv("ssa")}"></div><div><label class="f">Telefone funcional</label><input name="x_tel_func" value="${xv("tel_func")}"></div></div>
+          <div><label class="f">Área do serviço (delimitação no mapa)</label><select name="x_area"><option value="">Automática pelo nome/setores</option>${Object.keys(AREAS).map(k => `<option ${xv("area") === k ? "selected" : ""}>${k}</option>`).join("")}</select></div>
         <div><label class="f">Frase final</label><input name="x_rodape" value="${xv("rodape")}" placeholder="Um bom serviço a todos"></div></div></details>
       <datalist id="dlTurno"><option value="1º TURNO"><option value="2º TURNO"><option value="TURNO ÚNICO"></datalist>
       <button class="btn pri blk">${ic("check")} ${novo ? "Criar serviço" : "Salvar"}</button>
@@ -3701,7 +3717,7 @@ async function formServico(s, base) {
     fonte = fontes.find(x => x.id === (f.fonte ? f.fonte.value : "")) || fonte; const d = fonte.dados || {};
     for (const k of ["operacao", "turno", "horario", "pr", "cpa_resp", "cpo"]) f[k].value = d[k] != null ? d[k] : (k === "turno" || k === "horario" ? f[k].value : "");
     const xe = d.extras || {}; for (const k of ["tipo", "estilo"]) { const v = xe[k] || d[k]; if (v) f["x_" + k].value = v; }
-    for (const k of ["cabecalho", "cmt_grande_rot", "cmt_grande", "cmt_opm_rot", "cmt_opm", "ssa", "tel_func", "rodape"]) f["x_" + k].value = xe[k] || "";
+    for (const k of ["cabecalho", "cmt_grande_rot", "cmt_grande", "cmt_opm_rot", "cmt_opm", "ssa", "tel_func", "rodape", "area"]) f["x_" + k].value = xe[k] || "";
     f.cmt_operacao.value = ((S.perfil.posto || "") + " " + (S.perfil.nome || "") + (S.perfil.matricula ? ` (${S.perfil.matricula})` : "")).trim(); f.coord.value = d.coord || "";
     f.setores.value = (d.setores || []).join("\n"); aplicaEscala();
   };
@@ -3717,7 +3733,7 @@ async function formServico(s, base) {
     e.preventDefault();
     const d = { operacao: up(f.operacao.value), data: f.data.value, turno: up(f.turno.value), horario: f.horario.value.trim(), pr: up(f.pr.value), cpa_resp: up(f.cpa_resp.value), coord: up(f.coord.value), cmt_operacao: up(f.cmt_operacao.value), cpo: up(f.cpo.value), setores: [...new Set(f.setores.value.split("\n").map(up).filter(Boolean))] };
     d.extras = { ...((s && s.extras) || (fonte.dados && fonte.dados.extras) || {}) };
-    for (const k of ["tipo", "estilo", "cabecalho", "cmt_grande_rot", "cmt_grande", "cmt_opm_rot", "cmt_opm", "ssa", "tel_func", "rodape"]) { const v = f["x_" + k].value.trim(); if (v) d.extras[k] = ["cabecalho"].includes(k) ? up(v) : v; else delete d.extras[k]; }
+    for (const k of ["tipo", "estilo", "cabecalho", "cmt_grande_rot", "cmt_grande", "cmt_opm_rot", "cmt_opm", "ssa", "tel_func", "rodape", "area"]) { const v = f["x_" + k].value.trim(); if (v) d.extras[k] = ["cabecalho"].includes(k) ? up(v) : v; else delete d.extras[k]; }
     if (s) d.id = s.id;
     else {
       const x = fonte.dados || {};
@@ -3861,8 +3877,8 @@ function cardVtr(v) {
       <button class="ib" data-a="ed" data-id="${esc(v.id)}" title="Editar">${ic("edit")}</button></div>
     <div class="meta">${v.setor ? `<span class="bd acc">${ic("pin", 12)} ${esc(N(v.setor))}</span>` : ""}${v.missao ? `<span class="bd neu">${esc(N(v.missao))}</span>` : ""}${v.horario ? `<span class="bd neu">${ic("clock", 12)} ${esc(v.horario)}</span>` : ""}<span class="bd neu">${ic("users", 12)} ${(v.integrantes || []).length} PM</span>${v.origem === "publico" ? `<span class="bd neu" title="Cadastrada pela guarnição">GU</span>` : ""}</div>
     <div class="gu">
-      ${c ? `<div><span>★ ${idPM(c.posto, c.nome, "", { fmt: "html" })}${c.matricula ? ` <span class="tiny">CI ${esc(c.matricula)}</span>` : ""}</span>${c.telefone ? `<a href="tel:${esc(digits(c.telefone))}">${ic("phone", 13)} ${esc(fmtTel(c.telefone))}</a>` : ""}</div>` : ""}
-      ${outros.map(i => `<div><span>${idPM(i.posto, i.nome, "", { fmt: "html" })}${i.matricula ? ` <span class="tiny">CI ${esc(i.matricula)}</span>` : ""}</span>${i.telefone ? `<a href="tel:${esc(digits(i.telefone))}" class="tiny">${esc(fmtTel(i.telefone))}</a>` : ""}</div>`).join("")}
+      ${c ? `<div><span>★ ${idPM(c.posto, c.nome, "", { fmt: "html" })}${c.matricula ? ` <span class="tiny">CI ${esc(c.matricula)}</span>` : ""}</span>${contatoPM(c)}</div>` : ""}
+      ${outros.map(i => `<div><span>${idPM(i.posto, i.nome, "", { fmt: "html" })}${i.matricula ? ` <span class="tiny">CI ${esc(i.matricula)}</span>` : ""}</span>${contatoPM(i)}</div>`).join("")}
     </div>
     ${v.obs ? `<div class="tiny">📝 ${esc(F(v.obs))}</div>` : ""}
     ${al.map(([k, m]) => `<div class="alert ${k === "bad" ? "bad" : ""}">${ic("alert")} ${esc(m)}</div>`).join("")}
@@ -4242,11 +4258,52 @@ function carregaLeaflet() {
     const j = document.createElement("script"); j.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"; j.onload = ok; j.onerror = () => ko(new Error("Não foi possível carregar o mapa (sem internet?)")); document.head.appendChild(j);
   });
 }
+const AREAS = {
+  "24ª CICOM": { fonte: "Limites dos bairros: OpenStreetMap (ODbL). Área de atuação: Centro, Aparecida, Presidente Vargas e parte da Praça 14.", bairros: [
+    { nome: "Centro", parcial: false, c: [[-3.13275,-60.03169],[-3.13347,-60.03124],[-3.13369,-60.03103],[-3.13394,-60.03041],[-3.13427,-60.03053],[-3.13438,-60.03022],[-3.13446,-60.03025],[-3.13453,-60.03001],[-3.13566,-60.03047],[-3.13673,-60.02788],[-3.13663,-60.02785],[-3.13703,-60.02694],[-3.13884,-60.02527],[-3.14073,-60.024],[-3.14093,-60.02369],[-3.14178,-60.02184],[-3.14192,-60.02125],[-3.14192,-60.02081],[-3.14165,-60.01925],[-3.14144,-60.01877],[-3.141,-60.01826],[-3.13892,-60.01687],[-3.13853,-60.01647],[-3.13769,-60.01536],[-3.13795,-60.01508],[-3.13778,-60.01482],[-3.13798,-60.01466],[-3.13832,-60.01458],[-3.13844,-60.01449],[-3.13858,-60.0137],[-3.13807,-60.01347],[-3.13831,-60.01307],[-3.13841,-60.01172],[-3.13837,-60.01141],[-3.13804,-60.01166],[-3.1377,-60.01169],[-3.13732,-60.01153],[-3.13676,-60.01101],[-3.13644,-60.01053],[-3.13627,-60.01022],[-3.13618,-60.00983],[-3.13622,-60.00972],[-3.13592,-60.00983],[-3.13543,-60.0101],[-3.13445,-60.01037],[-3.13418,-60.0104],[-3.13188,-60.01],[-3.13117,-60.00994],[-3.1296,-60.00937],[-3.12897,-60.00955],[-3.12858,-60.0096],[-3.12842,-60.00956],[-3.1283,-60.01026],[-3.12828,-60.0168],[-3.12607,-60.0167],[-3.12218,-60.01665],[-3.11731,-60.01674],[-3.11584,-60.01672],[-3.11593,-60.02405],[-3.11597,-60.02423],[-3.11774,-60.0242],[-3.11811,-60.02405],[-3.11823,-60.02414],[-3.11844,-60.02418],[-3.11865,-60.0243],[-3.11934,-60.02427],[-3.11939,-60.02433],[-3.11952,-60.02436],[-3.11992,-60.02434],[-3.12065,-60.02461],[-3.12085,-60.02545],[-3.12102,-60.02542],[-3.1213,-60.02547],[-3.12135,-60.02596],[-3.12146,-60.02623],[-3.12182,-60.02778],[-3.12208,-60.02763],[-3.12798,-60.0276],[-3.1306,-60.02764],[-3.13057,-60.02831],[-3.13116,-60.02831],[-3.13265,-60.02906],[-3.13319,-60.02844],[-3.13321,-60.0287],[-3.1329,-60.0293],[-3.13286,-60.02994],[-3.1327,-60.03033],[-3.13271,-60.03051],[-3.1325,-60.0314],[-3.13257,-60.03163],[-3.13275,-60.03169]] },
+    { nome: "Aparecida", parcial: false, c: [[-3.13082,-60.03569],[-3.131,-60.03378],[-3.13122,-60.03325],[-3.13119,-60.03196],[-3.13062,-60.03179],[-3.13013,-60.03205],[-3.12988,-60.03195],[-3.13,-60.03166],[-3.13013,-60.03149],[-3.13065,-60.03143],[-3.13114,-60.03163],[-3.13127,-60.03161],[-3.13143,-60.03153],[-3.13151,-60.0314],[-3.1317,-60.03131],[-3.13193,-60.03101],[-3.13196,-60.03089],[-3.13146,-60.03064],[-3.13128,-60.03048],[-3.13126,-60.03036],[-3.13179,-60.03037],[-3.13195,-60.03024],[-3.13196,-60.03008],[-3.13187,-60.02997],[-3.13199,-60.02983],[-3.13204,-60.02963],[-3.13188,-60.02966],[-3.13169,-60.0293],[-3.13103,-60.02864],[-3.13118,-60.02854],[-3.13144,-60.02859],[-3.13167,-60.02873],[-3.13198,-60.02898],[-3.13212,-60.02932],[-3.13239,-60.02949],[-3.13257,-60.02928],[-3.13265,-60.02906],[-3.13116,-60.02831],[-3.13057,-60.02831],[-3.1306,-60.02764],[-3.12798,-60.0276],[-3.12208,-60.02763],[-3.12182,-60.02778],[-3.12264,-60.02908],[-3.12262,-60.02956],[-3.12274,-60.02981],[-3.1231,-60.03],[-3.12358,-60.03057],[-3.12365,-60.03096],[-3.1235,-60.03149],[-3.1234,-60.03234],[-3.12436,-60.03265],[-3.12508,-60.03258],[-3.12561,-60.03235],[-3.12589,-60.03237],[-3.12709,-60.03324],[-3.12929,-60.03462],[-3.12966,-60.03492],[-3.13082,-60.03569]] },
+    { nome: "Presidente Vargas", parcial: false, c: [[-3.11762,-60.0337],[-3.11849,-60.03365],[-3.11954,-60.03351],[-3.11994,-60.03333],[-3.12069,-60.03273],[-3.12128,-60.03207],[-3.12203,-60.03194],[-3.1234,-60.03234],[-3.1235,-60.03149],[-3.12365,-60.03096],[-3.12358,-60.03057],[-3.1231,-60.03],[-3.12274,-60.02981],[-3.12262,-60.02956],[-3.12264,-60.02908],[-3.12182,-60.02778],[-3.12146,-60.02623],[-3.12135,-60.02596],[-3.1213,-60.02547],[-3.12102,-60.02542],[-3.12085,-60.02545],[-3.12065,-60.02461],[-3.11992,-60.02434],[-3.11952,-60.02436],[-3.11939,-60.02433],[-3.11934,-60.02427],[-3.11865,-60.0243],[-3.11844,-60.02418],[-3.11823,-60.02414],[-3.11811,-60.02405],[-3.11774,-60.0242],[-3.11597,-60.02423],[-3.11606,-60.02737],[-3.11522,-60.03172],[-3.115,-60.03327],[-3.1156,-60.03355],[-3.11592,-60.03361],[-3.11762,-60.0337]] },
+    { nome: "Praça 14 de Janeiro", parcial: true, c: [[-3.12828,-60.0168],[-3.12838,-60.00958],[-3.12677,-60.00967],[-3.1253,-60.00951],[-3.12307,-60.01006],[-3.1226,-60.01021],[-3.12212,-60.01064],[-3.12157,-60.0108],[-3.12101,-60.01087],[-3.12085,-60.01052],[-3.12064,-60.0105],[-3.12064,-60.01029],[-3.11991,-60.01019],[-3.11907,-60.00966],[-3.11881,-60.00943],[-3.11868,-60.00897],[-3.1185,-60.00885],[-3.11783,-60.00882],[-3.11723,-60.00854],[-3.11716,-60.00868],[-3.11717,-60.00882],[-3.11726,-60.00958],[-3.11739,-60.01006],[-3.11739,-60.01086],[-3.11734,-60.01097],[-3.11718,-60.01097],[-3.11712,-60.0118],[-3.11624,-60.01182],[-3.11604,-60.01162],[-3.11601,-60.01144],[-3.11587,-60.012],[-3.11581,-60.01348],[-3.11588,-60.01491],[-3.11575,-60.01674],[-3.12828,-60.0168]] },
+  ] },
+};
 const CENTRO = [-3.1365, -60.0225];
+/* Delimitação da área do serviço (bairros da CICOM) e dos setores */
+function areaServico(s) {
+  const e = ex(s), k = e.area || Object.keys(AREAS).find(a => [s.operacao, ...(s.setores || [])].some(x => up(x).includes(up(a)))) || (/CENTRO/.test(up(s.operacao)) ? "24ª CICOM" : "");
+  return AREAS[k] ? { nome: k, ...AREAS[k] } : null;
+}
+function noPoligono(lat, lng, c) {
+  let d = false;
+  for (let i = 0, j = c.length - 1; i < c.length; j = i++) { const [yi, xi] = c[i], [yj, xj] = c[j]; if ((yi > lat) !== (yj > lat) && lng < (xj - xi) * (lat - yi) / (yj - yi) + xi) d = !d; }
+  return d;
+}
+function situacaoArea(s, lat, lng) {
+  const a = areaServico(s); if (!a || lat == null) return null;
+  const b = a.bairros.find(x => noPoligono(lat, lng, x.c));
+  const dist = (p) => { const R = 6371000, r = Math.PI / 180, dl = (p.lat - lat) * r, dn = (p.lng - lng) * r; return 2 * R * Math.asin(Math.sqrt(Math.sin(dl / 2) ** 2 + Math.cos(lat * r) * Math.cos(p.lat * r) * Math.sin(dn / 2) ** 2)); };
+  const st = (s.pontos || []).filter(p => p.tipo === "setor").map(p => ({ p, d: dist(p) })).sort((x, y) => x.d - y.d)[0];
+  return { dentro: !!b, bairro: b ? b.nome : "", parcial: !!(b && b.parcial), setor: st && st.d <= (st.p.raio || RAIO_SETOR) ? st.p : null, maisProx: st || null, area: a.nome };
+}
+const RAIO_SETOR = 100;
+function desenhaArea(grupo, s, destaque) {
+  const a = areaServico(s); if (!a) return null;
+  const todos = [];
+  for (const b of a.bairros) {
+    const pol = L.polygon(b.c, { color: "#1d4f91", weight: b.parcial ? 2 : 2.5, dashArray: b.parcial ? "6 6" : null, fillColor: "#1d4f91", fillOpacity: .05 }).addTo(grupo);
+    pol.bindTooltip(`${esc(a.nome)}: ${esc(b.nome)}${b.parcial ? " (parte; confirmar o limite)" : ""}`, { sticky: true });
+    todos.push(...b.c);
+  }
+  for (const p of (s.pontos || []).filter(p => p.tipo === "setor")) {
+    const hl = destaque && up(destaque).includes(up(p.nome).split(" (")[0]);
+    L.circle([p.lat, p.lng], { radius: p.raio || RAIO_SETOR, color: hl ? "#d97706" : "#3b82f6", weight: hl ? 3 : 1.5, fillOpacity: hl ? .18 : .07 }).addTo(grupo).bindTooltip(`Setor: ${esc(N(p.nome))}`);
+  }
+  return todos;
+}
 function abaGeo(el) {
   const s = S.srv;
   el.innerHTML = `<div class="row noprint" style="margin-bottom:8px">
       <label class="chk" style="min-height:0"><input type="checkbox" id="lyV" checked> Viaturas</label>
+      <label class="chk" style="min-height:0"><input type="checkbox" id="lyR" checked> Área</label>
       <label class="chk" style="min-height:0"><input type="checkbox" id="lyS" checked> Setores</label>
       <label class="chk" style="min-height:0"><input type="checkbox" id="lyA" checked> Alvos</label>
       <span class="sp"></span><button class="btn sm" id="geEd">${ic("edit")} Editar pontos</button><button class="btn sm" id="geC">${ic("pin")} Centralizar</button></div>
@@ -4258,10 +4315,11 @@ function abaGeo(el) {
     if (!$("#mapa")) return;
     const m = L.map("mapa", { zoomControl: true }).setView(CENTRO, 16);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
-    S.mapa = m; S.geoLayers = { v: L.layerGroup().addTo(m), s: L.layerGroup().addTo(m), a: L.layerGroup().addTo(m) };
+    S.mapa = m; S.geoLayers = { r: L.layerGroup().addTo(m), v: L.layerGroup().addTo(m), s: L.layerGroup().addTo(m), a: L.layerGroup().addTo(m) };
     desenhaCamadas(true);
     m.on("click", ev => { if (S.geoEdit) novoPonto(ev.latlng); });
     $("#lyV", el).onchange = e => e.target.checked ? S.geoLayers.v.addTo(m) : m.removeLayer(S.geoLayers.v);
+    $("#lyR", el).onchange = e => e.target.checked ? S.geoLayers.r.addTo(m) : m.removeLayer(S.geoLayers.r);
     $("#lyS", el).onchange = e => e.target.checked ? S.geoLayers.s.addTo(m) : m.removeLayer(S.geoLayers.s);
     $("#lyA", el).onchange = e => e.target.checked ? S.geoLayers.a.addTo(m) : m.removeLayer(S.geoLayers.a);
     setTimeout(() => m.invalidateSize(), 200);
@@ -4271,7 +4329,8 @@ function abaGeo(el) {
 }
 function desenhaCamadas(ajustar) {
   const s = S.srv, m = S.mapa; if (!m || !window.L) return;
-  const G = S.geoLayers; G.v.clearLayers(); G.s.clearLayers(); G.a.clearLayers();
+  const G = S.geoLayers; G.v.clearLayers(); G.s.clearLayers(); G.a.clearLayers(); G.r.clearLayers();
+  const areaPts = desenhaArea(G.r, s);
   for (const p of (s.pontos || [])) {
     const cor = (PONTO_TIPOS[p.tipo] || PONTO_TIPOS.setor)[1];
     const icon = L.divIcon({ className: "", html: `<div class="pin" style="--c:${cor}">${p.rotulo ? `<b>${esc(N(p.rotulo))}</b>` : ""}<span>${esc(N(p.nome))}</span></div>`, iconSize: null });
@@ -4286,15 +4345,16 @@ function desenhaCamadas(ajustar) {
     const ci = codInfo(s, v.status);
     const cor = { livre: "#22c55e", ocupado: "#f59e0b", indisp: "#ef4444", neutro: "#3b82f6" }[ci.t] || "#64748b";
     const velho = !v.pos_em || minDesde(v.pos_em) > 15;
-    lista.push({ v, velho, cor });
+    const sa = v.lat ? situacaoArea(s, v.lat, v.lng) : null;
+    lista.push({ v, velho, cor, sa });
     if (!v.lat) continue;
-    const icon = L.divIcon({ className: "", html: `<div class="vpin ${velho ? "old" : ""}" style="--c:${cor}"><b>${esc(v.prefixo)}</b><span>${esc(v.status || "—")}</span></div>`, iconSize: null });
+    const icon = L.divIcon({ className: "", html: `<div class="vpin ${velho ? "old" : ""}${sa && !sa.dentro ? " fora" : ""}" style="--c:${cor}"><b>${esc(v.prefixo)}</b><span>${esc(v.status || "—")}</span></div>`, iconSize: null });
     L.marker([v.lat, v.lng], { icon, zIndexOffset: 1000 }).addTo(G.v).on("click", () => sheetStatus(S.srv, v, { viatura: v.id }, () => carregaServico(true)))
-      .bindTooltip(`${esc(nomeVtr(v))} • ${esc(N(v.opm))}<br>${esc(v.status || "sem status")} ${esc(F(v.status_obs || ""))}<br>Posição: ${esc(hhmm(v.pos_em))} (${esc(desde(v.pos_em))})`);
+      .bindTooltip(`${esc(nomeVtr(v))} • ${esc(N(v.opm))}<br>${esc(v.status || "sem status")} ${esc(F(v.status_obs || ""))}<br>Posição: ${esc(hhmm(v.pos_em))} (${esc(desde(v.pos_em))})${sa ? `<br>${sa.dentro ? "Dentro da área (" + esc(sa.bairro) + ")" : "<b>Fora da área do serviço</b>"}` : ""}`);
   }
   const gl = $("#geLista");
-  if (gl) gl.innerHTML = `<div class="card"><h3>${ic("car")} Localização das viaturas</h3>${lista.map(({ v, velho, cor }) => `<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span class="dot" style="color:${cor}"></span><b style="min-width:90px">${esc(nomeVtr(v))}</b><span class="sp tiny">${esc(v.status || "—")} ${esc(F(v.status_obs || ""))}</span><span class="tiny ${v.lat && !velho ? "" : "late"}">${v.lat ? (velho ? "posição antiga " : "") + esc(hhmm(v.pos_em)) : "sem posição"}</span></div>`).join("") || `<p class="tiny">Sem viaturas.</p>`}</div>`;
-  if (ajustar) { const pts = [...(s.pontos || []).map(p => [p.lat, p.lng]), ...S.vtrs.filter(v => v.lat).map(v => [v.lat, v.lng])]; if (pts.length) m.fitBounds(pts, { padding: [30, 30], maxZoom: 17 }); }
+  if (gl) gl.innerHTML = `<div class="card"><h3>${ic("car")} Localização das viaturas</h3>${lista.map(({ v, velho, cor, sa }) => `<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span class="dot" style="color:${cor}"></span><b style="min-width:90px">${esc(nomeVtr(v))}</b><span class="sp tiny">${esc(v.status || "—")} ${esc(F(v.status_obs || ""))}${sa && !sa.dentro && !velho ? ` <span class="bd bad">fora da área</span>` : ""}</span><span class="tiny ${v.lat && !velho ? "" : "late"}">${v.lat ? (velho ? "posição antiga " : "") + esc(hhmm(v.pos_em)) : "sem posição"}</span></div>`).join("") || `<p class="tiny">Sem viaturas.</p>`}</div>`;
+  if (ajustar) { const pts = [...(s.pontos || []).filter(p => p.tipo !== "base").map(p => [p.lat, p.lng]), ...S.vtrs.filter(v => v.lat).map(v => [v.lat, v.lng]), ...(areaPts || [])]; if (pts.length) m.fitBounds(pts, { padding: [30, 30], maxZoom: 17 }); }
 }
 function novoPonto(ll) { editaPonto({ id: "n" + Date.now(), tipo: "setor", nome: "", lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6), novo: true }); }
 function editaPonto(p) {
@@ -4375,13 +4435,50 @@ function gpsLigar(token, onInfo) {
   if (!navigator.geolocation) { toast("Este aparelho não fornece localização.", "err"); return false; }
   gpsDesligar(); GPS.token = token;
   GPS.watch = navigator.geolocation.watchPosition(async p => {
+    GPS.pos = p; try { GPS.onPos && GPS.onPos(p); } catch (_) { }
     if (Date.now() - GPS.ultimo < 45000) return;
     GPS.ultimo = Date.now();
     try { await S.api.pubPosicao(token, p.coords.latitude, p.coords.longitude, Math.round(p.coords.accuracy)); onInfo && onInfo("Localização enviada às " + hhmm(new Date()) + ` (±${Math.round(p.coords.accuracy)} m)`); }
     catch (e) { onInfo && onInfo("Falha ao enviar: " + errMsg(e)); }
-  }, e => { onInfo && onInfo(e.code === 1 ? "Permissão de localização negada. Libere nas configurações do navegador." : "Não foi possível obter a localização."); }, { enableHighAccuracy: true, maximumAge: 20000, timeout: 30000 });
+  }, e => { if (e.code !== 1 && GPS.pos && Date.now() - GPS.pos.timestamp < 120000) return; onInfo && onInfo(e.code === 1 ? "Permissão de localização negada. Libere nas configurações do navegador." : "Não foi possível obter a localização."); }, { enableHighAccuracy: true, maximumAge: 20000, timeout: 30000 });
   LS.set("mf_gps_" + token, true);
   return true;
+}
+/* mapa da guarnição: área, setores, PR e a posição da própria VTR */
+function mapaGuarnicao(s, v) {
+  carregaLeaflet().then(() => {
+    const el = $("#mvMapa"); if (!el) return;
+    const m = L.map(el).setView(CENTRO, 15);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
+    const g = L.layerGroup().addTo(m), pts = desenhaArea(g, s, v.setor) || [];
+    for (const p of (s.pontos || []).filter(p => p.tipo === "pr" || p.tipo === "base")) {
+      const cor = (PONTO_TIPOS[p.tipo] || PONTO_TIPOS.setor)[1];
+      L.marker([p.lat, p.lng], { icon: L.divIcon({ className: "", html: `<div class="pin" style="--c:${cor}"><span>${esc(N(p.nome))}</span></div>`, iconSize: null }) }).addTo(g);
+    }
+    if (pts.length) m.fitBounds(pts, { padding: [16, 16] });
+    let eu = null, prec = null, segue = true, antes = null;
+    m.on("dragstart", () => { segue = false; });
+    const mostra = (lat, lng, acc, quando) => {
+      if (!$("#mvMapa")) return;
+      if (!eu) { eu = L.marker([lat, lng], { icon: L.divIcon({ className: "", html: `<div class="mepin"></div>`, iconSize: null }), zIndexOffset: 2000 }).addTo(m).bindTooltip(esc(nomeVtr(v))); prec = L.circle([lat, lng], { radius: acc || 30, color: "#2563eb", weight: 1, fillOpacity: .1 }).addTo(m); }
+      else { eu.setLatLng([lat, lng]); prec.setLatLng([lat, lng]).setRadius(acc || 30); }
+      const sa = situacaoArea(s, lat, lng), box = $("#mvSit");
+      if (segue) { if (sa && !sa.dentro && pts.length) m.fitBounds([...pts, [lat, lng]], { padding: [20, 20] }); else m.setView([lat, lng], Math.max(m.getZoom(), 16)); }
+      if (!box) return;
+      if (!sa) { box.className = "sitArea"; box.textContent = `Posição às ${hmin(quando)}.`; return; }
+      box.className = "sitArea" + (sa.dentro ? "" : " fora");
+      box.textContent = sa.dentro
+        ? `Dentro da área da ${sa.area}, bairro ${sa.bairro}${sa.parcial ? " (parte atendida; confirme o limite)" : ""}${sa.setor ? `, setor ${N(sa.setor.nome)}` : sa.maisProx ? `; setor mais próximo: ${N(sa.maisProx.p.nome)} (${Math.round(sa.maisProx.d)} m)` : ""}. Posição às ${hmin(quando)}.`
+        : `Atenção: fora da área do serviço (${sa.area}).${sa.maisProx ? ` Setor mais próximo: ${N(sa.maisProx.p.nome)}, a ${Math.round(sa.maisProx.d)} m.` : ""} Posição às ${hmin(quando)}.`;
+      if (antes === true && !sa.dentro) { try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch (_) { } toast("Você saiu da área do serviço.", "err"); }
+      antes = sa.dentro;
+    };
+    if (v.lat) mostra(v.lat, v.lng, v.pos_prec, hhmm(v.pos_em));
+    if (GPS.pos) mostra(GPS.pos.coords.latitude, GPS.pos.coords.longitude, GPS.pos.coords.accuracy, hhmm(new Date(GPS.pos.timestamp)));
+    GPS.onPos = p => mostra(p.coords.latitude, p.coords.longitude, p.coords.accuracy, hhmm(new Date(p.timestamp)));
+    const c = L.control({ position: "topright" }); c.onAdd = () => { const b = L.DomUtil.create("button", "btn sm"); b.textContent = "Minha posição"; b.onclick = ev => { L.DomEvent.stop(ev); segue = true; if (eu) m.setView(eu.getLatLng(), 17); }; return b; }; c.addTo(m);
+    setTimeout(() => m.invalidateSize(), 200);
+  }).catch(e => { const el = $("#mvMapa"); if (el) el.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; });
 }
 function gpsDesligar() { if (GPS.watch != null) navigator.geolocation.clearWatch(GPS.watch); GPS.watch = null; if (GPS.token) LS.set("mf_gps_" + GPS.token, false); }
 
@@ -4484,7 +4581,7 @@ function textoDetalhado() {
   L.push("", "━━━━━━━━━━━━━━━━", "*2. VIATURAS MONTADAS*", "━━━━━━━━━━━━━━━━");
   for (const g of Object.keys(by).sort()) {
     const tt = totais(by[g]); L.push("", `*${g} – ${n2(tt.vtr + tt.moto)} ${tt.moto ? "VTR/MT" : "VTR"}*`);
-    for (const v of by[g]) { L.push(`• ${v.opm ? v.opm + ": " : ""}*${nomeVtr(v)}*${v.setor ? " – " + v.setor : ""}${v.horario ? " (" + v.horario + ")" : ""}`); for (const i of v.integrantes || []) L.push(`   ${i.cmt ? "★ " : ""}${iPM(i, { caps: true })}${i.cmt && i.telefone ? " ☎️ " + fmtTel(i.telefone) : ""}`); }
+    for (const v of by[g]) { L.push(`• ${v.opm ? v.opm + ": " : ""}*${nomeVtr(v)}*${v.setor ? " – " + v.setor : ""}${v.horario ? " (" + v.horario + ")" : ""}`); for (const i of v.integrantes || []) L.push(`   ${i.cmt ? "★ " : ""}${iPM(i, { caps: true })}`); }
   }
   const t = totais(S.vtrs);
   L.push("", `*TOTAL: ${n2(t.vtr)} VTR${t.moto ? ` + ${n2(t.moto)} MOTOS` : ""}*`, "", "━━━━━━━━━━━━━━━━", "*3. EFETIVO POR POSTO E GRADUAÇÃO*", "━━━━━━━━━━━━━━━━");
@@ -4615,6 +4712,19 @@ function textoConsolidado() {
   if (fu.length) L.push(`Funções fora de viatura: ${n2(fu.length)}`);
   const c = contaPostos(S.vtrs); for (const r of fu) { const k = rotPosto(r.dados.posto); c[k] = (c[k] || 0) + 1; }
   L.push("", `*Total de policiais: ${n2(tp + fu.length)}*`, ORD_POSTO.filter(k => c[k]).map(k => `${postoT(k)} ${n2(c[k])}`).join("; "));
+  // contato com as guarnições durante o serviço: telefone de todos os integrantes
+  const gcs = [...U.map(u => [u.nome, u.vtrs]), ...(visib ? [["Op. Visibilidade", S.vtrs.filter(v => /VISIBILIDADE/.test(up(v.modalidade)))]] : [])].filter(([, l]) => l && l.length);
+  if (gcs.length) {
+    L.push(linhaS, "", "*Guarnições e contatos*");
+    for (const [nome, lista] of gcs) {
+      L.push("", `_${N(nome)}_`);
+      for (const v of lista) {
+        const c = cmtDe(v), it = [...(c ? [c] : []), ...(v.integrantes || []).filter(i => i !== c)];
+        L.push(`*${nomeVtr(v)}*${v.setor ? ", setor " + N(v.setor) : ""}`);
+        for (const i of it) L.push(`${i === c ? "Cmt: " : ""}${iPM(i)}: ${i.telefone ? fmtTel(i.telefone) : "sem telefone"}`);
+      }
+    }
+  }
   const inc = tipo => { const r = S.regs.filter(x => x.tipo === tipo); return r.length ? r.map(x => `${dPM(x.dados)}${x.dados.opm ? ", " + N(x.dados.opm) : ""}${tipo === "atraso" && x.dados.atraso ? ", " + x.dados.atraso : ""}${tipo === "dispensa" && x.dados.obs ? ", " + F(x.dados.obs).toLocaleLowerCase("pt-BR") : ""}`).join("; ").replace(/ {2,}/g, " ") : "sem alteração"; };
   L.push(linhaS, "", `*Faltas:* ${inc("falta")}`, `*Atrasos:* ${inc("atraso")}`, `*Dispensas:* ${inc("dispensa")}`);
   const nm = S.regs.filter(r => r.tipo === "nao_montada"); if (nm.length) L.push(`*VTR não montadas:* ${nm.map(r => `${r.dados.prefixo} (${F(r.dados.motivo).toLocaleLowerCase("pt-BR")})`).join("; ")}`);
