@@ -3571,7 +3571,14 @@ async function formServico(s, base) {
     f.cmt_operacao.value = ((S.perfil.posto || "") + " " + (S.perfil.nome || "")).trim(); f.coord.value = d.coord || "";
     f.setores.value = (d.setores || []).join("\n"); aplicaEscala();
   };
-  if (novo) { if (f.fonte) f.fonte.onchange = aplicaFonte; f.data.onchange = aplicaEscala; aplicaEscala(); }
+  // escolhe sozinho o próximo dia de serviço da equipe de quem está logado (pela CI)
+  const proximoDia = () => {
+    const d = fonte.dados || {}; const ci = digits(S.perfil.matricula || ""); if (!d.escala_dias || !ci) return;
+    const letra = Object.keys(d.capitaes || {}).find(k => digits(d.capitaes[k].ci) === ci); if (!letra) return;
+    const h = hoje(); const dia = Object.keys(d.escala_dias).sort().find(x => x >= h && d.escala_dias[x] === letra);
+    if (dia) f.data.value = dia;
+  };
+  if (novo) { if (f.fonte) f.fonte.onchange = () => { aplicaFonte(); proximoDia(); aplicaEscala(); }; f.data.onchange = aplicaEscala; aplicaFonte(); proximoDia(); aplicaEscala(); }
   f.onsubmit = async e => {
     e.preventDefault();
     const d = { operacao: up(f.operacao.value), data: f.data.value, turno: up(f.turno.value), horario: f.horario.value.trim(), pr: up(f.pr.value), cpa_resp: up(f.cpa_resp.value), coord: up(f.coord.value), cmt_operacao: up(f.cmt_operacao.value), cpo: up(f.cpo.value), setores: [...new Set(f.setores.value.split("\n").map(up).filter(Boolean))] };
