@@ -2654,6 +2654,8 @@ body.comFixo{padding-top:62px}
 .cartInt{display:flex;gap:8px;align-items:center;margin:8px 0 2px;padding:7px 10px;border-radius:var(--rc);background:var(--bg2);font-size:13.5px}
 .aiV{transform:translate(-50%,-50%);width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid #b7832f;box-shadow:0 1px 4px #0006;cursor:grab}
 .zLbl{transform:translate(-50%,-50%);background:#b7832f;color:#fff;border-radius:6px;padding:3px 7px;font:700 12px/1.2 var(--cond);text-align:center;box-shadow:0 1px 4px #0005;white-space:nowrap}.zLbl small{display:block;font-weight:500;font-size:10.5px;opacity:.9}
+.gbtn{background:#fff;color:#1f1f1f;border:1px solid #dadce0;font-weight:600;gap:10px}.gbtn:hover{background:#f6f8fb}
+.ou{display:flex;align-items:center;gap:10px;margin:14px 0 10px;color:var(--tx3);font-size:12.5px}.ou::before,.ou::after{content:"";flex:1;height:1px;background:var(--line)}
 </style>
 </head>
 <body>
@@ -3168,11 +3170,12 @@ function apiSupabase(url, key) {
         s.onload = ok; s.onerror = () => ko(new Error("Não foi possível carregar a biblioteca do Supabase."));
         document.head.appendChild(s);
       });
-      sb = window.supabase.createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true } });
+      sb = window.supabase.createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, flowType: "pkce", detectSessionInUrl: true } });
     },
     async session() { const { data } = await sb.auth.getSession(); return data.session ? { id: data.session.user.id, email: data.session.user.email } : null; },
     onAuth(cb) { sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN" || ev === "SIGNED_OUT") cb(ev); }); },
     async signIn(email, senha) { chk(await sb.auth.signInWithPassword({ email, password: senha })); },
+    async signInGoogle() { chk(await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: baseUrl(), queryParams: { prompt: "select_account" } } })); },
     async signUp(d) {
       const r = await sb.auth.signUp({ email: d.email, password: d.senha, options: { data: { nome: d.nome, posto: d.posto, matricula: d.matricula, telefone: d.telefone, ...(d.convite ? { convite: d.convite } : {}) }, emailRedirectTo: baseUrl() } });
       chk(r); return { confirmar: !r.data.session };
@@ -3327,6 +3330,7 @@ function apiDemo() {
     onAuth() {},
     async signIn(email) { const d = D(); d.sess = { id: "demo-admin", email: email || "demo@demo" }; save(d); },
     async signUp(x) { await this.signIn(x.email); return { confirmar: false }; },
+    async signInGoogle() { await this.signIn("google@local"); location.hash = LS.get("mf_pos_login", "#/cmd"); setTimeout(() => location.reload(), 50); },
     async signOut() { const d = D(); d.sess = null; save(d); },
     async meuPerfil() { return D().sess ? D().perfis[0] : null; },
     async listPerfis() { return D().perfis; },
@@ -3929,7 +3933,9 @@ function sheetStatus(srv, v, who, done) {
 function telaLogin(app, modo = "entrar") {
   app.innerHTML = `<div class="wrap narrow"><div class="card mt2">
     <div class="seg" id="lm"><button data-m="entrar" class="${modo === "entrar" ? "on" : ""}">Entrar</button><button data-m="cad" class="${modo === "cad" ? "on" : ""}">Solicitar acesso</button></div>
-    <form id="fl" class="grid mt2">
+    <div class="mt2">${botaoGoogle("Entrar com Google")}</div>
+    <div class="ou"><span>ou com e-mail e senha</span></div>
+    <form id="fl" class="grid">
       ${modo === "cad" ? `<div class="grid g2 keep"><div><label class="f">Posto/Grad.</label><input name="posto" class="up" list="dlP2" required></div><div><label class="f">CI</label><input name="matricula" data-num="ci" inputmode="numeric" inputmode="numeric"></div></div>
         <div><label class="f">Nome de guerra</label><input name="nome" class="up" required></div>
         <div><label class="f">Telefone</label><input name="telefone" type="tel" inputmode="tel" placeholder="(92) 99999-9999"></div>
@@ -3941,6 +3947,7 @@ function telaLogin(app, modo = "entrar") {
       ${S.api.demo ? `<p class="tiny" style="margin:0">${S.api.local ? "Modo local: qualquer e-mail e senha entram como administrador neste computador." : "Demonstração: qualquer e-mail e senha entram como administrador."}</p>` : ""}
     </form></div></div>`;
   $("#lm").onclick = e => { const b = e.target.closest("[data-m]"); if (b) telaLogin(app, b.dataset.m); };
+  $("[data-google]").onclick = () => entrarGoogle(location.hash && location.hash !== "#/" ? location.hash : "#/cmd");
   const tl = $('[name="telefone"]'); if (tl) tl.oninput = () => maskTel(tl);
   $("#fl").onsubmit = async e => {
     e.preventDefault(); const f = e.target; const bt = $("button.pri", f); bt.disabled = true;
@@ -5966,11 +5973,11 @@ async function desconectarTodos() {
 function linkConvAcesso(c) { return baseUrl() + "?ac=" + c.token; }
 function textoConvAcesso(c) {
   const autor = (S.perfil && [S.perfil.posto, S.perfil.nome].filter(Boolean).join(" ")) || "Administrador";
-  return `Prezado Sr. ${[c.posto, c.nome].filter(Boolean).join(" ")},\n\nV. Sa. está convidado a acessar o Mapa da Força, com acesso de comando já autorizado: acompanhar a montagem e o andamento dos serviços, viaturas, mapa, cartões-programa, ocorrências e relatórios.\n\n🔗 Para aceitar, abra o link, confirme a sua CI e crie a sua senha:\n${linkConvAcesso(c)}\n\nO convite é pessoal e vale até ${fmtValidade(c.expira_em)}.\n\n${autor}`;
+  return `Prezado Sr. ${[c.posto, c.nome].filter(Boolean).join(" ")},\n\nV. Sa. está convidado a acessar o Mapa da Força, com acesso de comando já autorizado: acompanhar a montagem e o andamento dos serviços, viaturas, mapa, cartões-programa, ocorrências e relatórios.\n\n🔗 Para aceitar, abra o link, confirme a sua CI e entre com a sua conta Google (ou crie uma senha):\n${linkConvAcesso(c)}\n\nO convite é pessoal e vale até ${fmtValidade(c.expira_em)}.\n\n${autor}`;
 }
 async function telaConvitesAcesso(voltar) {
   const sh = openModal(`<div class="sh"><h2>Convidar comandante (conta de acesso)</h2><button class="ib" data-x>${ic("x")}</button></div>
-    <p class="tiny" style="margin-top:0">O convidado recebe um link pessoal. Ao abrir, confirma a CI, informa o e-mail e cria a senha, e já entra com a função <b>COMANDO</b> (vê e edita os serviços). Sem passar pela liberação. Se ele já tiver conta pendente, basta entrar e aceitar.</p>
+    <p class="tiny" style="margin-top:0">O convidado recebe um link pessoal. Ao abrir, confirma a CI e entra com a conta Google (ou cria uma senha), e já entra com a função <b>COMANDO</b> (vê e edita os serviços). Sem passar pela liberação. Se ele já tiver conta pendente, basta entrar e aceitar.</p>
     <form id="caF" autocomplete="off">
       <div class="grid g3"><div><label class="f">CI</label><input name="ci" data-num="ci" inputmode="numeric" maxlength="8" required></div>
         <div><label class="f">Posto e quadro</label><input name="posto" class="up" placeholder="MAJ QOPM" required></div>
@@ -6012,6 +6019,15 @@ async function telaConvitesAcesso(voltar) {
     bt.disabled = false;
   };
 }
+/* convite aceito com o Google: guardado antes de sair para o Google e aplicado na volta */
+async function aplicaConvitePendente() {
+  const pc = LS.get("mf_conv_ac", null); if (!pc || !S.sess) return;
+  LS.del("mf_conv_ac");
+  try { await S.api.aceitaConvAcesso(pc.token, pc.ci); S.perfil = await S.api.meuPerfil(); setTimeout(() => toast("Convite aceito. Acesso de comando liberado.", "ok"), 400); }
+  catch (e) { setTimeout(() => toast(errMsg(e), "err"), 400); }
+}
+function botaoGoogle(txt) { return `<button type="button" class="btn blk gbtn" data-google><svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.2-8.5 2.2-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg> ${txt}</button>`; }
+async function entrarGoogle(destino) { LS.set("mf_pos_login", destino || "#/cmd"); try { await S.api.signInGoogle(); } catch (e) { toast(/provider is not enabled|Unsupported provider/i.test(errMsg(e)) ? "O login com Google ainda não foi ativado no servidor." : errMsg(e), "err"); } }
 /* tela do convidado: confirma a CI, cria a conta e já entra autorizado */
 async function telaAceiteAcesso(app, token, modo = "nova") {
   app.innerHTML = `<div class="spin"></div>`;
@@ -6020,9 +6036,12 @@ async function telaAceiteAcesso(app, token, modo = "nova") {
   const nomeC = [c.posto, c.nome].filter(Boolean).join(" ");
   app.innerHTML = `<div class="wrap narrow"><div class="card mt2">
     <div class="obsBan" style="margin-top:0">${ic("shield", 16)}<span class="sp">Convite de acesso ao Mapa da Força para <b>${esc(nomeC)}</b><span class="tiny" style="display:block">Função: COMANDO (acompanhar e editar os serviços) • válido até ${esc(fmtValidade(c.expira_em))}</span></span></div>
-    <div class="seg mt2" id="acM"><button data-m="nova" class="${modo === "nova" ? "on" : ""}">Criar minha senha</button><button data-m="tenho" class="${modo === "tenho" ? "on" : ""}">Já tenho conta</button></div>
+    <div class="mt2"><label class="f">Sua CI (confirmação)</label><input id="acCiG" data-num="ci" inputmode="numeric" maxlength="8"></div>
+    <div class="mt">${botaoGoogle("Aceitar com a conta Google")}</div>
+    <p class="tiny" style="margin:6px 0 0">Recomendado: o sistema não guarda senha; usa só o e-mail da sua conta Google para identificar o acesso.</p>
+    <div class="ou"><span>ou com e-mail e senha</span></div>
+    <div class="seg" id="acM"><button data-m="nova" class="${modo === "nova" ? "on" : ""}">Criar minha senha</button><button data-m="tenho" class="${modo === "tenho" ? "on" : ""}">Já tenho conta</button></div>
     <form id="acF" class="grid mt2" autocomplete="on">
-      <div><label class="f">Sua CI (confirmação)</label><input name="ci" data-num="ci" inputmode="numeric" maxlength="8" required></div>
       ${modo === "nova" ? `<div><label class="f">Telefone</label><input name="tel" type="tel" inputmode="tel" value="${esc(c.telefone ? fmtTel(c.telefone) : "")}" placeholder="(92) 99999-9999"></div>` : ""}
       <div><label class="f">E-mail</label><input name="email" type="email" autocomplete="username" required></div>
       <div><label class="f">${modo === "nova" ? "Crie uma senha (mínimo 8 caracteres)" : "Senha"}</label><input name="senha" type="password" minlength="${modo === "nova" ? 8 : 6}" autocomplete="${modo === "nova" ? "new-password" : "current-password"}" required></div>
@@ -6030,9 +6049,10 @@ async function telaAceiteAcesso(app, token, modo = "nova") {
       <button class="btn gold blk">${modo === "nova" ? `${ic("check")} Aceitar convite e criar conta` : `${ic("unlock")} Entrar e aceitar convite`}</button>
     </form></div></div>`;
   $("#acM").onclick = e => { const b = e.target.closest("[data-m]"); if (b) telaAceiteAcesso(app, token, b.dataset.m); };
+  $("[data-google]", app).onclick = () => { const ci = digits($("#acCiG").value); if (ci.length < 4) return toast("Informe a sua CI antes de continuar.", "err"); LS.set("mf_conv_ac", { token, ci }); entrarGoogle("#/cmd"); };
   const tl = $('#acF [name="tel"]'); if (tl) tl.oninput = () => maskTel(tl);
   $("#acF").onsubmit = async e => {
-    e.preventDefault(); const f = e.target, bt = $("button.gold", f); const ci = digits(f.ci.value);
+    e.preventDefault(); const f = e.target, bt = $("button.gold", f); const ci = digits($("#acCiG").value);
     if (ci.length < 4) return toast("Informe a sua CI.", "err");
     if (modo === "nova" && f.senha.value !== f.senha2.value) return toast("As senhas não conferem.", "err");
     bt.disabled = true;
@@ -6543,6 +6563,15 @@ setInterval(() => { $$("[data-since]").forEach(e => { const ts = e.dataset.since
   S.sess = await S.api.session();
   if (S.sess) { try { S.perfil = await S.api.meuPerfil(); } catch {} }
   S.api.onAuth(async () => { S.sess = await S.api.session(); S.perfil = S.sess ? await S.api.meuPerfil() : null; atualizaUserBtn(); });
+  // retorno do login com Google: ?code=... (já trocado pela sessão) ou ?error=...
+  { const q0 = new URLSearchParams(location.search);
+    if (q0.get("code") || q0.get("error")) {
+      const destino = LS.get("mf_pos_login", "#/cmd"); LS.del("mf_pos_login");
+      history.replaceState(null, "", location.pathname + destino);
+      if (q0.get("error")) setTimeout(() => toast(/signup|not allowed/i.test(q0.get("error_description") || "") ? "Cadastro de novos usuários desativado no momento. Fale com o administrador." : "Não foi possível entrar com o Google: " + (q0.get("error_description") || q0.get("error")), "err"), 400);
+      S.sess = await S.api.session(); if (S.sess) { try { S.perfil = await S.api.meuPerfil(); } catch {} }
+    }
+    await aplicaConvitePendente(); }
   // links curtos: ?c=CODIGO (guarnição) e ?t=TOKEN (minha VTR)
   const q = new URLSearchParams(location.search);
   if (q.get("c") || q.get("t") || q.get("o") || q.get("ac")) {
