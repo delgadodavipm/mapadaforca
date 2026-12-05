@@ -154,9 +154,9 @@ create table if not exists public.eventos (
 create index if not exists eventos_servico on public.eventos (servico_id, em desc);
 
 -- ---------------------------------------------------------------------
--- 5. CADASTRO DE POLICIAIS (autopreenchimento pela matrícula)
+-- 5. CADASTRO DE POLICIAIS (autopreenchimento pela CI – Carteira de Identidade Militar)
 --    Nunca fica exposto: só o comando lê; o PM só consegue buscar
---    a SUA matrícula, e apenas com o código de um serviço ativo.
+--    a SUA CI, e apenas com o código de um serviço ativo.
 -- ---------------------------------------------------------------------
 create table if not exists public.policiais (
   matricula     text primary key,
@@ -211,7 +211,7 @@ language sql immutable as $$
   where ord <= 15 and trim(coalesce(e->>'nome','')) <> ''
 $$;
 
--- Matrícula que já está em OUTRA viatura do mesmo serviço (ou null)
+-- CI que já está em OUTRA viatura do mesmo serviço (ou null)
 create or replace function public.conflito_matricula(p_servico uuid, p_excluir uuid, p_integ jsonb)
 returns text language sql stable security definer set search_path = public as $$
   select n.e->>'matricula' || ' (' || (n.e->>'posto') || ' ' || (n.e->>'nome') || ') já está na VTR ' || v.prefixo
@@ -222,7 +222,7 @@ returns text language sql stable security definer set search_path = public as $$
   limit 1
 $$;
 
--- Aprende com cada cadastro: guarda nome/posto/telefone por matrícula
+-- Aprende com cada cadastro: guarda nome/posto/telefone por CI
 create or replace function public.aprende_policiais() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare e jsonb;
@@ -322,7 +322,7 @@ begin
     raise exception 'A VTR % já foi cadastrada neste serviço. Se precisar corrigir, use o link de edição ou fale com o comando.', upper(trim(p_dados->>'prefixo'));
   end if;
   conflito := public.conflito_matricula(s.id, null, integ);
-  if conflito is not null then raise exception 'Matrícula %', conflito; end if;
+  if conflito is not null then raise exception 'CI %', conflito; end if;
 
   insert into public.viaturas (servico_id, prefixo, tipo, qtd, opm, comando, setor, missao, integrantes, obs, origem, horario, modalidade)
   values (s.id,
@@ -377,7 +377,7 @@ begin
     raise exception 'Já existe outra VTR % neste serviço.', upper(trim(p_dados->>'prefixo'));
   end if;
   conflito := public.conflito_matricula(s.id, v.id, integ);
-  if conflito is not null then raise exception 'Matrícula %', conflito; end if;
+  if conflito is not null then raise exception 'CI %', conflito; end if;
 
   update public.viaturas set
     prefixo = left(upper(trim(p_dados->>'prefixo')), 40),

@@ -20,7 +20,6 @@ window.MF_CONFIG = {
   SUBTITULO: "Controle de Operações • PMAM"
 };
 </script>
-
 <script>
 //---------------------------------------------------------------------
 //
@@ -2716,7 +2715,7 @@ function alertasVtr(v, todas) {
   for (const o of todas) if (o.id !== v.id) for (const i of o.integrantes || []) if (i.matricula) outros.set(i.matricula, o);
   for (const i of it) if (i.matricula && outros.has(i.matricula)) a.push(["bad", `${i.posto} ${i.nome} (${i.matricula}) também está em ${nomeVtr(outros.get(i.matricula))}`]);
   const mats = it.map(i => i.matricula).filter(Boolean);
-  if (new Set(mats).size !== mats.length) a.push(["bad", "Matrícula repetida na mesma guarnição"]);
+  if (new Set(mats).size !== mats.length) a.push(["bad", "CI repetida na mesma guarnição"]);
   if (!v.setor) a.push(["warn", "Sem setor definido"]);
   return a;
 }
@@ -3010,7 +3009,7 @@ function apiDemo() {
       if (s.estado !== "aberto") err("O preenchimento está fechado. Fale com o comando da operação.");
       const n = normVtr(raw); if (!n.prefixo) err("Informe o prefixo da viatura."); if (!n.integrantes.length) err("Informe ao menos um integrante.");
       if (d.viaturas.some(v => v.servico_id === s.id && nPf(v.prefixo) === nPf(n.prefixo))) err(`A VTR ${n.prefixo} já foi cadastrada neste serviço. Se precisar corrigir, use o link de edição ou fale com o comando.`);
-      const cf = conflito(s.id, null, n.integrantes); if (cf) err("Matrícula " + cf);
+      const cf = conflito(s.id, null, n.integrantes); if (cf) err("CI " + cf);
       aprende(n.integrantes);
       const v = { ...n, id: uid(), servico_id: s.id, status: "", status_obs: "", status_em: null, ordem: 0, origem: "publico", token: uid(), criado_em: now(), atualizado_em: now() };
       d.viaturas.push(v); d.eventos.push({ id: evId(), servico_id: s.id, viatura_id: v.id, codigo: "CADASTRO", obs: "Cadastrada pela guarnição", autor: "GU " + v.prefixo, em: now() });
@@ -3022,7 +3021,7 @@ function apiDemo() {
       const s = d.servicos.find(x => x.id === v.servico_id); if (s.estado !== "aberto") err("O preenchimento está fechado. Alterações só pelo comando.");
       const n = normVtr(raw); if (!n.prefixo) err("Informe o prefixo da viatura."); if (!n.integrantes.length) err("Informe ao menos um integrante.");
       if (d.viaturas.some(o => o.servico_id === s.id && o.id !== v.id && nPf(o.prefixo) === nPf(n.prefixo))) err(`Já existe outra VTR ${n.prefixo} neste serviço.`);
-      const cf = conflito(s.id, v.id, n.integrantes); if (cf) err("Matrícula " + cf);
+      const cf = conflito(s.id, v.id, n.integrantes); if (cf) err("CI " + cf);
       aprende(n.integrantes); Object.assign(v, n, { atualizado_em: now() }); save(d); return { ok: true };
     },
     async pubProd(t, p) { const d = D(); const v = d.viaturas.find(x => x.token === t); if (!v) err("Viatura não encontrada."); v.produtividade = p; save(d); return { ok: true }; },
@@ -3151,7 +3150,7 @@ function telaInicio(app) {
     ${ml.length ? `<div class="card mt2"><h3>${ic("radio")} Minhas viaturas neste aparelho</h3><div class="grid">
       ${ml.map(m => `<a class="btn" style="justify-content:space-between" href="#/v/${esc(m.token)}"><span>${esc(m.nome || m.prefixo)}</span><span class="tiny">${esc(m.operacao || "")} • ${esc(fmtData(m.data))}</span></a>`).join("")}
     </div></div>` : ""}
-    <p class="tiny mt2" style="text-align:center">Uso restrito à Polícia Militar. Os dados pessoais informados (nome, matrícula e telefone) são usados apenas pelo comando da operação durante o serviço.</p>
+    <p class="tiny mt2" style="text-align:center">Uso restrito à Polícia Militar. Os dados pessoais informados (nome, CI e telefone) são usados apenas pelo comando da operação durante o serviço.</p>
   </div>`;
 }
 
@@ -3239,7 +3238,7 @@ function formVtr(v, srv, staff) {
     <datalist id="dlMissao">${MISSOES.map(o => `<option value="${esc(o)}">`).join("")}</datalist>
   </div>
   <div class="card"><h3>${ic("users")} Guarnição <span class="sp"></span><span class="bd neu" id="nPm">${it.length} PM</span></h3>
-    <p class="tiny" style="margin-top:-6px">Digite a matrícula: se ela já estiver no cadastro, o nome e o posto são preenchidos sozinhos. Marque quem é o <b>comandante</b> da guarnição.</p>
+    <p class="tiny" style="margin-top:-6px">Digite a CI (Carteira de Identidade Militar): se ela já estiver no cadastro, o nome e o posto são preenchidos sozinhos. Marque quem é o <b>comandante</b> da guarnição.</p>
     <div id="mems">${it.map(memRow).join("")}</div>
     <button type="button" class="btn blk mt" id="addMem">${ic("plus")} Adicionar policial</button>
   </div>
@@ -3249,7 +3248,7 @@ function formVtr(v, srv, staff) {
 function memRow(i = {}) {
   return `<div class="mem">
     <button type="button" class="rm" title="Remover">${ic("x")}</button>
-    <div><label class="f">Matrícula</label><input data-k="matricula" inputmode="numeric" autocomplete="off" value="${esc(i.matricula || "")}"></div>
+    <div><label class="f">CI</label><input data-k="matricula" inputmode="numeric" autocomplete="off" value="${esc(i.matricula || "")}"></div>
     <div><label class="f">Posto/Grad.</label><input data-k="posto" class="up" list="dlPosto" autocomplete="off" value="${esc(i.posto || "")}"></div>
     <div class="nm"><label class="f">Nome de guerra *</label><input data-k="nome" class="up" autocomplete="off" value="${esc(i.nome || "")}"></div>
     <input type="hidden" data-k="nome_completo" value="${esc(i.nome_completo || "")}">
@@ -3312,7 +3311,7 @@ function ligaFormVtr(form, srv, opt) {
     const el = e.target; if (el.dataset.k !== "matricula") return;
     const row = el.closest(".mem"); const m = digits(el.value); el.value = m; if (m.length < 3) return;
     const dup = $$('[data-k="matricula"]', form).filter(x => x !== el && digits(x.value) === m);
-    if (dup.length) toast("Essa matrícula já está nesta guarnição.", "err");
+    if (dup.length) toast("Essa CI já está nesta guarnição.", "err");
     try {
       const p = opt.publico ? await S.api.pubLookup(opt.codigo, m) : await S.api.staffLookup(m);
       const lk = $(".lk", row);
@@ -3349,7 +3348,7 @@ function validaVtr(d) {
   if (!it.length) return "Informe ao menos um policial com nome.";
   if (d.integrantes.some(i => !String(i.nome).trim() && (i.matricula || i.telefone))) return "Há policial sem nome de guerra. Preencha ou remova a linha.";
   const ms = it.map(i => digits(i.matricula)).filter(Boolean);
-  if (new Set(ms).size !== ms.length) return "Há matrícula repetida na guarnição.";
+  if (new Set(ms).size !== ms.length) return "Há CI repetida na guarnição.";
   const tels = it.map(i => digits(i.telefone)).filter(Boolean);
   if (tels.some(t => t.length !== 11 && t.length !== 10)) return "Telefone incompleto. Use DDD + número, ex.: (92) 99999-9999.";
   if (!it.some(i => i.cmt)) it[0].cmt = true;
@@ -3433,7 +3432,7 @@ function telaLogin(app, modo = "entrar") {
   app.innerHTML = `<div class="wrap narrow"><div class="card mt2">
     <div class="seg" id="lm"><button data-m="entrar" class="${modo === "entrar" ? "on" : ""}">Entrar</button><button data-m="cad" class="${modo === "cad" ? "on" : ""}">Solicitar acesso</button></div>
     <form id="fl" class="grid mt2">
-      ${modo === "cad" ? `<div class="grid g2 keep"><div><label class="f">Posto/Grad.</label><input name="posto" class="up" list="dlP2" required></div><div><label class="f">Matrícula</label><input name="matricula" inputmode="numeric"></div></div>
+      ${modo === "cad" ? `<div class="grid g2 keep"><div><label class="f">Posto/Grad.</label><input name="posto" class="up" list="dlP2" required></div><div><label class="f">CI</label><input name="matricula" inputmode="numeric"></div></div>
         <div><label class="f">Nome de guerra</label><input name="nome" class="up" required></div>
         <div><label class="f">Telefone</label><input name="telefone" type="tel" inputmode="tel" placeholder="(92) 99999-9999"></div>
         <datalist id="dlP2">${POSTOS.map(p => `<option value="${p}">`).join("")}</datalist>` : ""}
@@ -3471,7 +3470,7 @@ async function telaUsuarios(app) {
   const ps = await S.api.listPerfis();
   const pend = ps.filter(p => p.papel === "pendente");
   const linha = p => `<div class="card"><div class="row"><span class="sp"><b>${esc(p.posto)} ${esc(p.nome)}</b>
-      <div class="tiny">${p.matricula ? "Mat. " + esc(p.matricula) + " • " : ""}${p.telefone ? esc(fmtTel(p.telefone)) : ""}</div></span>
+      <div class="tiny">${p.matricula ? "CI " + esc(p.matricula) + " • " : ""}${p.telefone ? esc(fmtTel(p.telefone)) : ""}</div></span>
       ${p.id === S.perfil.id ? `<span class="bd acc">VOCÊ</span>` : `<select data-p="${esc(p.id)}" style="width:auto">${["pendente", "comando", "admin", "bloqueado"].map(x => `<option value="${x}" ${x === p.papel ? "selected" : ""}>${up(x)}</option>`).join("")}</select>`}
     </div></div>`;
   app.innerHTML = `<div class="wrap narrow"><div class="row mt"><a class="ib" href="#/cmd">${ic("back")}</a><h2 style="margin:0" class="sp">Acessos</h2></div>
@@ -3672,7 +3671,7 @@ function abaVtr(el) {
   const s = S.srv, f = S.filtro;
   const grupos = [...new Set(S.vtrs.map(v => v.comando || "SEM GRANDE COMANDO"))].sort();
   el.innerHTML = `${cardPrevisto()}${cardFaltas()}${cardFuncoes()}<div class="row noprint mt">
-      <input id="fq" placeholder="Buscar VTR, nome, matrícula, setor..." value="${esc(f.q)}" style="flex:2;min-width:180px">
+      <input id="fq" placeholder="Buscar VTR, nome, CI, setor..." value="${esc(f.q)}" style="flex:2;min-width:180px">
       <select id="fg" style="flex:1;min-width:140px"><option value="">Todos os comandos</option>${grupos.map(g => `<option ${g === f.grupo ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
       <select id="fst" style="flex:1;min-width:140px"><option value="">Todos os status</option>${Object.entries(CATS).map(([k, l]) => `<option value="${k}" ${f.st === k ? "selected" : ""}>${l}</option>`).join("")}<option value="sem" ${f.st === "sem" ? "selected" : ""}>Sem status</option><option value="alerta" ${f.st === "alerta" ? "selected" : ""}>Com alerta</option></select>
     </div><div id="lst"></div>`;
@@ -3827,7 +3826,7 @@ function abaMapa(el) {
       ${opt("status", "Status atual", [["true", "Mostrar"], ["false", "Ocultar"]])}
     </div></div>
     <div class="row mt noprint"><button class="btn ok sp" id="wa">${ic("wa")} Enviar no WhatsApp</button><button class="btn sp" id="cp">${ic("copy")} Copiar</button><button class="btn" id="pt" title="Imprimir / PDF">${ic("print")}</button></div>
-    ${S.vtrs.some(v => alertasVtr(v, S.vtrs).some(a => a[0] === "bad")) ? `<div class="alert bad mt noprint">${ic("alert")} Há viaturas com erro grave (matrícula duplicada ou sem integrantes). Confira na aba Viaturas antes de enviar.</div>` : ""}
+    ${S.vtrs.some(v => alertasVtr(v, S.vtrs).some(a => a[0] === "bad")) ? `<div class="alert bad mt noprint">${ic("alert")} Há viaturas com erro grave (CI duplicada ou sem integrantes). Confira na aba Viaturas antes de enviar.</div>` : ""}
     <div class="card mt"><pre class="txt" id="pv"></pre></div>`;
   const upd = () => { $("#pv", el).textContent = gerarTexto(); };
   upd();
