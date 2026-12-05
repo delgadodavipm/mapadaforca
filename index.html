@@ -2717,7 +2717,7 @@ const SIGLAS = new Set(("PM PMAM QOPM QOAPM QOSPM QOEPM QPPM QPEPM QPSPM QOPMAM 
   "BPM BPCHOQUE BPCHQ BOPE GRAER ROCAM RAIO FT CGPO AIO EMG CPI TC DIP PRCV CNH CRLV CI SUB CPF RG GPS SOS UPA SAMU SEMULSP IML DP DIP DEIC DERFV DECA DEPCA CEPOL OP OPE " +
   "SSP SSPAM CIOPS SIOPS COPOM CTA DML HPS SPA ATR PCAM GCM BI BG BE BA NIP S/A II III IV VI VII VIII IX XI XII AV").split(" "));
 const POSTO_FMT = { CAP: "Cap", MAJ: "Maj", TC: "TC", CEL: "Cel", TEN: "Ten", SGT: "Sgt", CB: "Cb", SD: "Sd", ST: "Subten", SUBTEN: "Subten", ASP: "Asp", AL: "Al", CAD: "Cad", MAJOR: "Major", CORONEL: "Coronel", CAPITÃO: "Capitão", TENENTE: "Tenente", SARGENTO: "Sargento", CABO: "Cabo", SOLDADO: "Soldado" };
-const MINUSC = new Set("a à ao aos as às com da das de do dos e em na nas no nos o os ou para pela pelas pelo pelos por sem sob x".split(" "));
+const MINUSC = new Set("turno a à ao aos as às com da das de do dos e em na nas no nos o os ou para pela pelas pelo pelos por sem sob x".split(" "));
 const ABREV = { "AV.": "Av.", "R.": "R.", "PÇ.": "Pç.", "PCA.": "Pça.", "PÇA.": "Pça.", "TV.": "Tv.", "EST.": "Est.", "AL.": "Al.", "N°": "nº", "Nº": "nº", "AG.": "Ag.", "COORD.": "Coord.", "CMT": "Cmt", "SCMT": "Scmt", "CH": "Ch" };
 const PROPRIOS = ["Manaus", "Amazonas", "Estrelão", "Eduardo Ribeiro", "Sete de Setembro", "7 de Setembro", "Adolpho Lisboa", "Heliodoro Balbi", "Matriz", "Tenreiro Aranha", "Manaus Moderna",
   "Marcílio Dias", "Jefferson Peres", "Lúcia Almeida", "São Sebastião", "Saudade", "Agroam", "Alfaia", "Americanas", "Vai Voando", "Paraqueda Náutica", "Miranda Leão", "Centro", "Sul", "Norte", "Leste", "Oeste", "Centro-Sul", "Centro-Oeste"];
@@ -3870,42 +3870,43 @@ function gerarTexto(o = S.txt) {
 function textoLista(o) {
   const s = S.srv, vs = S.vtrs, L = [];
   L.push("🚨 *MAPA DA FORÇA* 🚨");
-  L.push(`*OPERAÇÃO ${up(s.operacao)}*`);
+  L.push(`*${ex(s).tipo === "ordinario" ? N(s.operacao) : "Operação " + N(s.operacao)}*`);
   L.push("");
-  L.push(`*DATA:* ${fmtData(s.data)} - *TURNO:* ${up(s.turno)} - *HORÁRIO:* ${s.horario}`);
-  if (s.pr) L.push(`*PR:* ${up(s.pr)}`);
-  if (s.cpa_resp) L.push(`*CPA RESPONSÁVEL:* ${up(s.cpa_resp)}`);
-  if (s.coord) L.push(`*COORDENADOR:* ${up(s.coord)}`);
-  if (s.cmt_operacao) L.push(`*CMT DA OPERAÇÃO:* ${up(s.cmt_operacao)}`);
-  if (s.cpo) L.push(`*CPO/SA:* ${up(s.cpo)}`);
+  L.push(`*Data:* ${fmtDataT(s.data)}`, `*Turno:* ${N(s.turno)}, ${N(s.horario)}`);
+  if (s.pr) L.push(`*Ponto de reunião:* ${N(s.pr)}`);
+  if (s.cpa_resp) L.push(`*CPA responsável:* ${N(s.cpa_resp)}`);
+  if (s.coord) L.push(`*Coordenador:* ${N(s.coord)}`);
+  if (s.cmt_operacao) L.push(`*Comandante da operação:* ${N(s.cmt_operacao)}`);
+  if (s.cpo) L.push(`*CPO/SA:* ${N(s.cpo)}`);
   const chave = v => o.agrupar === "opm" ? (v.opm || "SEM OPM") : o.agrupar === "setor" ? (v.setor || "SEM SETOR") : (v.comando || "SEM GRANDE COMANDO");
   const by = {}; for (const v of vs) (by[chave(v)] ||= []).push(v);
   let n = 0;
   for (const g of Object.keys(by).sort()) {
     const tt = totais(by[g]);
     L.push(""); L.push("---");
-    L.push(`*${g}* — ${[tt.vtr ? n2(tt.vtr) + " VTR" : "", tt.moto ? n2(tt.moto) + " MT" : "", tt.ape ? n2(tt.ape) + " A PÉ" : ""].filter(Boolean).join(" + ") || "—"} / ${n2(tt.pm)} PM`);
+    L.push(`*${N(g)}*: ${[tt.vtr ? n2(tt.vtr) + " VTR" : "", tt.moto ? n2(tt.moto) + " MT" : "", tt.ape ? n2(tt.ape) + " a pé" : ""].filter(Boolean).join(" + ") || "sem viatura"}, ${n2(tt.pm)} PM`);
     for (const v of by[g]) {
       n++;
       const c = cmtDe(v);
-      const extra = [o.agrupar !== "opm" && v.opm ? v.opm : "", o.agrupar !== "setor" && v.setor ? "SETOR: " + v.setor : "", v.missao].filter(Boolean).join(" • ");
-      L.push(`${n}. *${nomeVtr(v)}*${v.qtd > 1 ? ` (${v.qtd} veíc.)` : ""} - ${n2((v.integrantes || []).length)} PM${extra ? " - " + extra : ""}`);
-      const tel = i => (o.tel === "todos" || (o.tel === "cmt" && i === c)) && i.telefone ? ` ☎️ ${fmtTel(i.telefone)}` : "";
-      if (c) L.push(`   CMT: ${pmNome(c)}${tel(c)}`);
-      if (o.integ === "todos") for (const i of (v.integrantes || []).filter(x => x !== c)) L.push(`   ${pmNome(i)}${tel(i)}`);
-      if (o.status && v.status) { const ci = codInfo(s, v.status); L.push(`   📍 ${v.status}${v.status_obs ? " • " + v.status_obs : ci.d ? " • " + up(ci.d) : ""} (${hhmm(v.status_em)})`); }
+      const extra = [o.agrupar !== "opm" && v.opm ? N(v.opm) : "", o.agrupar !== "setor" && v.setor ? "setor " + N(v.setor) : "", v.missao ? F(v.missao) : ""].filter(Boolean).join("; ");
+      L.push(`${n}. *${nomeVtr(v)}*${v.qtd > 1 ? ` (${v.qtd} veículos)` : ""}, ${n2((v.integrantes || []).length)} PM${extra ? ", " + extra : ""}`);
+      const tel = i => (o.tel === "todos" || (o.tel === "cmt" && i === c)) && i.telefone ? `, tel. ${fmtTel(i.telefone)}` : "";
+      if (c) L.push(`   Cmt: ${pmNomeF(c)}${tel(c)}`);
+      if (o.integ === "todos") for (const i of (v.integrantes || []).filter(x => x !== c)) L.push(`   ${pmNomeF(i)}${tel(i)}`);
+      if (o.status && v.status) { const ci = codInfo(s, v.status); L.push(`   📍 ${v.status}${v.status_obs ? ", " + F(v.status_obs) : ci.d ? ", " + F(ci.d) : ""} (${hhmm(v.status_em)})`); }
     }
   }
   const t = totais(vs);
   L.push(""); L.push("---");
-  L.push("*TOTAL GERAL:*");
-  L.push(`*${n2(t.vtr)} VTRs${t.moto ? ` + ${n2(t.moto)} MOTOS` : ""}${t.ape ? ` + ${n2(t.ape)} A PÉ` : ""}*`);
-  L.push(`*${n2(t.pm)} PMs*` + (t.pm ? ` (${CAT_ORD.filter(k => t.cat[k]).map(k => `${k} ${n2(t.cat[k])}`).join(" | ")})` : ""));
+  L.push("*Total geral*");
+  const pl = (q, a, b) => `${n2(q)} ${q === 1 ? a : b}`;
+  L.push(`${pl(t.vtr, "viatura", "viaturas")}${t.moto ? ` + ${pl(t.moto, "moto", "motos")}` : ""}${t.ape ? ` + ${n2(t.ape)} a pé` : ""}`);
+  L.push(pl(t.pm, "policial", "policiais") + (t.pm ? ` (${CAT_ORD.filter(k => t.cat[k]).map(k => `${k} ${n2(t.cat[k])}`).join("; ")})` : ""));
   const pr = prodTotal(s, vs, S.regs).tot;
-  const prl = PROD.filter(([k]) => +pr[k] > 0).map(([k, l]) => `${l}: ${pr[k]}`);
-  if (prl.length) { L.push(""); L.push("*PRODUTIVIDADE:*"); prl.forEach(x => L.push("• " + x)); }
-  L.push(""); L.push("*INFORMAÇÃO / ALTERAÇÃO:*");
-  L.push(...alteracoes(s).map(x => x.replace(/^• /, "")));
+  const prl = PROD.filter(([k]) => +pr[k] > 0).map(([k, l]) => `${l}: ${n2(pr[k])}`);
+  if (prl.length) { L.push(""); L.push("*Produtividade*"); prl.forEach(x => L.push("• " + x)); }
+  L.push(""); L.push("*Informações e alterações*");
+  L.push(...alteracoes(s));
   return L.join("\n");
 }
 function abaMapa(el) {
@@ -4003,7 +4004,7 @@ function textoRelatorio() {
   if (detidos.length) { L.push("", "*DETIDOS:*"); detidos.forEach(d => L.push(`• ${d.nome}${d.idade ? ", " + d.idade + " anos" : ""} → ${d.destino || "?"} (${d.motivo || d.natureza || ""})`)); }
   const ob = s.observacoes || {};
   [["positivos", "PONTOS POSITIVOS"], ["negativos", "PONTOS NEGATIVOS"], ["sugestoes", "SUGESTÕES"], ["outros", "OUTROS"]].forEach(([k, l]) => { if (ob[k]) L.push("", `*${l}:*`, ob[k]); });
-  L.push("", "*ALTERAÇÕES:*", ...alteracoes(s));
+  L.push("", "*ALTERAÇÕES:*", ...alteracoes(s, false));
   return L.join("\n");
 }
 
@@ -4367,20 +4368,19 @@ function formProdVtr(v) {
 function textoProdutividade() {
   const s = S.srv, e = ex(s), P = prodTotal(s, S.vtrs, S.regs), z = !!S.prodZero;
   const L = [];
-  if (e.cabecalho) L.push(...e.cabecalho.split("\n").filter(Boolean).map(x => `*${up(x)}*`), "");
-  L.push(`*PRODUTIVIDADE GERAL – ${s.tipo === "ordinario" || e.tipo === "ordinario" ? up(s.operacao) : "OPERAÇÃO " + up(s.operacao)}*`, `${fmtData(s.data)} • ${up(s.turno)} • ${s.horario}`);
-  if (e.cmt_opm) L.push(`*${up(e.cmt_opm_rot || "CMT DA OPM")}:* ${up(e.cmt_opm)}`);
-  if (e.ssa) L.push(`*SSA:* ${up(e.ssa)}`);
-  if (s.cmt_operacao) L.push(`*CMT:* ${up(s.cmt_operacao)}`);
+  if (e.cabecalho) L.push(...e.cabecalho.split("\n").filter(Boolean).map(x => `*${N(x)}*`), "");
+  L.push(`*PRODUTIVIDADE GERAL*`, `*${e.tipo === "ordinario" ? N(s.operacao) : "Operação " + N(s.operacao)}*`, `${fmtDataT(s.data)}, ${N(s.turno)}, ${N(s.horario)}`);
+  if (e.cmt_opm) L.push(`*${N(e.cmt_opm_rot || "CMT DA OPM")}:* ${N(e.cmt_opm)}`);
+  if (e.ssa) L.push(`*SSA:* ${N(e.ssa)}`);
+  if (s.cmt_operacao) L.push(`*Comandante:* ${N(s.cmt_operacao)}`);
   for (const [g, itens] of PROD_GRUPOS) {
-    const ls = itens.filter(([k]) => z || P.tot[k]).map(([k, l]) => `*${l}:* ${n2(P.tot[k] || 0)}`);
-    if (ls.length) L.push("", `          *${g}*`, ...ls);
+    const ls = itens.filter(([k]) => z || P.tot[k]).map(([k, l]) => `${l}: ${n2(P.tot[k] || 0)}`);
+    if (ls.length) L.push("", `*${N(g)}*`, ...ls);
   }
-  if (!PROD.some(([k]) => P.tot[k]) && !z) L.push("", "SEM PRODUTIVIDADE REGISTRADA.");
-  L.push("", "----------👮🏽‍♂️🚔👮🏼‍♀️----------", `_*${e.rodape || "Servir e Proteger"}*_`);
+  if (!PROD.some(([k]) => P.tot[k]) && !z) L.push("", "Sem produtividade registrada.");
+  L.push("", "----------👮🏽‍♂️🚔👮🏼‍♀️----------", `_${e.rodape || "Servir e Proteger"}_`);
   return L.join("\n");
 }
-
 /* --------- efetivo fora de viatura, dispensas, VTR não montadas --------- */
 function cardFuncoes() {
   const fu = S.regs.filter(r => r.tipo === "funcao"), di = S.regs.filter(r => r.tipo === "dispensa"), nm = S.regs.filter(r => r.tipo === "nao_montada");
@@ -4435,102 +4435,104 @@ function textoDetalhado() {
   if (fu.length) { const c = {}; for (const r of fu) { const k = rotPosto(r.dados.posto); c[k] = (c[k] || 0) + 1; } L.push("", "*COORDENAÇÃO / FUNÇÕES*", ...fu.map(r => `• ${r.dados.funcao}: ${r.dados.posto} ${r.dados.nome}`)); }
   const ct = contaPostos(S.vtrs); for (const r of fu) { const k = rotPosto(r.dados.posto); ct[k] = (ct[k] || 0) + 1; }
   L.push("", "━━━━━━━━━━━━━━━━", "*4. RESUMO GERAL*", "━━━━━━━━━━━━━━━━", ...ORD_POSTO.filter(k => ct[k]).map(k => `• ${k}: ${n2(ct[k])}`), "", `👮 *TOTAL DE EFETIVO: ${n2(Object.values(ct).reduce((a, b) => a + b, 0))} PM*`, `🚔 *TOTAL DE VIATURAS: ${n2(t.vtr)}${t.moto ? ` + ${n2(t.moto)} MOTOS` : ""}*`);
-  L.push("", "━━━━━━━━━━━━━━━━", "*5. ALTERAÇÕES*", "━━━━━━━━━━━━━━━━", ...alteracoes(s));
+  L.push("", "━━━━━━━━━━━━━━━━", "*5. ALTERAÇÕES*", "━━━━━━━━━━━━━━━━", ...alteracoes(s, false));
   L.push("", `*${up(e.rodape || "CPM – SERVIR E PROTEGER")}*`);
   return L.join("\n");
 }
-function alteracoes(s) {
+function alteracoes(s, culto = true) {
   const L = []; const fs = S.regs.filter(r => r.tipo === "falta"), at = S.regs.filter(r => r.tipo === "atraso"), di = S.regs.filter(r => r.tipo === "dispensa"), nm = S.regs.filter(r => r.tipo === "nao_montada");
-  if (s.previsto && s.previsto.length) { const { linhas } = confrontaPrevisto(s, S.vtrs); for (const p of linhas) { const n = p.apres.reduce((m, v) => m + (+v.qtd || 1), 0); if (n < (+p.vtr || 0)) L.push(`• ${p.rotulo}: ${n2(n)} de ${n2(p.vtr)} VTR previstas${n === 0 ? " (não se apresentou)" : ""}.`); } }
-  if (fs.length) L.push(`• Faltas: ${fs.map(r => `${r.dados.posto} ${r.dados.nome} (${r.dados.opm})`).join("; ")}.`);
-  if (at.length) L.push(`• Atrasos: ${at.map(r => `${r.dados.posto} ${r.dados.nome} – ${r.dados.atraso}`).join("; ")}.`);
-  if (di.length) L.push(`• Dispensas: ${di.map(r => `${r.dados.posto} ${r.dados.nome}${r.dados.obs ? " (" + r.dados.obs + ")" : ""}`).join("; ")}.`);
-  if (nm.length) L.push(`• VTR não montadas: ${nm.map(r => `${r.dados.prefixo} – ${r.dados.motivo}`).join("; ")}.`);
-  if (s.info) L.push(...s.info.split("\n").filter(Boolean).map(x => "• " + x));
+  const n = culto ? N : (x => x), f = culto ? F : (x => x), pm = d => `${n(d.posto || "")} ${n(d.nome || "")}`.trim();
+  if (s.previsto && s.previsto.length) { const { linhas } = confrontaPrevisto(s, S.vtrs); for (const p of linhas) { const q = p.apres.reduce((m, v) => m + (+v.qtd || 1), 0); if (q < (+p.vtr || 0)) L.push(`• ${n(p.rotulo)}: ${n2(q)} de ${n2(p.vtr)} VTR previstas${q === 0 ? " (não se apresentou)" : ""}.`); } }
+  if (fs.length) L.push(`• Faltas: ${fs.map(r => `${pm(r.dados)} (${n(r.dados.opm || "")})`).join("; ")}.`);
+  if (at.length) L.push(`• Atrasos: ${at.map(r => `${pm(r.dados)}, ${r.dados.atraso}`).join("; ")}.`);
+  if (di.length) L.push(`• Dispensas: ${di.map(r => `${pm(r.dados)}${r.dados.obs ? " (" + f(r.dados.obs) + ")" : ""}`).join("; ")}.`);
+  if (nm.length) L.push(`• VTR não montadas: ${nm.map(r => `${r.dados.prefixo} (${f(r.dados.motivo)})`).join("; ")}.`);
+  if (s.info) L.push(...s.info.split("\n").filter(Boolean).map(x => "• " + f(x)));
   return L.length ? L : ["• Sem alteração."];
 }
+const postoT = k => ({ "SUB TEN": "Subten", "AL SD": "Al Sd", "AL OF": "Al Of" }[k] || POSTO_FMT[k] || k);
 function textoCicom() {
   const s = S.srv, e = ex(s), L = [];
-  if (e.cabecalho) L.push(...e.cabecalho.split("\n").filter(Boolean).map(x => `*${up(x)}*`), "");
-  L.push(`*${up(s.operacao)}*`, `${fmtData(s.data)} *${up(s.turno)}*${s.horario ? " – " + s.horario : ""}`, "");
-  if (e.cmt_grande) L.push(`*${up(e.cmt_grande_rot || "CMT")}:* ${up(e.cmt_grande)}`);
-  if (e.cmt_opm) L.push(`*${up(e.cmt_opm_rot || "CMT DA OPM")}:* ${up(e.cmt_opm)}`);
-  if (e.ssa) L.push(`*SSA:* ${up(e.ssa)}`);
-  if (e.tel_func) L.push(`*Func:* ${e.tel_func}`);
-  if (s.cpo) L.push(`*S.A:* ${up(s.cpo)}`);
+  if (e.cabecalho) L.push(...e.cabecalho.split("\n").filter(Boolean).map(x => `*${N(x)}*`), "");
+  L.push(`*${N(s.operacao)}*`, `${fmtDataT(s.data)}, ${N(s.turno)}${s.horario ? ", " + N(s.horario) : ""}`, "");
+  if (e.cmt_grande) L.push(`*${N(e.cmt_grande_rot || "CMT")}:* ${N(e.cmt_grande)}`);
+  if (e.cmt_opm) L.push(`*${N(e.cmt_opm_rot || "CMT DA OPM")}:* ${N(e.cmt_opm)}`);
+  if (e.ssa) L.push(`*SSA:* ${N(e.ssa)}`);
+  if (e.tel_func) L.push(`*Telefone funcional:* ${e.tel_func}`);
+  if (s.cpo) L.push(`*S.A:* ${N(s.cpo)}`);
   for (const v of S.vtrs) {
-    L.push("", `*🚔 ${up(v.prefixo)}*${v.missao ? " " + v.missao : ""}${v.horario ? ` (${v.horario})` : ""}`);
-    if (v.setor) L.push(`*Setor:* ${v.setor}`);
-    for (const i of v.integrantes || []) L.push(`${i.posto} ${i.nome}`.trim());
+    L.push("", `*🚔 ${up(v.prefixo)}*${v.missao ? ", " + F(v.missao) : ""}${v.horario ? ` (${N(v.horario)})` : ""}`);
+    if (v.setor) L.push(`Setor: ${N(v.setor)}`);
+    for (const i of v.integrantes || []) L.push(`${N(i.posto)} ${N(i.nome)}`.trim());
   }
   const t = totais(S.vtrs), c = contaPostos(S.vtrs);
-  L.push("", `*VTRs montadas:* ${n2(t.vtr + t.moto)}`, "", "*Efetivo operacional*", ...ORD_POSTO.filter(k => c[k]).map(k => `${n2(c[k])} ${k}`), `*TOTAL ${n2(t.pm)}*`);
+  L.push("", `*Viaturas montadas:* ${n2(t.vtr + t.moto)}`, "", "*Efetivo operacional*", ...ORD_POSTO.filter(k => c[k]).map(k => `${postoT(k)}: ${n2(c[k])}`), `Total: ${n2(t.pm)}`);
   const fu = S.regs.filter(r => r.tipo === "funcao" && !/SSA|S\.A/.test(r.dados.funcao || ""));
-  for (const f of ["RESERVA/GUARDA", "ADM", "GARAGEIRO", "GUARDA DE PRESO", ...new Set(fu.map(r => r.dados.funcao).filter(x => !["RESERVA/GUARDA", "ADM", "GARAGEIRO", "GUARDA DE PRESO"].includes(x)))]) {
-    const ps = fu.filter(r => r.dados.funcao === f); L.push("", `*${f === "RESERVA/GUARDA" ? "Reserva/Guarda" : f === "ADM" ? "ADM" : f === "GARAGEIRO" ? "Garageiro" : f === "GUARDA DE PRESO" ? "Guarda de preso" : f}*`, ...(ps.length ? ps.map(r => `${r.dados.posto} ${r.dados.nome}`) : ["S/A"]));
+  const base = ["RESERVA/GUARDA", "ADM", "GARAGEIRO", "GUARDA DE PRESO"];
+  for (const fx of [...base, ...new Set(fu.map(r => r.dados.funcao).filter(x => !base.includes(x)))]) {
+    const ps = fu.filter(r => r.dados.funcao === fx); L.push("", `*${fx === "RESERVA/GUARDA" ? "Reserva/guarda" : fx === "ADM" ? "ADM" : fx === "GARAGEIRO" ? "Garageiro" : fx === "GUARDA DE PRESO" ? "Guarda de preso" : F(fx)}*`, ...(ps.length ? ps.map(r => `${N(r.dados.posto)} ${N(r.dados.nome)}`) : ["Sem alteração"]));
   }
-  const lista = (tipo, f) => { const r = S.regs.filter(x => x.tipo === tipo); return r.length ? r.map(f) : ["S/A"]; };
-  L.push("", "*Faltas*", ...lista("falta", r => `${r.dados.posto} ${r.dados.nome}`), "*Atrasos*", ...lista("atraso", r => `${r.dados.posto} ${r.dados.nome} – ${r.dados.atraso}`), "*Dispensa*", ...lista("dispensa", r => `${r.dados.posto} ${r.dados.nome}${r.dados.obs ? " – " + r.dados.obs : ""}`));
-  L.push("", "*VTR não montadas*", ...lista("nao_montada", r => `${r.dados.prefixo} ${r.dados.motivo}`));
-  if (s.info) L.push("", "*Alterações*", s.info);
-  L.push("", `*${e.rodape || "Um bom serviço a todos"}*`);
+  const lista = (tipo, f) => { const r = S.regs.filter(x => x.tipo === tipo); return r.length ? r.map(f) : ["Sem alteração"]; };
+  L.push("", "*Faltas*", ...lista("falta", r => `${N(r.dados.posto)} ${N(r.dados.nome)}`), "", "*Atrasos*", ...lista("atraso", r => `${N(r.dados.posto)} ${N(r.dados.nome)}, ${r.dados.atraso}`), "", "*Dispensas*", ...lista("dispensa", r => `${N(r.dados.posto)} ${N(r.dados.nome)}${r.dados.obs ? " (" + F(r.dados.obs) + ")" : ""}`));
+  L.push("", "*VTR não montadas*", ...lista("nao_montada", r => `${r.dados.prefixo} (${F(r.dados.motivo)})`));
+  if (s.info) L.push("", "*Alterações*", F(s.info));
+  L.push("", `_${e.rodape || "Um bom serviço a todos."}_`);
   return L.join("\n");
 }
 function textoBatalhao() {
   const s = S.srv, e = ex(s), L = [];
   const agora = hhmm(new Date());
-  L.push(`*MAPA DA FORÇA${s.cpa_resp ? " – " + up(s.cpa_resp) : ""}*`, `*${fmtData(s.data)} ${agora}*`, `*${up(s.turno)}${s.horario ? " – " + s.horario : ""}*`, "");
-  if (s.cpo) L.push(`*S.A: ${up(s.cpo)}*`);
-  if (e.tel_func) L.push(`*TEL: ${e.tel_func}*`);
+  L.push(`*MAPA DA FORÇA*`, s.cpa_resp ? `*${N(s.cpa_resp)}*` : "", `${fmtDataT(s.data)}, atualizado às ${agora}`, `${N(s.turno)}${s.horario ? ", " + N(s.horario) : ""}`, "");
+  if (s.cpo) L.push(`*S.A:* ${N(s.cpo)}`);
+  if (e.tel_func) L.push(`*Telefone:* ${e.tel_func}`);
   const ssa = S.regs.filter(r => r.tipo === "funcao" && /SSA/.test(r.dados.funcao || ""));
-  if (ssa.length) L.push("_________________________", "", "*SUPERVISORES DE SUBÁREAS*", ...ssa.map(r => `${r.dados.obs || "SSA"}: ${r.dados.posto} ${r.dados.nome}${r.dados.ci ? " (" + r.dados.ci + ")" : ""}`));
+  if (ssa.length) L.push("_________________________", "", "*Supervisores de subáreas*", ...ssa.map(r => `${r.dados.obs ? N(r.dados.obs) : "SSA"}: ${N(r.dados.posto)} ${N(r.dados.nome)}${r.dados.ci ? " (" + r.dados.ci + ")" : ""}`));
   const by = {}; for (const v of S.vtrs) (by[v.opm || "OUTROS"] ||= []).push(v);
   const seg = v => /SEGURAN|EXTRA/.test(up(v.modalidade)), vis = v => /VISIBILIDADE/.test(up(v.modalidade));
-  L.push("_________________________", "", "*VIATURAS MONTADAS*");
+  L.push("_________________________", "", "*Viaturas montadas*");
   let tv = 0, tp = 0;
-  for (const u of Object.keys(by).sort()) { const vs = by[u].filter(v => !vis(v)); if (!vs.length) continue; const o = vs.filter(v => !seg(v)).length, sg = vs.filter(seg).length; tv += o + sg; L.push(`${u}: ${n2(o + sg)}${sg ? ` (ORD ${n2(o)} + SEG ${n2(sg)})` : ""}`); }
-  const vv = S.vtrs.filter(vis); if (vv.length) { L.push(`OP. VISIBILIDADE: ${n2(vv.length)}`); tv += vv.length; }
-  L.push("_________________________", "", `*TOTAL DE VIATURAS: ${n2(tv)}*`, "_________________________", "", "*EFETIVO*");
-  for (const u of Object.keys(by).sort()) { const vs = by[u].filter(v => !vis(v)); if (!vs.length) continue; const n = vs.reduce((a, v) => a + (v.integrantes || []).length, 0), sgn = vs.filter(seg).reduce((a, v) => a + (v.integrantes || []).length, 0); tp += n; L.push(`${u}: ${n2(n)}${sgn ? ` (ORD ${n2(n - sgn)} + SEG ${n2(sgn)})` : ""}`); }
-  if (vv.length) { const n = vv.reduce((a, v) => a + (v.integrantes || []).length, 0); tp += n; L.push(`OP. VISIBILIDADE PM VTR: ${n2(n)}`); }
-  L.push("_________________________", "", `*TOTAL DE PM's: ${n2(tp)}*`, "_________________________", "");
-  const inc = tipo => { const r = S.regs.filter(x => x.tipo === tipo); return r.length ? r.map(x => `${x.dados.posto} ${x.dados.nome}${x.dados.opm ? " (" + x.dados.opm + ")" : ""}`).join("; ") : "S/A"; };
-  L.push(`*FALTAS: ${inc("falta")}*`, `*ATRASOS: ${inc("atraso")}*`, `*DISPENSAS: ${inc("dispensa")}*`, "_________________________", "", `*${e.rodape || "Bom serviço a todos!"}*`);
-  return L.join("\n");
+  for (const u of Object.keys(by).sort()) { const vs = by[u].filter(v => !vis(v)); if (!vs.length) continue; const o = vs.filter(v => !seg(v)).length, sg = vs.filter(seg).length; tv += o + sg; L.push(`${N(u)}: ${n2(o + sg)}${sg ? ` (ordinário ${n2(o)} + segurança ${n2(sg)})` : ""}`); }
+  const vv = S.vtrs.filter(vis); if (vv.length) { L.push(`Op. Visibilidade: ${n2(vv.length)}`); tv += vv.length; }
+  L.push("", `*Total de viaturas:* ${n2(tv)}`, "_________________________", "", "*Efetivo*");
+  for (const u of Object.keys(by).sort()) { const vs = by[u].filter(v => !vis(v)); if (!vs.length) continue; const n = vs.reduce((a, v) => a + (v.integrantes || []).length, 0), sgn = vs.filter(seg).reduce((a, v) => a + (v.integrantes || []).length, 0); tp += n; L.push(`${N(u)}: ${n2(n)}${sgn ? ` (ordinário ${n2(n - sgn)} + segurança ${n2(sgn)})` : ""}`); }
+  if (vv.length) { const n = vv.reduce((a, v) => a + (v.integrantes || []).length, 0); tp += n; L.push(`Op. Visibilidade: ${n2(n)}`); }
+  L.push("", `*Total de policiais:* ${n2(tp)}`, "_________________________", "");
+  const inc = tipo => { const r = S.regs.filter(x => x.tipo === tipo); return r.length ? r.map(x => `${N(x.dados.posto)} ${N(x.dados.nome)}${x.dados.opm ? " (" + N(x.dados.opm) + ")" : ""}`).join("; ") : "sem alteração"; };
+  L.push(`*Faltas:* ${inc("falta")}`, `*Atrasos:* ${inc("atraso")}`, `*Dispensas:* ${inc("dispensa")}`, "_________________________", "", `_${e.rodape || "Bom serviço a todos."}_`);
+  return L.filter((x, i) => !(x === "" && i === 1)).join("\n");
 }
-
 /* --------- relatório de ocorrência e resumo --------- */
 function textoOcorrencia(r) {
   const s = S.srv, e = ex(s), d = r.dados;
   const vts = S.vtrs.filter(v => (d.vtrs || []).includes(v.prefixo));
   const L = [];
-  if (e.cabecalho) L.push(...e.cabecalho.split("\n").filter(Boolean).map(x => `*${up(x)}*`), "");
-  L.push("🚨 *RELATÓRIO DE OCORRÊNCIA* 🚨", "", `*NATUREZA:* ${d.natureza}`, `*DATA/HORA:* ${fmtData(s.data)} – ${d.hora || ""}`);
-  if (d.local) L.push(`*LOCAL:* ${d.local}`);
+  if (e.cabecalho) L.push(...e.cabecalho.split("\n").filter(Boolean).map(x => `*${N(x)}*`), "");
+  L.push("🚨 *RELATÓRIO DE OCORRÊNCIA* 🚨", "", `*Natureza:* ${F(d.natureza)}`, `*Data e hora:* ${fmtDataT(s.data)}, ${d.hora || ""}`);
+  if (d.local) L.push(`*Local:* ${N(d.local)}`);
   if (d.ciops || d.ciops_and) L.push(`*Nº CIOPS:* ${d.ciops_and ? "em andamento, aguardando numeral" : d.ciops}`);
   if (d.bo || d.bo_and) L.push(`*Nº BO:* ${d.bo_and ? "em andamento, aguardando numeral" : d.bo}`);
-  for (const v of vts) { L.push("", `*GU: ${nomeVtr(v)}${v.opm ? " – " + v.opm : ""}*`); for (const i of v.integrantes || []) L.push(`${i.cmt ? "CMT: " : ""}${pmNome(i)}`); }
-  if (d.desc) L.push("", "*HISTÓRICO:*", d.desc);
+  for (const v of vts) { L.push("", `*Guarnição: ${nomeVtr(v)}${v.opm ? ", " + N(v.opm) : ""}*`); for (const i of v.integrantes || []) L.push(`${i.cmt ? "Cmt: " : ""}${pmNomeF(i)}`); }
+  if (d.desc) L.push("", "*Histórico*", F(d.desc));
   const ap = Object.entries(d.conta || {}).filter(([, n]) => +n > 0).map(([k, n]) => `• ${PROD_LABEL[k] || k}: ${n2(n)}`);
-  if (d.material) ap.push(...d.material.split("\n").filter(Boolean).map(x => "• " + x));
-  if (ap.length) L.push("", "*MATERIAL / RESULTADO:*", ...ap);
-  if ((d.detidos || []).length) L.push("", "*CONDUZIDOS:*", ...d.detidos.map(x => `• ${x.nome}${x.idade ? ", " + x.idade + " anos" : ""}${x.motivo ? " – " + x.motivo : ""} → ${x.destino || "?"}`));
-  L.push("", `*${up(s.cmt_operacao || e.ssa || "")}*`, `_${e.rodape || "Servir e Proteger"}_`);
+  if (d.material) ap.push(...d.material.split("\n").filter(Boolean).map(x => "• " + F(x)));
+  if (ap.length) L.push("", "*Material e resultado*", ...ap);
+  if ((d.detidos || []).length) L.push("", "*Conduzidos*", ...d.detidos.map(x => `• ${N(x.nome)}${x.idade ? ", " + x.idade + " anos" : ""}${x.motivo ? ", " + F(x.motivo) : ""}; conduzido(a) a ${N(x.destino || "?")}`));
+  L.push("", N(s.cmt_operacao || e.ssa || ""), `_${e.rodape || "Servir e Proteger"}_`);
   return L.filter((x, i, a) => !(x === "" && a[i - 1] === "")).join("\n");
 }
 function resumoOcorrencias() {
   const s = S.srv, e = ex(s), L = [];
-  if (e.cabecalho) L.push(...e.cabecalho.split("\n").filter(Boolean).map(x => `*${up(x)}*`), "");
-  L.push("*RESUMO DE OCORRÊNCIAS*", `*${fmtData(s.data)} – ${up(s.turno)}* ${hhmm(new Date())}`);
-  if (s.cpo) L.push(`*S.A: ${up(s.cpo)}*`); if (s.cmt_operacao) L.push(`*CMT: ${up(s.cmt_operacao)}*`);
+  if (e.cabecalho) L.push(...e.cabecalho.split("\n").filter(Boolean).map(x => `*${N(x)}*`), "");
+  L.push("*RESUMO DE OCORRÊNCIAS*", `${fmtDataT(s.data)}, ${N(s.turno)}, atualizado às ${hhmm(new Date())}`);
+  if (s.cpo) L.push(`*S.A:* ${N(s.cpo)}`); if (s.cmt_operacao) L.push(`*Comandante:* ${N(s.cmt_operacao)}`);
   const ocs = S.regs.filter(r => r.tipo === "ocorrencia").slice().reverse();
   const by = {}; for (const r of ocs) { const v = S.vtrs.find(x => (r.dados.vtrs || [])[0] === x.prefixo); (by[(v && v.opm) || "GERAL"] ||= []).push(r); }
   if (!ocs.length) L.push("", "Sem ocorrência de grande vulto.");
   for (const u of Object.keys(by).sort()) {
-    L.push("", `*${u}:*`);
-    for (const r of by[u]) { const d = r.dados; let t = `• ${d.hora ? d.hora + " – " : ""}${d.natureza}${d.local ? ", " + d.local : ""}`; const c = d.ciops_and ? "em andamento, aguardando numeral" : d.ciops, b = d.bo_and ? "em andamento, aguardando numeral" : d.bo; if (c) t += `, Nº CIOPS: ${c}`; if (b) t += `. Nº BO: ${b}`; L.push(t.endsWith(".") ? t : t + "."); }
+    L.push("", `*${N(u)}*`);
+    for (const r of by[u]) { const d = r.dados; let t = `• ${d.hora ? d.hora + ": " : ""}${F(d.natureza)}${d.local ? ", " + N(d.local) : ""}`; const c = d.ciops_and ? "em andamento, aguardando numeral" : d.ciops, b = d.bo_and ? "em andamento, aguardando numeral" : d.bo; if (c) t += `; nº CIOPS ${c}`; if (b) t += `; nº BO ${b}`; L.push(t.endsWith(".") ? t : t + "."); }
   }
-  L.push("", `*${e.rodape || "Bom serviço a todos"}*`);
+  L.push("", `_${e.rodape || "Bom serviço a todos."}_`);
   return L.join("\n");
 }
 async function compactaFoto(file) {
