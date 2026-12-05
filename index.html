@@ -2865,14 +2865,14 @@ const POSTOS = ["CEL PM", "TC PM", "MAJ PM", "CAP PM", "1º TEN PM", "2º TEN PM
 const COMANDOS = ["CPA NORTE", "CPA SUL", "CPA CENTRO-SUL", "CPA LESTE", "CPA OESTE", "CPA CENTRO-OESTE", "FORÇA TÁTICA", "CPE", "BPAMB (AMBIENTAL)", "BPTRAN", "CPM (SEDE)", "POLITUR", "APM", "UADM", "CFAP", "HPM", "OUTRO"];
 const OPMS = [...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`), "1º BPM / FORÇA TÁTICA", "1º BPCHQ (CHOQUE)", "2º BPCHQ / ROCAM", "BOPE", "CIPCÃES", "MARTE", "GRAER", "RPMON", "BPAMB (AMBIENTAL)", "BPTRAN", "BTL LESTE", "POLITUR"];
 /* funções de comando, da mais alta para a mais baixa (ordem hierárquica); depois as funções de execução */
-const MISSOES_CMD = ["COMANDANTE DA OPERAÇÃO", "COORDENADOR", "COMANDANTE DO CPA", "COMANDANTE DE BATALHÃO", "SUBCOMANDANTE DE BATALHÃO", "OFICIAL DE DIA", "SUPERVISOR (SSA)", "SA (CPO)", "COMANDANTE DE CICOM", "SPM", "ROCAM COMANDO", "FORÇA COMANDO", "CHOQUE COMANDO", "CANIL COMANDO", "AMBIENTAL COMANDO", "COMANDO DE APOIO"];
-const MISSOES = [...MISSOES_CMD, "VTR DE ÁREA", "ROCAM", "FORÇA TÁTICA", "CHOQUE", "CANIL", "AMBIENTAL", "APOIO", "ESCOLTA", "PONTO-BASE"];
+const MISSOES_CMD = ["COMANDANTE DA OPERAÇÃO", "COORDENADOR", "SUPERVISOR (SSA)", "SA (CPO)", "SPM", "ROCAM COMANDO", "FORÇA COMANDO"];
+const MISSOES = [...MISSOES_CMD, "VTR DE ÁREA"];
 function rankMissao(v) {
   const m = up(v.missao || v.funcao || "").replace(/\s+/g, " ").trim(); if (!m) return 99;
   const i = MISSOES_CMD.indexOf(m); if (i >= 0) return i;
   if (/COMANDANTE DA OPERA/.test(m)) return 0; if (/COORDENA/.test(m)) return 1;
-  if (/SUPERV|SSA/.test(m)) return 6; if (/SA \(|CPO/.test(m)) return 7;
-  if (/\bSPM\b/.test(m)) return 9; if (/COMANDO|COMANDANTE|\bCMT\b|OF(ICIAL)? DE DIA/.test(m)) return 10;
+  if (/SUPERV|SSA/.test(m)) return 2; if (/SA \(|CPO/.test(m)) return 3;
+  if (/\bSPM\b/.test(m)) return 4; if (/COMANDO|COMANDANTE|\bCMT\b/.test(m)) return 7;
   return 99;
 }
 function ehCmdVtr(v) { return rankMissao(v) < 99; }
