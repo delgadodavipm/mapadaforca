@@ -2698,6 +2698,8 @@ function sugereComando(opm) {
   if (/LESTE/.test(o)) return "CPA LESTE";
   return "";
 }
+// antiguidade (menor = mais antigo) – postos e graduações do M-1
+function antig(p) { const { p: x } = partesPM(p, ""); const k = postoAbrev(x || up(p), true); const o = ["CEL", "TC", "MAJ", "CAP", "1º TEN", "2º TEN", "ASP", "CAD", "S TEN", "1º SGT", "2º SGT", "3º SGT", "CB", "SD"]; const i = o.indexOf(k); return i < 0 ? 99 : i; }
 function catPosto(p) {
   const s = up(p);
   if (/^AL/.test(s)) return "AL OF";
@@ -2836,6 +2838,9 @@ function alertasVtr(v, todas) {
   const mats = it.map(i => i.matricula).filter(Boolean);
   if (new Set(mats).size !== mats.length) a.push(["bad", "CI repetida na mesma guarnição"]);
   if (!v.setor) a.push(["warn", "Sem setor definido"]);
+  // POP 5.01.02 (M-11): guarnição de 2 a 4 PM; comandante, sempre que possível, o mais antigo (graduado)
+  if (up(v.tipo || "VTR") === "VTR" && it.length && (it.length < 2 || it.length > 4)) a.push(["warn", `Guarnição com ${it.length} PM (POP 5.01.02: de 2 a 4)`]);
+  if (c && it.some(i => antig(i.posto) < antig(c.posto))) { const m = it.reduce((x, i) => antig(i.posto) < antig(x.posto) ? i : x, it[0]); a.push(["warn", `Comandante não é o mais antigo: ${idPM(m.posto, m.nome, "", { fmt: "txt" })} (POP 5.01.02)`]); }
   return a;
 }
 function limpaIntegrantes(l) {
@@ -2873,9 +2878,14 @@ const ROTEIRO_PADRAO = [
   ["termino", 1, "05:30", "Recolher a produtividade de todas as guarnições", ""],
   ["termino", 1, "06:00", "Liberar o efetivo e confirmar o retorno das viaturas", ""],
   ["termino", 1, "06:30", "Fechar o relatório da operação e enviar", ""],
+  ["montagem", 0, "", "Autorizar o deslocamento das guarnições para a passagem de serviço e conferir o status das VTR no CECOPOM", "POP 3.14.01 (M-11)"],
+  ["montagem", 0, "", "Conferir a inspeção das viaturas (até 15 min) e o preenchimento da FDPV", "POP 3.14.01 (M-11)"],
+  ["montagem", 0, "", "Conferir a composição das guarnições: 2 a 4 PM, com o mais antigo no comando", "POP 5.01.02 (M-11)"],
+  ["termino", 1, "", "Recolher a documentação das guarnições (FDPV, relatórios e anotações)", "POP 5.01.02 (M-11)"],
   ["termino", 1, "06:30", "Encerrar o serviço no sistema", ""]
 ].map(([fase, dia, hora, texto, ref], i) => ({ id: "p" + i, fase, dia, hora, texto, ref, feito: false }));
-const OCORR_TIPOS = ["ABORDAGEM COM RESULTADO", "APREENSÃO DE ARMA DE FOGO", "APREENSÃO DE ARMA BRANCA", "APREENSÃO DE ENTORPECENTES", "VEÍCULO RECUPERADO", "VEÍCULO APREENDIDO", "FURTO", "ROUBO", "ARROMBAMENTO / TENTATIVA", "MANDADO DE PRISÃO", "PERTURBAÇÃO / DESORDEM", "APOIO", "OUTRA"];
+const OCORR_TIPOS = ["ABORDAGEM COM RESULTADO", "APREENSÃO DE ARMA DE FOGO", "APREENSÃO DE ARMA BRANCA", "APREENSÃO DE ENTORPECENTES", "VEÍCULO RECUPERADO", "VEÍCULO APREENDIDO", "FURTO", "ROUBO", "ARROMBAMENTO / TENTATIVA", "MANDADO DE PRISÃO", "PERTURBAÇÃO / DESORDEM", "APOIO", "OUTRA"
+];
 const OCORR_CONTA = [...PROD_GRUPOS[1][1].filter(([k]) => !/^detidos/.test(k)), ...PROD_GRUPOS[2][1]];
 const MATERIAIS = ["COLETE REFLETIVO", "BASTÃO PERSEGUIDOR", "HT", "CONE", "GRADIS (METROS)", "FITA DE ISOLAMENTO", "NOTEBOOK", "DATASHOW", "MESA", "CADEIRA"];
 const PONTO_TIPOS = { pr: ["Ponto de reunião", "#f2b544"], setor: ["Setor / local de atuação", "#3b82f6"], alvo: ["Alvo / ponto sensível", "#ef4444"], base: ["Base / apoio", "#22c55e"] };
@@ -3476,7 +3486,7 @@ function validaVtr(d) {
   if (new Set(ms).size !== ms.length) return "Há CI repetida na guarnição.";
   const tels = it.map(i => digits(i.telefone)).filter(Boolean);
   if (tels.some(t => t.length !== 11 && t.length !== 10)) return "Telefone incompleto. Use DDD + número, ex.: (92) 99999-9999.";
-  if (!it.some(i => i.cmt)) it[0].cmt = true;
+  if (!it.some(i => i.cmt)) it.reduce((x, i) => antig(i.posto) < antig(x.posto) ? i : x, it[0]).cmt = true; // POP 5.01.02: o mais antigo comanda
   const c = it.find(i => i.cmt);
   if (!digits(c.telefone)) return "Informe o telefone do comandante da guarnição.";
   return null;
