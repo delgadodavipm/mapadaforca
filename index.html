@@ -2540,6 +2540,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .sheet .sh{display:flex;align-items:center;gap:10px;margin:-2px 0 14px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 .sheet .sh h2{margin:0;font-size:17px;font-weight:600;flex:1}
 .codes{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.codes.sv{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-top:8px}.codes.sv .code b{font-size:15px}.codes.sv .code small{font-size:11.5px;line-height:1.25}
 .code{border:1px solid var(--line2);background:var(--card);border-radius:var(--r);padding:10px 6px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .code:hover{border-color:var(--acc)}
 .code b{font-family:var(--cond);font-size:21px;font-weight:700}
@@ -2850,9 +2851,21 @@ function nomeVtr(v) {
 }
 function cmtDe(v) { const it = v.integrantes || []; return it.find(i => i.cmt) || it[0] || null; }
 function pmNome(i) { return [i.posto, i.nome].filter(Boolean).join(" ") + (i.matricula ? ` (${i.matricula})` : ""); }
+/* Manual M-27 (Sistema de Comunicações da PMAM), Anexo II: codificação de serviços (SV).
+   t: livre | ocupado | indisp; m: cor no mapa (pausa = azul-escuro; ocorr = vermelho) */
+const SV_CODIGOS = [
+  ["SV/1", "Abastecimento", "indisp", "pausa"], ["SV/2", "Acidente envolvendo viatura PM", "indisp", "ocorr"], ["SV/3", "Apoio a outra guarnição de serviço", "ocupado", "ocorr"],
+  ["SV/4", "Atendimento médico/odontológico de PM de serviço", "indisp", "pausa"], ["SV/5", "Controle de trânsito", "ocupado", ""], ["SV/6", "Condução de detido à delegacia", "ocupado", "ocorr"],
+  ["SV/7", "Escolta de autoridade", "ocupado", ""], ["SV/8", "Escolta de detento", "ocupado", "ocorr"], ["SV/9", "Isolamento de local", "ocupado", "ocorr"],
+  ["SV/10", "Necessidade fisiológica", "indisp", "pausa"], ["SV/11", "Operação policial militar", "ocupado", ""], ["SV/12", "Refeição", "indisp", "pausa"],
+  ["SV/13", "Rendição", "indisp", "pausa"], ["SV/14", "Recebimento de vencimento", "indisp", "pausa"], ["SV/15", "Reparo em rádio", "indisp", "pausa"],
+  ["SV/16", "Remoção de viatura PM", "indisp", "pausa"], ["SV/17", "Reparo/manutenção em viatura PM", "indisp", "pausa"], ["SV/18", "Supervisão", "ocupado", ""],
+  ["SV/19", "Substituição da guarnição", "indisp", "pausa"], ["SV/20", "Substituição da viatura PM", "indisp", "pausa"], ["SV/21", "Troca de pneus", "indisp", "pausa"],
+  ["SV/22", "Recolhimento de viatura PM", "indisp", "pausa"], ["SV/23", "Serviço da OPM", "ocupado", ""], ["SV/24", "Averiguação", "ocupado", "ocorr"], ["SV/25", "Ronda", "livre", ""]
+].map(([c, d, t, m]) => ({ c, d, t, m }));
 function codInfo(servico, c) {
   const l = (servico && servico.codigos) || [];
-  return l.find(x => x.c === c) || { c, d: "", t: c ? "neutro" : "" };
+  return l.find(x => x.c === c) || SV_CODIGOS.find(x => x.c === up(c)) || { c, d: "", t: c ? "neutro" : "" };
 }
 const PROD_GRUPOS = [
   ["ABORDAGEM", [["automovel", "Carros"], ["taxi", "Táxis/Uber"], ["motos", "Motos"], ["mototaxi", "Mototáxis"], ["onibus_rota", "Ônibus rota"], ["coletivos", "Ônibus urbanos"], ["lotacao", "Micro-ônibus/Lotação"], ["caminhao", "Caminhão"], ["bares", "Bares/Similares"], ["pessoas", "Pessoas"]]],
@@ -2933,6 +2946,22 @@ const ROTEIRO_PADRAO = [
   ["termino", 1, "", "Recolher os relatórios e as anotações das guarnições no término da operação", "POP 5.01.02 (M-11)"],
   ["termino", 1, "06:30", "Encerrar o serviço no sistema", ""]
 ].map(([fase, dia, hora, texto, ref], i) => ({ id: "p" + i, fase, dia, hora, texto, ref, feito: false }));
+/* Manual M-27, item 3.4 e anexo: codificação das ocorrências (Oc) e das providências */
+const OC_CODIGOS = [
+  ["Trânsito", [["09", "Acidente de veículos com danos materiais"], ["10", "Acidente de veículo com lesões corporais"], ["22", "Acidente de veículo com morte de pessoa"], ["34", "Infração de trânsito"], ["64", "Conflito de circulação"]]],
+  ["Contra os costumes", [["04", "Ato obsceno"], ["11", "Embriaguez"], ["12", "Desordem"]]],
+  ["Contra o patrimônio", [["17", "Dano"], ["27", "Furto de veículo"], ["28", "Furto simples"], ["37", "Abigeato"], ["49", "Furto qualificado"]]],
+  ["Contra a pessoa", [["05", "Roubo"], ["23", "Agressão com lesões"], ["26", "Homicídio"], ["30", "Encontro de cadáver"], ["41", "Roubo a banco"], ["47", "Sequestro"], ["58", "Resistência, desobediência e desacato"], ["68", "Porte ilegal de armas"]]],
+  ["Natureza ambiental", [["76", "Crimes contra a fauna (76 a 84)"], ["85", "Crimes contra a fauna aquática e/ou ictiológica (85 a 97)"], ["98", "Crimes contra a flora (98 a 130)"], ["131", "Poluentes e agrotóxicos (131 a 144)"], ["145", "Mineração (145 e 146)"], ["147", "Crimes contra o ordenamento urbano e territorial (147 a 156)"], ["157", "Crimes contra a administração pública ambiental (157 a 162)"], ["163", "Crimes contra a saúde pública (163 a 167)"], ["168", "Crimes contra o meio ambiente do trabalho (168 a 170)"], ["171", "Biopirataria"]]],
+  ["Outras infrações ou eventos", [["25", "Incêndio"], ["32", "Risco excepcional"], ["51", "Infrações diversas"], ["53", "Tóxico"], ["67", "Inundação"], ["69", "Vendaval"], ["70", "Desabamento"], ["71", "Deslizamento"], ["74", "Naufrágio"], ["75", "Ameaça de bomba"]]],
+  ["Serviços prestados", [["01", "Abastecimento"], ["02", "Apoio à autoridade"], ["08", "Salvamento de pessoas"], ["14", "Salvamento de animais"], ["16", "Esgotamento"], ["19", "Remoção de fontes de perigo"], ["24", "Resgate"], ["29", "Buscas"], ["31", "Lavagem de pista"], ["38", "Combate a incêndio"], ["40", "Patrulhamento"], ["43", "Recuperação de bens móveis"], ["44", "Assistência"], ["48", "Guarda de estabelecimentos penais"], ["50", "Inspeção de local"], ["52", "Controle de trânsito"], ["54", "Policiamento em estabelecimentos de ensino"], ["55", "Policiamento em locais de diversões públicas"], ["56", "Policiamento em desfiles, passeatas, solenidades e procissões"], ["57", "Policiamento em praças desportivas"], ["59", "Permanência em locais interditos"], ["60", "Escolta ou diligência"], ["61", "Atividades preventivas de bombeiro"], ["63", "Operações de policiamento"], ["66", "Apoio ou reforço"]]]
+];
+const OC_PROVIDENCIAS = [["06", "Recolhimento de veículos"], ["13", "Desarmamento"], ["18", "Encaminhamento de incapaz"], ["20", "Averiguações"], ["21", "Policiamento de local"], ["33", "Encaminhamento de suspeitos"], ["35", "Encaminhamento de menor"], ["42", "Advertência"], ["45", "Composição e orientação de partes"], ["65", "Notificação por infração de trânsito"], ["72", "Encaminhamento de CNH"]];
+function natTxt(n) {
+  const m = String(n || "").match(/^\s*(?:OC\s*)?(\d{2,3})\s*[–-]\s*(.+)$/i);
+  return m ? `Oc ${m[1]} – ${F(m[2])}` : F(n || "");
+}
+const provTxt = cs => (cs || []).map(c => { const p = OC_PROVIDENCIAS.find(x => x[0] === c); return p ? `${p[0]} – ${p[1]}` : c; }).join("; ");
 const OCORR_TIPOS = ["ABORDAGEM COM RESULTADO", "APREENSÃO DE ARMA DE FOGO", "APREENSÃO DE ARMA BRANCA", "APREENSÃO DE ENTORPECENTES", "VEÍCULO RECUPERADO", "VEÍCULO APREENDIDO", "FURTO", "ROUBO", "ARROMBAMENTO / TENTATIVA", "MANDADO DE PRISÃO", "PERTURBAÇÃO / DESORDEM", "APOIO", "OUTRA"
 ];
 const OCORR_CONTA = [...PROD_GRUPOS[1][1].filter(([k]) => !/^detidos/.test(k)), ...PROD_GRUPOS[2][1]];
@@ -3623,11 +3652,14 @@ function sheetStatus(srv, v, who, done) {
   let sel = v.status || "";
   const sh = openModal(`<div class="sh"><h2>${esc(nomeVtr(v))} — status</h2><button class="ib" data-x>${ic("x")}</button></div>
     <div class="codes" id="cds">${cods.map(c => `<button type="button" class="code ${c.t || "neutro"} ${c.c === sel ? "on" : ""}" data-c="${esc(c.c)}"><b>${esc(c.c)}</b>${c.d ? `<small>${esc(c.d)}</small>` : ""}</button>`).join("")}</div>
-    <label class="f mt2">Destino / observação</label>
+    <details class="mt2" ${SV_CODIGOS.some(x => x.c === sel) ? "open" : ""}><summary class="f" style="cursor:pointer">Códigos de serviço (SV), Manual de Comunicações</summary>
+      <div class="codes sv" id="svs">${SV_CODIGOS.map(c => `<button type="button" class="code ${c.t} ${c.c === sel ? "on" : ""}" data-c="${c.c}"><b>${c.c}</b><small>${esc(c.d)}</small></button>`).join("")}</div></details>
+    <label class="f mt2">QTH (local) / observação</label>
     <input id="stObs" class="up" maxlength="160" placeholder="Ex.: DESLOCANDO PARA DIP / ORLA" value="${esc(F(v.status_obs || ""))}">
     ${(srv.setores || []).length ? `<div class="chips mt">${srv.setores.map(x => `<button type="button" class="chip" data-s="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}
     <div class="row mt2"><button class="btn sp" data-x>Cancelar</button><button class="btn gold sp" id="stOk">${ic("check")} Confirmar</button></div>`);
-  $("#cds", sh).onclick = e => { const b = e.target.closest("[data-c]"); if (!b) return; sel = b.dataset.c; $$(".code", sh).forEach(x => x.classList.toggle("on", x === b)); };
+  const escolhe = e => { const b = e.target.closest("[data-c]"); if (!b) return; sel = b.dataset.c; $$(".code", sh).forEach(x => x.classList.toggle("on", x === b)); };
+  $("#cds", sh).onclick = escolhe; $("#svs", sh).onclick = escolhe;
   $$(".chip", sh).forEach(ch => ch.onclick = () => { $("#stObs", sh).value = ch.dataset.s; });
   $("#stOk", sh).onclick = async () => {
     if (!sel) return toast("Escolha um código.", "err");
@@ -3959,7 +3991,7 @@ function substituirVtr(v) {
     const subs = [...(v.substituicoes || []), { de: v.prefixo, para, hora: f.hora.value || hhmm(new Date()), motivo: up(f.motivo.value).slice(0, 80), em: new Date().toISOString() }];
     try {
       await S.api.saveViatura({ ...v, prefixo: para, substituicoes: subs, id: v.id, servico_id: S.srv.id });
-      try { await S.api.addEvento && S.api.addEvento({ servico_id: S.srv.id, viatura_id: v.id, codigo: "SUBST", obs: `Substituiu a VTR ${v.prefixo}` }); } catch (_) { }
+      try { await S.api.addEvento && S.api.addEvento({ servico_id: S.srv.id, viatura_id: v.id, codigo: "SV/20", obs: `Substituiu a VTR ${v.prefixo}` }); } catch (_) { }
       closeModal(); toast(`VTR ${v.prefixo} substituída pela ${para}.`, "ok"); carregaServico(true);
     } catch (er) { toast(errMsg(er), "err"); }
   };
@@ -4407,7 +4439,7 @@ const RAIO_SETOR = 100;
 /* cor da viatura no mapa (padrão definido pelo comando):
    preto = deixou de comunicar antes do término; vermelho = em ocorrência; azul-escuro = 1/0 ou 1/2;
    laranja = parada há muito tempo no mesmo lugar; verde = online */
-const CORES_VTR = { on: ["#16a34a", "Online, em deslocamento"], parada: ["#ea7a0c", "Parada há mais de 15 min no mesmo lugar"], pausa: ["#1e3a8a", "Em 1/0 ou 1/2"], ocorr: ["#dc2626", "Em atendimento de ocorrência"], off: ["#111827", "Sem comunicar a localização há mais de 10 min"], fim: ["#94a3b8", "Serviço encerrado"] };
+const CORES_VTR = { on: ["#16a34a", "Online, em deslocamento"], parada: ["#ea7a0c", "Parada há mais de 15 min no mesmo lugar"], pausa: ["#1e3a8a", "Em 1/0, 1/2 ou serviço que tira a VTR do patrulhamento (SV/1, SV/12 etc.)"], ocorr: ["#dc2626", "Em atendimento de ocorrência"], off: ["#111827", "Sem comunicar a localização há mais de 10 min"], fim: ["#94a3b8", "Serviço encerrado"] };
 function fimServico(s) {
   const m = String(s.horario || "").match(/(\d{1,2})\s*h?\s*(\d{0,2}).*?(?:às|as|a|-)\s*(\d{1,2})\s*h?\s*(\d{0,2})/i);
   if (!m || !s.data) return null;
@@ -4422,8 +4454,9 @@ function estadoVtrMapa(s, v, regs) {
   if (!v.pos_em || minDesde(v.pos_em) > 10) return "off";
   const pf = limpaPrefixo(v.prefixo);
   const emOc = (regs || []).some(r => r.tipo === "ocorrencia" && (r.dados.vtrs || []).some(x => limpaPrefixo(x) === pf) && (r.dados.ciops_and || r.dados.bo_and || r.dados.andamento) && minDesde(r.criado_em || r.dados.em) < 240);
-  if (emOc || (v.status && codInfo(s, v.status).t === "ocupado" && !["1/0", "1/2"].includes(v.status))) return "ocorr";
-  if (["1/0", "1/2"].includes(String(v.status || "").trim())) return "pausa";
+  const sv = SV_CODIGOS.find(x => x.c === up(v.status));
+  if (emOc || (sv && sv.m === "ocorr") || (!sv && v.status && codInfo(s, v.status).t === "ocupado" && !["1/0", "1/2"].includes(v.status))) return "ocorr";
+  if (["1/0", "1/2"].includes(String(v.status || "").trim()) || (sv && sv.m === "pausa")) return "pausa";
   if (v.parado_desde && minDesde(v.parado_desde) > 15) return "parada";
   return "on";
 }
@@ -4583,7 +4616,7 @@ function abaOco(el) {
   const { t, detidos } = prodOcorr(S.regs);
   el.innerHTML = `<div class="row noprint"><button class="btn gold" id="ocNova">${ic("plus")} Nova ocorrência</button><button class="btn" id="ocRes">${ic("wa")} Resumo</button><span class="sp"></span><span class="bd neu">${regs.length} registro(s)</span><span class="bd ${detidos.length ? "warn" : "neu"}">${detidos.length} detido(s)</span></div>
     ${Object.keys(t).length ? `<div class="chips mt">${[...OCORR_CONTA, ["detidos_adultos", "Detidos adultos"], ["detidos_menores", "Menores apreendidos"]].filter(([k]) => t[k]).map(([k, l]) => `<span class="chip">${l}: <b>${t[k]}</b></span>`).join("")}</div>` : ""}
-    <div class="mt">${regs.map(r => { const d = r.dados; return `<div class="card"><div class="row"><b class="sp">${esc(d.hora || hhmm(r.criado_em))} • ${esc(F(d.natureza))}</b><button class="ib" data-sh="${esc(r.id)}" title="Enviar relatório">${ic("wa")}</button><button class="ib" data-ed="${esc(r.id)}">${ic("edit")}</button></div>
+    <div class="mt">${regs.map(r => { const d = r.dados; return `<div class="card"><div class="row"><b class="sp">${esc(d.hora || hhmm(r.criado_em))} • ${esc(natTxt(d.natureza))}</b><button class="ib" data-sh="${esc(r.id)}" title="Enviar relatório">${ic("wa")}</button><button class="ib" data-ed="${esc(r.id)}">${ic("edit")}</button></div>
       ${d.ciops || d.bo || d.ciops_and || d.bo_and ? `<div class="tiny">CIOPS: ${esc(d.ciops_and ? "em andamento" : d.ciops || "-")} • BO: ${esc(d.bo_and ? "em andamento" : d.bo || "-")}</div>` : ""}
       ${(d.fotos || []).length ? `<div class="row mt">${d.fotos.map(u => `<img src="${u}" style="width:56px;height:56px;object-fit:cover;border-radius:6px">`).join("")}</div>` : ""}
       <div class="tiny">${d.local ? "📍 " + esc(N(d.local)) + " • " : ""}${(d.vtrs || []).length ? "VTR " + esc(d.vtrs.join(", ")) : ""}</div>
@@ -4606,16 +4639,18 @@ function formOcorr(r) {
     <form id="fo" class="grid">
       <div class="grid g2 keep"><div><label class="f">Hora</label><input name="hora" type="time" value="${esc(d.hora || "")}"></div>
       <div><label class="f">Natureza</label><input name="natureza" class="up" list="dlNat" required value="${esc(F(d.natureza || ""))}"></div></div>
+      <div class="tiny" style="margin-top:-6px">Digite o código ou o nome (ex.: 05 roubo, 68 porte ilegal). Codificação do Manual de Comunicações da PMAM.</div>
       <div><label class="f">Local</label><input name="local" class="up" list="dlLoc" value="${esc(N(d.local || ""))}"></div>
       <div><label class="f">Viaturas envolvidas</label><div class="chips" id="ocV">${S.vtrs.map(v => `<label class="chip"><input type="checkbox" value="${esc(v.prefixo)}" ${(d.vtrs || []).includes(v.prefixo) ? "checked" : ""}> ${esc(nomeVtr(v))}</label>`).join("") || `<span class="tiny">Sem viaturas.</span>`}</div></div>
       <div class="grid g2 keep"><div><label class="f">Nº CIOPS</label><input name="ciops" value="${esc(d.ciops || "")}"><label class="chk" style="min-height:0"><input type="checkbox" name="ciops_and" ${d.ciops_and ? "checked" : ""}> em andamento</label></div>
         <div><label class="f">Nº BO</label><input name="bo" value="${esc(d.bo || "")}"><label class="chk" style="min-height:0"><input type="checkbox" name="bo_and" ${d.bo_and ? "checked" : ""}> em andamento</label></div></div>
+      <div><label class="f">Providências adotadas</label><div class="chips" id="ocP">${OC_PROVIDENCIAS.map(([c, n]) => `<label class="chip"><input type="checkbox" value="${c}" ${(d.prov || []).includes(c) ? "checked" : ""}> ${c} – ${n}</label>`).join("")}</div></div>
       <div><label class="f">Resultado / histórico</label><textarea name="desc" rows="3">${esc(d.desc || "")}</textarea></div>
       <div><label class="f">Material apreendido (um por linha)</label><textarea name="material" class="up" rows="2" placeholder="01 REVÓLVER CAL .38&#10;05 MUNIÇÕES INTACTAS">${esc(d.material || "")}</textarea></div>
       <div><label class="f">Fotos (até 4)</label><div class="chips" id="ocF"></div><input type="file" accept="image/*" multiple id="ocFi" class="mt"></div>
       <div><label class="f">Contabilizar na produtividade</label><div class="prod">${OCORR_CONTA.map(([k, l]) => `<label>${l}<input type="number" min="0" data-c="${k}" value="${esc((d.conta || {})[k] || "")}" placeholder="0"></label>`).join("")}</div></div>
       <div><label class="f">Detidos / conduzidos</label><div id="dets">${(d.detidos || []).map(detRow).join("")}</div><button type="button" class="btn sm mt" id="addDet">${ic("plus")} Detido</button></div>
-      <datalist id="dlNat">${OCORR_TIPOS.map(x => `<option value="${x}">`).join("")}</datalist><datalist id="dlLoc">${locais.map(x => `<option value="${esc(x)}">`).join("")}</datalist><datalist id="dlDest"><option value="DIP"><option value="DEPCA"><option value="CENTRAL DE FLAGRANTES"><option value="LIBERADO"></datalist>
+      <datalist id="dlNat">${OC_CODIGOS.flatMap(([g, l]) => l.map(([c, n]) => `<option value="${c} – ${up(n)}" label="${esc(g)}">`)).join("")}${OCORR_TIPOS.map(x => `<option value="${x}">`).join("")}</datalist><datalist id="dlLoc">${locais.map(x => `<option value="${esc(x)}">`).join("")}</datalist><datalist id="dlDest"><option value="DIP"><option value="DEPCA"><option value="CENTRAL DE FLAGRANTES"><option value="LIBERADO"></datalist>
       <div class="row">${r ? `<button type="button" class="btn bad" id="ocDel">${ic("trash")}</button>` : ""}<span class="sp"></span><button class="btn gold">${ic("check")} Salvar</button></div></form>`);
   const f = $("#fo", sh);
   let fotos = [...(d.fotos || [])];
@@ -4629,7 +4664,7 @@ function formOcorr(r) {
     e.preventDefault();
     const conta = {}; $$("[data-c]", f).forEach(i => { if (+i.value > 0) conta[i.dataset.c] = +i.value; });
     const detidos = $$("#dets .mem", f).map(m => Object.fromEntries($$("[data-d]", m).map(i => [i.dataset.d, i.type === "number" ? (+i.value || "") : up(i.value)]))).filter(x => x.nome);
-    const dados = { hora: f.hora.value, natureza: up(f.natureza.value), local: up(f.local.value), vtrs: $$("#ocV input:checked", f).map(i => i.value), desc: f.desc.value.trim(), conta, detidos, ciops: f.ciops.value.trim(), ciops_and: f.ciops_and.checked, bo: f.bo.value.trim(), bo_and: f.bo_and.checked, material: up(f.material.value).trim(), fotos };
+    const dados = { hora: f.hora.value, natureza: up(f.natureza.value), local: up(f.local.value), vtrs: $$("#ocV input:checked", f).map(i => i.value), prov: $$("#ocP input:checked", f).map(i => i.value), desc: f.desc.value.trim(), conta, detidos, ciops: f.ciops.value.trim(), ciops_and: f.ciops_and.checked, bo: f.bo.value.trim(), bo_and: f.bo_and.checked, material: up(f.material.value).trim(), fotos };
     try { await S.api.saveRegistro({ id: r && r.id, servico_id: s.id, tipo: "ocorrencia", dados }); closeModal(); toast("Ocorrência salva.", "ok"); carregaServico(true); } catch (x) { toast(errMsg(x), "err"); }
   };
   const dl = $("#ocDel", sh); if (dl) dl.onclick = async () => { await S.api.delRegistro(r.id); closeModal(); toast("Excluída.", "ok"); carregaServico(true); };
@@ -5137,11 +5172,12 @@ function textoOcorrencia(r) {
   const vts = S.vtrs.filter(v => (d.vtrs || []).includes(v.prefixo));
   const L = [];
   if (e.cabecalho) L.push(...e.cabecalho.split("\n").filter(Boolean).map(x => `*${N(x)}*`), "");
-  L.push("🚨 *RELATÓRIO DE OCORRÊNCIA* 🚨", "", `*Natureza:* ${F(d.natureza)}`, `*Data e hora:* ${fmtDataT(s.data)}, ${hmin(d.hora || "")}`);
+  L.push("🚨 *RELATÓRIO DE OCORRÊNCIA* 🚨", "", `*Natureza:* ${natTxt(d.natureza)}`, `*Data e hora:* ${fmtDataT(s.data)}, ${hmin(d.hora || "")}`);
   if (d.local) L.push(`*Local:* ${N(d.local)}`);
   if (d.ciops || d.ciops_and) L.push(`*Nº CIOPS:* ${d.ciops_and ? "em andamento, aguardando numeral" : d.ciops}`);
   if (d.bo || d.bo_and) L.push(`*Nº BO:* ${d.bo_and ? "em andamento, aguardando numeral" : d.bo}`);
   for (const v of vts) { L.push("", `*Guarnição: ${nomeVtr(v)}${v.opm ? ", " + N(v.opm) : ""}*`); for (const i of v.integrantes || []) L.push(`${i.cmt ? "Cmt: " : ""}${iPM(i)}`); }
+  if ((d.prov || []).length) L.push("", `*Providências:* ${provTxt(d.prov)}`);
   if (d.desc) L.push("", "*Histórico*", F(d.desc));
   const ap = Object.entries(d.conta || {}).filter(([, n]) => +n > 0).map(([k, n]) => `• ${PROD_LABEL[k] || k}: ${n2(n)}`);
   if (d.material) ap.push(...d.material.split("\n").filter(Boolean).map(x => "• " + F(x)));
@@ -5160,7 +5196,7 @@ function resumoOcorrencias() {
   if (!ocs.length) L.push("", "Sem ocorrência de grande vulto.");
   for (const u of Object.keys(by).sort()) {
     L.push("", `*${N(u)}*`);
-    for (const r of by[u]) { const d = r.dados; let t = `• ${d.hora ? hmin(d.hora) + ": " : ""}${F(d.natureza)}${d.local ? ", " + N(d.local) : ""}`; const c = d.ciops_and ? "em andamento, aguardando numeral" : d.ciops, b = d.bo_and ? "em andamento, aguardando numeral" : d.bo; if (c) t += `; nº CIOPS ${c}`; if (b) t += `; nº BO ${b}`; L.push(t.endsWith(".") ? t : t + "."); }
+    for (const r of by[u]) { const d = r.dados; let t = `• ${d.hora ? hmin(d.hora) + ": " : ""}${natTxt(d.natureza)}${d.local ? ", " + N(d.local) : ""}`; const c = d.ciops_and ? "em andamento, aguardando numeral" : d.ciops, b = d.bo_and ? "em andamento, aguardando numeral" : d.bo; if (c) t += `; nº CIOPS ${c}`; if (b) t += `; nº BO ${b}`; L.push(t.endsWith(".") ? t : t + "."); }
   }
   L.push("", `_${e.rodape || "Bom serviço a todos."}_`);
   return L.join("\n");
