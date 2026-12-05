@@ -2584,8 +2584,10 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 };
-const DIAS = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
-function fmtDataT(iso) { return fmtData(iso).replace(/\((\S+)\)/, (m, w) => "(" + w.toLocaleLowerCase("pt-BR") + ")"); }
+const DIAS = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SAB"]; // M-1/PMAM 2.5.6 f
+function fmtDataT(iso) { return fmtData(iso).replace(/\((\S+)\)/, (m, w) => "(" + w.charAt(0) + w.slice(1).toLowerCase() + ")"); }
+// horas no padrão do M-1 (2.5.5 h): 14h10min; hora cheia: 14h
+function hmin(t) { const m = String(t || "").match(/(\d{1,2})[:h](\d{2})/); if (!m) return String(t || ""); return pad2(+m[1]) + "h" + (m[2] === "00" ? "" : m[2] + "min"); }
 function fmtData(iso) {
   if (!iso) return "";
   const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number);
@@ -2751,16 +2753,16 @@ const N = s => _conv(s, "N");
 const F = s => _conv(s, "F");
 function pmNomeF(i) { return [N(i.posto), N(i.nome)].filter(Boolean).join(" ") + (i.matricula ? ` (${i.matricula})` : ""); }
 
-/* ============================== IDENTIFICAÇÃO DO POLICIAL (padrão PMAM) ==============================
-   Posto/graduação + quadro + NOME DE GUERRA, em negrito, seguido da CI. Ex.: *Cap QOPM DELGADO* (CI 23725).
-   No padrão oficial do CPM (caps): *CAP QOPM DELGADO* (CI 23725). */
-const RX_POSTO = /^\s*(TEN\s*CEL|CEL|TC|MAJ|CAP|[12]\s*[º°o]?\s*TEN|ASP(?:\s*OF)?|SUB\s*TEN|SUBTEN|ST|[123]\s*[º°o]?\s*SGT|CB|SD|AL\s*SD|AL\s*OF|AL|CAD)\b\.?\s*/i;
+/* ============================== IDENTIFICAÇÃO DO POLICIAL (padrão PMAM – Manual M-1) ==============================
+   Abreviaturas do M-1 (1.3.4.5 d): Cel, TC, Maj, Cap, 1º Ten, 2º Ten, Asp, Cad, S Ten, 1º/2º/3º Sgt, Cb, Sd.
+   Posto + quadro + NOME DE GUERRA em negrito, CI entre parênteses. Ex.: *Cap QOPM DELGADO* (23725). */
+const RX_POSTO = /^\s*(TEN\s*CEL|CEL|TC|MAJ|CAP|[12]\s*[º°o]?\s*TEN|ASP(?:\s*OF)?|SUB\s*TEN|SUBTEN|S\s+TEN|ST|[123]\s*[º°o]?\s*SGT|CB|SD|AL\s*SD|AL\s*OF|AL|CAD)\b\.?\s*/i;
 const RX_QUADRO = /^(QOPM|QOAPM|QOSPM|QOEPM|QCOPM|QPPM|QPEPM|QPSPM|QPMP|PM)\b\s*/i;
 function postoAbrev(p, caps) {
   let x = up(p).replace(/\s+/g, " ").replace(/^([123])\s*[º°O]?\s*/, "$1º ");
-  if (/^TEN CEL$/.test(x)) x = "TC"; if (/^SUB ?TEN$|^ST$/.test(x)) x = "SUBTEN"; if (/^ASP/.test(x)) x = "ASP OF";
+  if (/^TEN CEL$/.test(x)) x = "TC"; if (/^SUB ?TEN$|^ST$|^S TEN$/.test(x)) x = "S TEN"; if (/^ASP/.test(x)) x = "ASP";
   if (caps) return x;
-  return x.replace(/\b(CEL|MAJ|CAP|TEN|SGT|CB|SD|SUBTEN|ASP|OF|AL|CAD)\b/g, w => ({ CEL: "Cel", MAJ: "Maj", CAP: "Cap", TEN: "Ten", SGT: "Sgt", CB: "Cb", SD: "Sd", SUBTEN: "Subten", ASP: "Asp", OF: "Of", AL: "Al", CAD: "Cad" }[w]));
+  return x.replace(/\b(CEL|MAJ|CAP|TEN|SGT|CB|SD|ASP|OF|AL|CAD|S)\b/g, w => ({ CEL: "Cel", MAJ: "Maj", CAP: "Cap", TEN: "Ten", SGT: "Sgt", CB: "Cb", SD: "Sd", ASP: "Asp", OF: "Of", AL: "Al", CAD: "Cad", S: "S" }[w]));
 }
 function partesPM(posto, nome) {
   let p = up(posto), q = "", n = up(nome);
@@ -2775,7 +2777,7 @@ function idPM(posto, nome, ci, o = {}) {
   const nucleo = [p ? postoAbrev(p, caps) : "", q, n].filter(Boolean).join(" ");
   if (!nucleo) return "";
   const b = fmt === "wa" ? `*${nucleo}*` : fmt === "html" ? `<b>${esc(nucleo)}</b>` : nucleo;
-  const c = digits(ci); return c ? `${b} (CI ${c})` : b;
+  const c = digits(ci); return c ? `${b} (${c})` : b;
 }
 // texto livre como "CAP QOPM DELGADO (23725)" ou "MAJ QOPM ROBERTO CARLOS DA SILVA GONÇALVES"
 function idPMs(str, o = {}) {
@@ -3934,7 +3936,7 @@ function textoLista(o) {
       const tel = i => (o.tel === "todos" || (o.tel === "cmt" && i === c)) && i.telefone ? `, tel. ${fmtTel(i.telefone)}` : "";
       if (c) L.push(`   Cmt: ${iPM(c)}${tel(c)}`);
       if (o.integ === "todos") for (const i of (v.integrantes || []).filter(x => x !== c)) L.push(`   ${iPM(i)}${tel(i)}`);
-      if (o.status && v.status) { const ci = codInfo(s, v.status); L.push(`   📍 ${v.status}${v.status_obs ? ", " + F(v.status_obs) : ci.d ? ", " + F(ci.d) : ""} (${hhmm(v.status_em)})`); }
+      if (o.status && v.status) { const ci = codInfo(s, v.status); L.push(`   📍 ${v.status}${v.status_obs ? ", " + F(v.status_obs) : ci.d ? ", " + F(ci.d) : ""} (${hmin(hhmm(v.status_em))})`); }
     }
   }
   const t = totais(vs);
@@ -4530,7 +4532,7 @@ function textoCicom() {
 function textoBatalhao() {
   const s = S.srv, e = ex(s), L = [];
   const agora = hhmm(new Date());
-  L.push(`*MAPA DA FORÇA*`, s.cpa_resp ? `*${N(s.cpa_resp)}*` : "", `${fmtDataT(s.data)}, atualizado às ${agora}`, `${N(s.turno)}${s.horario ? ", " + N(s.horario) : ""}`, "");
+  L.push(`*MAPA DA FORÇA*`, s.cpa_resp ? `*${N(s.cpa_resp)}*` : "", `${fmtDataT(s.data)}, atualizado às ${hmin(agora)}`, `${N(s.turno)}${s.horario ? ", " + N(s.horario) : ""}`, "");
   if (s.cpo) L.push(`*S.A:* ${idPMs(s.cpo)}`);
   if (e.tel_func) L.push(`*Telefone:* ${e.tel_func}`);
   const ssa = S.regs.filter(r => r.tipo === "funcao" && /SSA/.test(r.dados.funcao || ""));
@@ -4579,7 +4581,7 @@ function textoConsolidado() {
   const s = S.srv, e = ex(s), { U, visib, tot, ssaSem } = unidadesMapa(s, S.vtrs), L = [], linhaS = "_________________________";
   const pl = (n, a, b) => `${n2(n)} ${n === 1 ? a : b}`, ob = (o, sg) => sg ? ` (ordinário ${n2(o)} + segurança ${n2(sg)})` : "";
   if (e.cabecalho) L.push(...e.cabecalho.split("\n").filter(Boolean).map(x => `*${N(x)}*`), "");
-  L.push("*MAPA DA FORÇA*", `*${e.tipo === "ordinario" ? N(s.operacao) : "Operação " + N(s.operacao)}*`, `${fmtDataT(s.data)}, atualizado às ${hhmm(new Date()).replace(":", "h")}`, `${N(s.turno)}${s.horario ? ", " + N(s.horario) : ""}`);
+  L.push("*MAPA DA FORÇA*", `*${e.tipo === "ordinario" ? N(s.operacao) : "Operação " + N(s.operacao)}*`, `${fmtDataT(s.data)}, atualizado às ${hmin(hhmm(new Date()))}`, `${N(s.turno)}${s.horario ? ", " + N(s.horario) : ""}`);
   if (s.pr) L.push(`Ponto de reunião: ${N(s.pr)}`);
   const cmd = [];
   if (e.cmt_grande) cmd.push(`${N(e.cmt_grande_rot || "CMT")}: ${idPMs(e.cmt_grande)}`);
@@ -4624,18 +4626,19 @@ function pdfMapa() {
   const vis = visib ? `<tr><td>Op. Visibilidade</td><td>–</td><td class="c">–</td>${temPrev ? `<td class="c">–</td>` : ""}<td class="c">–</td><td class="c">–</td><td class="c b">${f2(visib.vtr)}</td><td class="c">–</td><td class="c">–</td><td class="c b">${f2(visib.pm)}</td></tr>` : "";
   const tv = tot.vtrOrd + tot.vtrSeg + (visib ? visib.vtr : 0), tp = tot.pmOrd + tot.pmSeg + (visib ? visib.pm : 0);
   const anexo = U.flatMap(u => u.vtrs.map(v => ({ u, v }))).map(({ u, v }) => `<tr><td class="b">${h(nomeVtr(v))}</td><td>${h(N(v.opm || u.nome))}</td><td>${h(N(v.setor || "–"))}</td><td>${(v.integrantes || []).map(i => `${i.cmt ? "Cmt: " : ""}${iPM(i, { fmt: "html" })}`).join("<br>")}</td></tr>`).join("");
-  const cab = (e.cabecalho || "").split("\n").filter(Boolean).map(x => `<div>${h(N(x))}</div>`).join("") || `<div>${h(N(s.cpa_resp || ""))}</div>`;
+  const CPA_EXT = { "CPA SUL": "COMANDO DE POLICIAMENTO DE ÁREA SUL", "CPA NORTE": "COMANDO DE POLICIAMENTO DE ÁREA NORTE", "CPA LESTE": "COMANDO DE POLICIAMENTO DE ÁREA LESTE", "CPA OESTE": "COMANDO DE POLICIAMENTO DE ÁREA OESTE" };
+  const cabCaps = h(e.cabecalho ? up(e.cabecalho).split("\n").filter(Boolean).join(" – ") : (CPA_EXT[up(s.cpa_resp)] || up(s.cpa_resp || "")));
   const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Mapa da Força – ${h(N(s.operacao))} – ${h(fmtData(s.data))}</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=IBM+Plex+Sans+Condensed:wght@600;700&display=swap" rel="stylesheet">
-<style>@page{size:A4;margin:12mm 13mm 12mm}*{box-sizing:border-box}body{font:9.5pt/1.35 "IBM Plex Sans",Arial,sans-serif;color:#17212b;margin:0}
+<style>@page{size:A4;margin:22mm 20mm 18mm 30mm}*{box-sizing:border-box}body{font:10pt/1.35 Arial,Helvetica,sans-serif;color:#17212b;margin:0}
 header{text-align:center;border-bottom:1.5px solid #1d4f91;padding-bottom:6px;margin-bottom:8px}header .org{font-weight:700;font-size:11pt;letter-spacing:.02em}header .sub{font-size:9.5pt;color:#4c5865}
-h1{font-family:"IBM Plex Sans Condensed",sans-serif;font-size:16pt;margin:6px 0 0;letter-spacing:.04em}h2{font-size:10pt;margin:12px 0 5px;color:#1d4f91;text-transform:uppercase;letter-spacing:.03em}
+h1{font-family:Arial,sans-serif;font-size:14pt;margin:6px 0 0;letter-spacing:.04em}h2{font-size:10pt;margin:12px 0 5px;color:#1d4f91;text-transform:uppercase;letter-spacing:.03em}
 .info{display:grid;grid-template-columns:1fr 1fr;gap:3px 24px;font-size:9.5pt}.info b{color:#4c5865;font-weight:600}
 table{width:100%;border-collapse:collapse;font-size:8.5pt}th,td{border:1px solid #c4ccd6;padding:2.5px 5px;vertical-align:top}th{background:#eef1f4;font-weight:600;text-align:left}
 .c{text-align:center}.b{font-weight:700}.neg{color:#bf3329}tfoot td{background:#e5edf7;font-weight:700}.alt p{margin:3px 0}.alt b{font-weight:600}
-.ass{margin-top:26px;break-inside:avoid;text-align:center}.ass .l{width:280px;margin:0 auto 4px;border-top:1px solid #17212b}footer{margin-top:18px;font-size:8pt;color:#7a8591;text-align:center}
+.ass{margin-top:40px;break-inside:avoid;text-align:center}footer{margin-top:18px;font-size:8pt;color:#7a8591;text-align:center}
 .quebra{break-before:page}</style></head><body>
-<header><div class="org">Polícia Militar do Amazonas</div><div class="sub">${cab}</div><h1>MAPA DA FORÇA</h1><div class="sub">${e.tipo === "ordinario" ? h(N(s.operacao)) : "Operação " + h(N(s.operacao))}</div></header>
+<header><div class="org">GOVERNO DO ESTADO DO AMAZONAS<br>POLÍCIA MILITAR DO AMAZONAS<br>COMANDO DE POLICIAMENTO METROPOLITANO</div><div class="org">${cabCaps}</div><h1>MAPA DA FORÇA</h1><div class="sub">${e.tipo === "ordinario" ? h(N(s.operacao)) : "Operação " + h(N(s.operacao))}</div></header>
 <h2>1 Informações do serviço</h2><div class="info">
 <div><b>Data:</b> ${h(fmtDataT(s.data))}</div><div><b>Turno:</b> ${h(N(s.turno))}${s.horario ? ", " + h(N(s.horario)) : ""}</div>
 ${s.pr ? `<div><b>Ponto de reunião:</b> ${h(N(s.pr))}</div>` : ""}${s.cpa_resp ? `<div><b>CPA responsável:</b> ${h(N(s.cpa_resp))}</div>` : ""}
@@ -4650,7 +4653,7 @@ ${s.cpo ? `<div><b>CPO/SA:</b> ${idPMs(s.cpo, { fmt: "html" })}</div>` : ""}${e.
 ${S.regs.some(r => r.tipo === "nao_montada") ? `<p><b>VTR não montadas:</b> ${h(S.regs.filter(r => r.tipo === "nao_montada").map(r => `${r.dados.prefixo} (${F(r.dados.motivo).toLocaleLowerCase("pt-BR")})`).join("; "))}</p>` : ""}
 ${U.some(u => u.prev && u.vtrOrd + u.vtrSeg < u.prev) ? `<p><b>Pendentes do previsto:</b> ${h(U.filter(u => u.prev && u.vtrOrd + u.vtrSeg < u.prev).map(u => `${N(u.nome)} (${n2(u.vtrOrd + u.vtrSeg)} de ${n2(u.prev)})`).join("; "))}</p>` : ""}
 ${s.info ? `<p><b>Observações:</b> ${h(F(s.info))}</p>` : ""}</div>
-<div class="ass"><div class="l"></div>${idPMs(s.cmt_operacao || s.cpo || "", { fmt: "html" })}<br><span style="color:#4c5865">${s.cmt_operacao ? "Comandante da operação" : "CPO/SA"}</span></div>
+<div class="ass">${esc(idPMs(s.cmt_operacao || s.cpo || "", { fmt: "txt" }).replace(/\s*\(\d+\)$/, ""))}<br>${s.cmt_operacao ? "Comandante da Operação" : "CPO/SA"}</div>
 ${anexo ? `<div class="quebra"></div><h2>Anexo – Composição das guarnições</h2><table><thead><tr><th>Viatura</th><th>OPM</th><th>Setor</th><th>Integrantes</th></tr></thead><tbody>${anexo}</tbody></table>` : ""}
 <footer>Mapa da Força – documento gerado pelo sistema em ${h(new Date().toLocaleString("pt-BR"))}</footer>
 <script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`;
@@ -4721,7 +4724,7 @@ async function relatorioCpmPdf() {
   const fl = vazio(fs.length, 4).map(i => { const r = fs[i]; return [i + 1, r ? up(r.dados.posto) : "", r ? up(r.dados.nome) : "", r ? r.dados.ci || "" : "", r ? up(r.dados.opm || "") : ""]; });
   doc.autoTable({ ...base, startY: y, head: [["ORD", "GRAD", "NOME", "IDT", "OPM"]], body: fl, columnStyles: { 0: { halign: "center", cellWidth: 10 }, 3: { halign: "center", cellWidth: 18 } } });
   sec("4. CONTROLE DE ATRASOS");
-  const al = vazio(at.length, 3).map(i => { const r = at[i]; return [i + 1, r ? up(r.dados.posto) : "", r ? up(r.dados.nome) : "", r ? up(r.dados.opm || "") : "", r ? r.dados.ci || "" : "", r ? r.dados.chegada || "" : "", r ? up(r.dados.atraso || "") : ""]; });
+  const al = vazio(at.length, 3).map(i => { const r = at[i]; return [i + 1, r ? up(r.dados.posto) : "", r ? up(r.dados.nome) : "", r ? up(r.dados.opm || "") : "", r ? r.dados.ci || "" : "", r ? hmin(r.dados.chegada || "") : "", r ? up(r.dados.atraso || "") : ""]; });
   doc.autoTable({ ...base, startY: y, head: [["ORD", "GRAD", "NOME", "OPM", "IDT", "HORÁRIO DE CHEGADA", "TEMPO DE ATRASO"]], body: al, columnStyles: { 0: { halign: "center", cellWidth: 10 }, 4: { halign: "center" }, 5: { halign: "center" }, 6: { halign: "center" } } });
   sec("5. MATERIAIS EMPREGADOS");
   const mm = MATERIAIS.map((m, i) => [i + 1, m, z(+mat[m] || 0)]);
@@ -4739,10 +4742,10 @@ async function relatorioCpmPdf() {
   y = doc.lastAutoTable.finalY + 10; if (y > 255) { doc.addPage(); y = 30; }
   const meses = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
   const hj = new Date(); doc.setFont("helvetica", "normal"); doc.setFontSize(9);
-  doc.text(`Manaus, ${pad2(hj.getDate())} de ${meses[hj.getMonth()]} de ${hj.getFullYear()}.`, W / 2, y, { align: "center" });
-  y += 18; doc.line(W / 2 - 45, y, W / 2 + 45, y); doc.setFont("helvetica", "bold");
-  doc.text(idPMs(s.cmt_operacao || "", { caps: true, fmt: "txt" }).replace(/\s*\(CI \d+\)/, ""), W / 2, y + 4.5, { align: "center" }); doc.setFont("helvetica", "normal"); doc.text("CMT DA OPERAÇÃO", W / 2, y + 9, { align: "center" });
-  const np = doc.getNumberOfPages(); for (let i = 1; i <= np; i++) { doc.setPage(i); doc.setFontSize(7); doc.setTextColor(120); doc.text(`Folha ${i} de ${np}`, W - M, 290, { align: "right" }); doc.setTextColor(20); }
+  doc.text(`Manaus, ${hj.getDate() === 1 ? "1º" : hj.getDate()} de ${meses[hj.getMonth()]} de ${hj.getFullYear()}.`, W / 2, y, { align: "center" });
+  y += 22; doc.setFont("helvetica", "normal"); // M-1 2.5.9: sem negrito e sem traço
+  doc.text(idPMs(s.cmt_operacao || "", { fmt: "txt" }).replace(/\s*\(\d+\)$/, ""), W / 2, y, { align: "center" }); doc.text("CMT DA OPERAÇÃO", W / 2, y + 4.5, { align: "center" });
+  const np = doc.getNumberOfPages(); for (let i = 1; i <= np; i++) { doc.setPage(i); doc.setFontSize(7); doc.setTextColor(120); if (i > 1) doc.text(String(i), W - M, 290, { align: "right" }); doc.setTextColor(20); }
   const nome = `Relatorio_${(s.operacao || "operacao").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "_")}_${s.data}.pdf`;
   doc.save(nome); toast("PDF salvo. Agora assine no gov.br ou anexe no SIGED.", "ok");
   return nome;
@@ -4754,7 +4757,7 @@ function textoOcorrencia(r) {
   const vts = S.vtrs.filter(v => (d.vtrs || []).includes(v.prefixo));
   const L = [];
   if (e.cabecalho) L.push(...e.cabecalho.split("\n").filter(Boolean).map(x => `*${N(x)}*`), "");
-  L.push("🚨 *RELATÓRIO DE OCORRÊNCIA* 🚨", "", `*Natureza:* ${F(d.natureza)}`, `*Data e hora:* ${fmtDataT(s.data)}, ${d.hora || ""}`);
+  L.push("🚨 *RELATÓRIO DE OCORRÊNCIA* 🚨", "", `*Natureza:* ${F(d.natureza)}`, `*Data e hora:* ${fmtDataT(s.data)}, ${hmin(d.hora || "")}`);
   if (d.local) L.push(`*Local:* ${N(d.local)}`);
   if (d.ciops || d.ciops_and) L.push(`*Nº CIOPS:* ${d.ciops_and ? "em andamento, aguardando numeral" : d.ciops}`);
   if (d.bo || d.bo_and) L.push(`*Nº BO:* ${d.bo_and ? "em andamento, aguardando numeral" : d.bo}`);
@@ -4770,14 +4773,14 @@ function textoOcorrencia(r) {
 function resumoOcorrencias() {
   const s = S.srv, e = ex(s), L = [];
   if (e.cabecalho) L.push(...e.cabecalho.split("\n").filter(Boolean).map(x => `*${N(x)}*`), "");
-  L.push("*RESUMO DE OCORRÊNCIAS*", `${fmtDataT(s.data)}, ${N(s.turno)}, atualizado às ${hhmm(new Date())}`);
+  L.push("*RESUMO DE OCORRÊNCIAS*", `${fmtDataT(s.data)}, ${N(s.turno)}, atualizado às ${hmin(hhmm(new Date()))}`);
   if (s.cpo) L.push(`*S.A:* ${idPMs(s.cpo)}`); if (s.cmt_operacao) L.push(`*Comandante:* ${idPMs(s.cmt_operacao)}`);
   const ocs = S.regs.filter(r => r.tipo === "ocorrencia").slice().reverse();
   const by = {}; for (const r of ocs) { const v = S.vtrs.find(x => (r.dados.vtrs || [])[0] === x.prefixo); (by[(v && v.opm) || "GERAL"] ||= []).push(r); }
   if (!ocs.length) L.push("", "Sem ocorrência de grande vulto.");
   for (const u of Object.keys(by).sort()) {
     L.push("", `*${N(u)}*`);
-    for (const r of by[u]) { const d = r.dados; let t = `• ${d.hora ? d.hora + ": " : ""}${F(d.natureza)}${d.local ? ", " + N(d.local) : ""}`; const c = d.ciops_and ? "em andamento, aguardando numeral" : d.ciops, b = d.bo_and ? "em andamento, aguardando numeral" : d.bo; if (c) t += `; nº CIOPS ${c}`; if (b) t += `; nº BO ${b}`; L.push(t.endsWith(".") ? t : t + "."); }
+    for (const r of by[u]) { const d = r.dados; let t = `• ${d.hora ? hmin(d.hora) + ": " : ""}${F(d.natureza)}${d.local ? ", " + N(d.local) : ""}`; const c = d.ciops_and ? "em andamento, aguardando numeral" : d.ciops, b = d.bo_and ? "em andamento, aguardando numeral" : d.bo; if (c) t += `; nº CIOPS ${c}`; if (b) t += `; nº BO ${b}`; L.push(t.endsWith(".") ? t : t + "."); }
   }
   L.push("", `_${e.rodape || "Bom serviço a todos."}_`);
   return L.join("\n");
