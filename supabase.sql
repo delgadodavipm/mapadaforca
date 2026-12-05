@@ -1152,3 +1152,128 @@ grant execute on function public.confirma_convite_acesso(uuid, boolean) to authe
 grant select, insert, update, delete on public.convites_acesso to authenticated;
 grant select, insert, update, delete on public.convites to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
+
+-- ===================== link da VTR pessoal: vale para um aparelho só =====================
+
+alter table public.viaturas add column if not exists link_token uuid;
+alter table public.viaturas add column if not exists link_usado_em timestamptz;
+update public.viaturas set link_token = token where link_token is null;
+alter table public.viaturas alter column link_token set default gen_random_uuid();
+alter table public.viaturas alter column link_token set not null;
+create unique index if not exists viaturas_link_token on public.viaturas (link_token);
+
+-- abre o link: na primeira vez troca a chave secreta e prende ao aparelho; o mesmo link em outro aparelho é recusado
+create or replace function public.pub_ativa_link(p_link uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare v public.viaturas; s public.servicos; nt uuid;
+begin
+  select * into v from public.viaturas where link_token = p_link for update;
+  if found then
+    if v.link_usado_em is not null then raise exception 'Este link já foi aberto em outro aparelho. O link da VTR é pessoal e não pode ser repassado. Peça ao comando para reenviar o link.'; end if;
+    select * into s from public.servicos where id = v.servico_id;
+    if s.estado = 'encerrado' then raise exception 'Serviço encerrado.'; end if;
+    nt := gen_random_uuid();
+    update public.viaturas set token = nt, link_usado_em = now() where id = v.id;
+    return jsonb_build_object('token', nt);
+  end if;
+  select * into v from public.viaturas where token = p_link for update;
+  if found then
+    update public.viaturas set link_usado_em = coalesce(link_usado_em, now()) where id = v.id;
+    return jsonb_build_object('token', v.token);
+  end if;
+  raise exception 'Link inválido ou VTR removida pelo comando.';
+end $$;
+revoke all on function public.pub_ativa_link(uuid) from public;
+grant execute on function public.pub_ativa_link(uuid) to anon, authenticated;
+
+-- o comando gera um link novo (para outro aparelho); o aparelho anterior perde o acesso quando o novo link for aberto
+create or replace function public.novo_link_vtr(p_id uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare v public.viaturas; nl uuid := gen_random_uuid();
+begin
+  select * into v from public.viaturas where id = p_id;
+  if not found then raise exception 'VTR não encontrada.'; end if;
+  if not (public.is_admin() or (public.pode('editar_vtr') and public.pode_servico(v.servico_id))) then raise exception 'Sem permissão para reenviar o link.'; end if;
+  update public.viaturas set link_token = nl, link_usado_em = null where id = p_id;
+  return jsonb_build_object('link_token', nl);
+end $$;
+revoke all on function public.novo_link_vtr(uuid) from public;
+grant execute on function public.novo_link_vtr(uuid) to authenticated;
+
+create or replace function public.pub_get(p_token uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v public.viaturas; s public.servicos;
+begin
+  select * into v from public.viaturas where token = p_token;
+  if not found then raise exception 'Cadastro não encontrado (pode ter sido removido pelo comando).'; end if;
+  select * into s from public.servicos where id = v.servico_id;
+  if s.estado = 'encerrado' then raise exception 'Serviço encerrado.'; end if;
+  return jsonb_build_object(
+    'servico', public.servico_publico(s),
+    'viatura', to_jsonb(v) - 'token' - 'link_token');
+end $$;
+
+create or replace function public.pub_convite(p_token uuid, p_ci text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare c public.convites; s public.servicos; vs jsonb; rs jsonb; sv jsonb;
+begin
+  select * into c from public.convites where token = p_token;
+  if not found then raise exception 'Convite inválido.'; end if;
+  if c.revogado then raise exception 'Convite revogado pelo comando.'; end if;
+  if c.expira_em < now() then raise exception 'Convite expirado.'; end if;
+  if regexp_replace(coalesce(p_ci, ''), '\D', '', 'g') <> regexp_replace(c.ci, '\D', '', 'g') then raise exception 'A CI não confere com a do convite.'; end if;
+  select * into s from public.servicos where id = c.servico_id;
+  update public.convites set ultimo_acesso = now() where id = c.id;
+  select coalesce(jsonb_agg(case when c.ver_telefones then to_jsonb(v) - 'token' - 'link_token'
+      else (to_jsonb(v) - 'token' - 'link_token') || jsonb_build_object('integrantes', (select coalesce(jsonb_agg(i - 'telefone'), '[]'::jsonb) from jsonb_array_elements(v.integrantes) i)) end
+      order by v.comando, v.opm, v.ordem, v.criado_em), '[]'::jsonb)
+    into vs from public.viaturas v where v.servico_id = s.id;
+  select coalesce(jsonb_agg(to_jsonb(r) order by r.criado_em desc), '[]'::jsonb) into rs from public.registros r where r.servico_id = s.id;
+  sv := (to_jsonb(s) - 'codigo') || jsonb_build_object('pontos', case when c.ver_alvos then s.pontos
+          else coalesce((select jsonb_agg(p) from jsonb_array_elements(s.pontos) p where p->>'tipo' <> 'alvo'), '[]'::jsonb) end);
+  if not c.ver_telefones then sv := sv - 'contatos'; end if;
+  return jsonb_build_object(
+    'convite', jsonb_build_object('posto', c.posto, 'nome', c.nome, 'funcao', c.funcao, 'expira_em', c.expira_em, 'ver_telefones', c.ver_telefones),
+    'servico', sv, 'viaturas', vs, 'registros', rs);
+end $$;
+
+create or replace function public.leitor_servico(p_sid uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare s public.servicos; pf public.perfis; tel boolean; alv boolean; vs jsonb; rs jsonb; sv jsonb;
+begin
+  if not (public.is_leitor() or public.is_staff()) or not public.pode_servico(p_sid) then raise exception 'Sem acesso a este serviço.'; end if;
+  select * into pf from public.perfis where id = auth.uid();
+  select * into s from public.servicos where id = p_sid; if not found then raise exception 'Serviço não encontrado.'; end if;
+  tel := public.pode('telefones'); alv := public.pode('alvos');
+  select coalesce(jsonb_agg(case when tel then to_jsonb(v) - 'token' - 'link_token'
+      else (to_jsonb(v) - 'token' - 'link_token') || jsonb_build_object('integrantes', (select coalesce(jsonb_agg(i - 'telefone'), '[]'::jsonb) from jsonb_array_elements(v.integrantes) i)) end
+      order by v.comando, v.opm, v.ordem, v.criado_em), '[]'::jsonb) into vs from public.viaturas v where v.servico_id = s.id;
+  select coalesce(jsonb_agg(to_jsonb(r) order by r.criado_em desc), '[]'::jsonb) into rs from public.registros r where r.servico_id = s.id;
+  sv := (to_jsonb(s) - 'codigo') || jsonb_build_object('pontos', case when alv then s.pontos
+          else coalesce((select jsonb_agg(p) from jsonb_array_elements(s.pontos) p where p->>'tipo' <> 'alvo'), '[]'::jsonb) end);
+  if not tel then sv := sv - 'contatos'; sv := jsonb_set(sv, '{extras}', coalesce(sv->'extras', '{}'::jsonb) - 'tel_func'); end if;
+  return jsonb_build_object('convite', jsonb_build_object('posto', pf.posto, 'nome', pf.nome, 'funcao', coalesce(pf.perms->>'funcao', ''), 'expira_em', pf.acesso_ate, 'ver_telefones', tel),
+    'servico', sv, 'viaturas', vs, 'registros', rs);
+end $$;
+
+create or replace function public.pub_recupera(p_codigo text, p_ci text, p_tel text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare s public.servicos;
+  m text := regexp_replace(coalesce(p_ci,''), '[^0-9]', '', 'g');
+  t text := right(regexp_replace(coalesce(p_tel,''), '[^0-9]', '', 'g'), 9);
+begin
+  select * into s from public.servicos where codigo = upper(trim(p_codigo));
+  if not found or s.estado = 'encerrado' then raise exception 'Serviço não encontrado ou encerrado.'; end if;
+  if length(m) < 3 or length(t) < 8 then raise exception 'Informe a CI e o telefone.'; end if;
+  update public.viaturas v set token = gen_random_uuid(), link_usado_em = coalesce(link_usado_em, now())
+    where v.servico_id = s.id and exists (
+      select 1 from jsonb_array_elements(v.integrantes) i
+      where regexp_replace(coalesce(i->>'matricula',''), '[^0-9]', '', 'g') = m
+        and right(regexp_replace(coalesce(i->>'telefone',''), '[^0-9]', '', 'g'), 9) = t);
+  return coalesce((select jsonb_agg(jsonb_build_object('token', v.token, 'prefixo', v.prefixo, 'tipo', v.tipo, 'opm', v.opm))
+    from public.viaturas v
+    where v.servico_id = s.id and exists (
+      select 1 from jsonb_array_elements(v.integrantes) i
+      where regexp_replace(coalesce(i->>'matricula',''), '[^0-9]', '', 'g') = m
+        and right(regexp_replace(coalesce(i->>'telefone',''), '[^0-9]', '', 'g'), 9) = t)), '[]'::jsonb);
+end $$;

@@ -2813,7 +2813,16 @@ async function copiar(txt) {
   }
 }
 function whats(txt, tel) { const d = digits(tel || ""); window.open("https://wa.me/" + (d ? (d.length <= 11 ? "55" + d : d) : "") + "?text=" + encodeURIComponent(txt), "_blank", "noopener"); }
-function textoLinkVtr(v, s) { return `Link da ${nomeVtr(v)} – Operação ${up(s.operacao)} (${fmtData(s.data)}). Use para informar status/destino, localização e produtividade:\n${baseUrl()}?t=${v.token}`; }
+function linkVtr(v) { return baseUrl() + "?t=" + (v.link_token || v.token); }
+function textoLinkVtr(v, s) { return `*Link da ${nomeVtr(v)}* – Operação ${N(up(s.operacao))} (${fmtData(s.data)})\n\nUse para informar status/destino, localização e produtividade:\n${linkVtr(v)}\n\nO link é pessoal: funciona só no primeiro aparelho em que for aberto. Não repasse.`; }
+/* envia o link da VTR; se já foi aberto em um aparelho, gera um link novo (o aparelho anterior perde o acesso quando o novo for aberto) */
+async function enviaLinkVtr(v, s) {
+  if (v.link_usado_em) {
+    if (!(await confirma(`O link da ${nomeVtr(v)} já está ativo em um aparelho. Gerar um link novo? O aparelho atual perde o acesso assim que o novo link for aberto.`, "Gerar link novo"))) return;
+    try { const r = await S.api.novoLinkVtr(v.id); v.link_token = r.link_token; v.link_usado_em = null; } catch (e) { return toast(errMsg(e), "err"); }
+  }
+  const c = cmtDe(v); whats(textoLinkVtr(v, s), c && c.telefone); if (!(c && c.telefone)) toast("Comandante sem telefone: escolha o contato no WhatsApp.", "ok");
+}
 function baseUrl() { return location.origin + location.pathname; }
 
 /* ============================== ÍCONES ============================== */
@@ -3229,6 +3238,8 @@ function apiSupabase(url, key) {
     async buscaNome(c, q) { return chk(await sb.rpc("pub_busca_nome", { p_codigo: c || "", p_q: q })); },
     async pubSubmit(c, d) { return chk(await sb.rpc("pub_submit", { p_codigo: c, p_dados: normVtr(d) })); },
     async pubGet(t) { return chk(await sb.rpc("pub_get", { p_token: t })); },
+    async ativaLink(t) { return chk(await sb.rpc("pub_ativa_link", { p_link: t })); },
+    async novoLinkVtr(id) { return chk(await sb.rpc("novo_link_vtr", { p_id: id })); },
     async pubRecupera(c, ci, tel) { return chk(await sb.rpc("pub_recupera", { p_codigo: c, p_ci: ci, p_tel: tel })); },
     async pubUpdate(t, d) { const n = normVtr(d); delete n.setor_fixo; delete n.substituicoes; delete n.gps_off; return chk(await sb.rpc("pub_update", { p_token: t, p_dados: n })); },
     async pubProd(t, d) { return chk(await sb.rpc("pub_prod", { p_token: t, p_dados: d })); },
@@ -3366,7 +3377,7 @@ function apiDemo() {
       if (d.viaturas.some(v => v.servico_id === o.servico_id && v.id !== o.id && nPf(v.prefixo) === nPf(n.prefixo))) err("Já existe uma viatura com esse prefixo neste serviço.");
       aprende(n.integrantes);
       if (o.id) { const i = d.viaturas.findIndex(v => v.id === o.id); d.viaturas[i] = { ...d.viaturas[i], ...n, atualizado_em: now() }; save(d); return d.viaturas[i]; }
-      const v = { ...n, id: uid(), servico_id: o.servico_id, status: "", status_obs: "", status_em: null, ordem: 0, origem: "comando", token: uid(), criado_em: now(), atualizado_em: now() };
+      const v = { ...n, id: uid(), servico_id: o.servico_id, status: "", status_obs: "", status_em: null, ordem: 0, origem: "comando", token: uid(), link_token: uid(), criado_em: now(), atualizado_em: now() };
       d.viaturas.push(v); d.eventos.push({ id: evId(), servico_id: v.servico_id, viatura_id: v.id, codigo: "CADASTRO", obs: "Cadastrada pelo comando", autor: "COMANDO", em: now() }); save(d); return v;
     },
     async delViatura(id) { const d = D(); d.viaturas = d.viaturas.filter(v => v.id !== id); d.eventos = d.eventos.filter(e => e.viatura_id !== id); save(d); },
@@ -3405,6 +3416,8 @@ function apiDemo() {
       const m = digits(ci), t = digits(tel).slice(-9); if (m.length < 3 || t.length < 8) err("Informe a CI e o telefone.");
       return d.viaturas.filter(v => v.servico_id === s.id && (v.integrantes || []).some(i => digits(i.matricula) === m && digits(i.telefone).slice(-9) === t)).map(v => ({ token: v.token, prefixo: v.prefixo, tipo: v.tipo, opm: v.opm }));
     },
+    async ativaLink(t) { const d = D(); let v = d.viaturas.find(x => (x.link_token || x.token) === t && x.link_token); if (v) { if (v.link_usado_em) err("Este link já foi aberto em outro aparelho. O link da VTR é pessoal e não pode ser repassado. Peça ao comando para reenviar o link."); v.token = uid(); v.link_usado_em = now(); save(d); return { token: v.token }; } v = d.viaturas.find(x => x.token === t); if (!v) err("Link inválido ou VTR removida pelo comando."); if (!v.link_token) v.link_token = t === v.token ? uid() : v.link_token; v.link_usado_em = v.link_usado_em || now(); save(d); return { token: v.token }; },
+    async novoLinkVtr(id) { const d = D(); const v = d.viaturas.find(x => x.id === id); v.link_token = uid(); v.link_usado_em = null; save(d); return { link_token: v.link_token }; },
     async pubGet(t) { const d = D(); const v = d.viaturas.find(x => x.token === t); if (!v) err("Cadastro não encontrado (pode ter sido removido pelo comando)."); const s = d.servicos.find(x => x.id === v.servico_id); if (s.estado === "encerrado") err("Serviço encerrado."); const vv = { ...v }; delete vv.token; return { servico: srvPub(s), viatura: vv }; },
     async pubUpdate(t, raw) {
       const d = D(); const v = d.viaturas.find(x => x.token === t); if (!v) err("Cadastro não encontrado.");
@@ -3839,14 +3852,18 @@ function validaVtr(d) {
 }
 
 /* ============================== TELA: MINHA VTR (token) ============================== */
-async function telaMinhaVtr(app, token) {
+async function telaMinhaVtr(app, link) {
   app.innerHTML = `<div class="spin"></div>`;
-  let r;
-  try { r = await S.api.pubGet(token); }
+  let r, token = LS.get("mf_chave_" + link, null);
+  try {
+    if (!token) { const a = await S.api.ativaLink(link); token = a.token; LS.set("mf_chave_" + link, token); if (token !== link) LS.set("mf_chave_" + token, token); }
+    try { r = await S.api.pubGet(token); }
+    catch (e) { if (/não encontrado/i.test(errMsg(e)) && LS.get("mf_chave_" + link, null)) { LS.del("mf_chave_" + link); minhas.del(token); throw new Error("Este aparelho foi desconectado da VTR: o comando gerou um link novo para outro aparelho. Se for você, peça o link novo ao comando ou use Recuperar meu link."); } throw e; }
+  }
   catch (e) {
     app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("alert")} Indisponível</h3><p>${esc(errMsg(e))}</p>
       <div class="row"><a class="btn" href="#/">Início</a><button class="btn bad" id="esq">Esquecer neste aparelho</button></div></div></div>`;
-    $("#esq").onclick = () => { minhas.del(token); ir(""); };
+    $("#esq").onclick = () => { minhas.del(link); if (token) minhas.del(token); LS.del("mf_chave_" + link); ir(""); };
     return;
   }
   const { servico: s, viatura: v } = r;
@@ -4268,7 +4285,7 @@ function abaVtr(el) {
     if (b.dataset.a === "ed") editarVtrStaff(v);
     if (b.dataset.a === "setor") definirSetor([v]);
     if (b.dataset.a === "subst") substituirVtr(v);
-    if (b.dataset.a === "link") { const c = cmtDe(v); whats(textoLinkVtr(v, S.srv), c && c.telefone); if (!(c && c.telefone)) toast("Comandante sem telefone: escolha o contato no WhatsApp.", "ok"); }
+    if (b.dataset.a === "link") enviaLinkVtr(v, S.srv);
     if (b.dataset.a === "gps") (async () => { try { await S.api.saveViatura({ ...v, gps_off: !v.gps_off, id: v.id, servico_id: S.srv.id }); toast(v.gps_off ? `Localização da ${nomeVtr(v)} reativada.` : `Localização da ${nomeVtr(v)} encerrada.`, "ok"); carregaServico(true); } catch (er) { toast(errMsg(er), "err"); } })();
   };
   const ds = $("#distSet", el); if (ds) ds.onclick = () => definirSetor(S.vtrs);
@@ -4381,7 +4398,7 @@ function editarVtrStaff(v) {
   const del = $("#del", sh);
   if (del) del.onclick = async () => { if (!(await confirmaDentro(sh, `Excluir ${nomeVtr(v)} deste serviço?`))) return; try { await S.api.delViatura(v.id); closeModal(); toast("Excluída.", "ok"); carregaServico(true); } catch (x) { toast(errMsg(x), "err"); } };
   const lk = $("#lk", sh);
-  if (lk) lk.onclick = () => { const c = cmtDe(v); whats(textoLinkVtr(v, s), c && c.telefone); };
+  if (lk) lk.onclick = () => enviaLinkVtr(v, s);
 }
 function confirmaDentro(sh, msg) {
   return new Promise(res => {
@@ -5412,7 +5429,7 @@ function textoCartao(s, c, v) {
     v ? `🚓 ${nomeVtr(v)}${cm ? ` – Cmt ${idPMs([cm.posto, cm.nome].filter(Boolean).join(" "), { fmt: "txt" })}` : ""}` : "",
     `📍 ${c.local} e proximidades (perímetro de ${c.raio || RAIO_CART} m)`, c.lat ? `Rota: ${linkRota(c.lat, c.lng)}` : "", "",
     "⏱️ *Quadro de horários*", ...(c.itens || []).map(i => `${faixaCart(i)} • ${atvNome(i)}${i.local ? " – " + F(i.local) : ""}`), "",
-    v && v.token ? `Acompanhe pelo link da VTR (avisa cada horário e mostra o perímetro):\n${baseUrl()}?t=${v.token}` : ""].filter((x, k, a) => x !== "" || (a[k - 1] !== "" && k)).join("\n").trim();
+    v && v.token ? `Acompanhe pelo link da VTR (avisa cada horário e mostra o perímetro):\n${linkVtr(v)}` : ""].filter((x, k, a) => x !== "" || (a[k - 1] !== "" && k)).join("\n").trim();
 }
 
 /* ---------- aba do comando ---------- */
