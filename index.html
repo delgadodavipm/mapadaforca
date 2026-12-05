@@ -2871,6 +2871,7 @@ function apiSupabase(url, key) {
     },
     async delRegistro(id) { chk(await sb.from("registros").delete().eq("id", id)); },
     async listModelos() { return chk(await sb.from("modelos").select("*").order("nome")); },
+    async isDono() { try { return !!chk(await sb.rpc("is_dono")); } catch { return false; } },
     async saveModelo(o) {
       if (o.id) return chk(await sb.from("modelos").update({ nome: o.nome, dados: o.dados, atualizado_em: new Date().toISOString() }).eq("id", o.id).select().single());
       return chk(await sb.from("modelos").insert({ nome: o.nome, dados: o.dados }).select().single());
@@ -3468,6 +3469,7 @@ function telaPendente(app) {
 async function telaUsuarios(app) {
   app.innerHTML = `<div class="spin"></div>`;
   const ps = await S.api.listPerfis();
+  const dono = !S.api.demo && S.api.isDono ? await S.api.isDono() : false;
   const pend = ps.filter(p => p.papel === "pendente");
   const linha = p => `<div class="card"><div class="row"><span class="sp"><b>${esc(p.posto)} ${esc(p.nome)}</b>
       <div class="tiny">${p.matricula ? "CI " + esc(p.matricula) + " • " : ""}${p.telefone ? esc(fmtTel(p.telefone)) : ""}</div></span>
@@ -3477,7 +3479,7 @@ async function telaUsuarios(app) {
     <p class="muted">Funções: <b>COMANDO</b> vê e edita os serviços; <b>ADMIN</b> também libera acessos e apaga serviços; <b>BLOQUEADO</b> perde o acesso.</p>
     ${pend.length ? `<div class="grp">Aguardando liberação (${pend.length})</div>${pend.map(linha).join("")}` : ""}
     <div class="grp">Todos</div>${ps.filter(p => p.papel !== "pendente").map(linha).join("")}
-    ${!S.api.demo && isAdmin() ? `<div class="card mt"><h3>${ic("users")} Carregar cadastro de PMs e modelos</h3>
+    ${dono ? `<div class="card mt"><h3>${ic("users")} Carregar cadastro de PMs e modelos</h3>
       <p class="tiny">Selecione o arquivo <b>dados_locais.js</b> (fica só no seu computador). Envia o cadastro por CI (preenchimento automático), a lista do Portal da Transparência e os modelos de serviço. Telefones já salvos não são apagados. Pode repetir quando atualizar.</p>
       <input type="file" id="impF" accept=".js,.json"><div class="tiny mt" id="impSt"></div></div>` : ""}</div>`;
   const imp = $("#impF", app); if (imp) imp.onchange = async e => {

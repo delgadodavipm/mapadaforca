@@ -45,6 +45,13 @@ create table if not exists public.admin_autorizado (email text primary key);
 alter table public.admin_autorizado enable row level security;
 revoke all on public.admin_autorizado from anon, authenticated;
 
+-- DONO: só o(s) e-mail(s) de admin_autorizado. Único que carrega o cadastro de PMs.
+create or replace function public.is_dono() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.admin_autorizado a join auth.users u on lower(u.email) = lower(a.email) where u.id = auth.uid())
+$$;
+grant execute on function public.is_dono() to authenticated;
+
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
@@ -435,7 +442,7 @@ alter table public.efetivo   enable row level security;
 drop policy if exists efetivo_sel on public.efetivo;
 create policy efetivo_sel on public.efetivo for select using (public.is_staff());
 drop policy if exists efetivo_adm on public.efetivo;
-create policy efetivo_adm on public.efetivo for all using (public.is_admin()) with check (public.is_admin());
+create policy efetivo_adm on public.efetivo for all using (public.is_dono()) with check (public.is_dono());
 
 drop policy if exists perfis_sel on public.perfis;
 create policy perfis_sel on public.perfis for select using (id = auth.uid() or public.is_admin());
@@ -464,7 +471,7 @@ create policy eventos_ins on public.eventos for insert with check (public.is_sta
 drop policy if exists policiais_sel on public.policiais;
 create policy policiais_sel on public.policiais for select using (public.is_staff());
 drop policy if exists policiais_adm on public.policiais;
-create policy policiais_adm on public.policiais for all using (public.is_admin()) with check (public.is_admin());
+create policy policiais_adm on public.policiais for all using (public.is_dono()) with check (public.is_dono());
 
 -- Permissões das funções
 revoke all on function public.pub_servico(text)            from public;
