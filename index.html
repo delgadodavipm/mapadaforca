@@ -3231,7 +3231,7 @@ async function telaCodigo(app, codigo) {
   };
 }
 function cardServicoPub(s) {
-  const est = { aberto: ["ok", "PREENCHIMENTO ABERTO"], fechado: ["warn", "PREENCHIMENTO FECHADO"], encerrado: ["neu", "ENCERRADO"] }[s.estado] || ["neu", s.estado];
+  const est = { aberto: ["ok", "Preenchimento aberto"], fechado: ["warn", "Preenchimento fechado"], encerrado: ["neu", "Encerrado"] }[s.estado] || ["neu", s.estado];
   return `<div class="card mt"><div class="row"><b style="font-size:17px" class="sp">OPERAÇÃO ${esc(up(s.operacao))}</b><span class="bd ${est[0]}"><span class="dot ${s.estado === "aberto" ? "pulse" : ""}"></span>${est[1]}</span></div>
     <div class="muted mt" style="font-size:14px">${ic("clock", 14)} ${esc(fmtData(s.data))} • ${esc(s.turno)} • ${esc(s.horario)}</div>
     ${s.pr ? `<div class="muted" style="font-size:14px">${ic("pin", 14)} PR: ${esc(s.pr)}</div>` : ""}</div>`;
@@ -3541,14 +3541,14 @@ async function telaUsuarios(app) {
 async function telaServicos(app) {
   app.innerHTML = `<div class="spin"></div>`;
   const l = await S.api.listServicos();
-  const est = s => ({ aberto: `<span class="bd ok"><span class="dot pulse"></span>ABERTO</span>`, fechado: `<span class="bd warn">${ic("lock", 12)} FECHADO</span>`, encerrado: `<span class="bd neu">ENCERRADO</span>` }[s.estado]);
+  const est = s => ({ aberto: `<span class="bd ok"><span class="dot pulse"></span>Aberto</span>`, fechado: `<span class="bd warn">${ic("lock", 12)} Fechado</span>`, encerrado: `<span class="bd neu">Encerrado</span>` }[s.estado]);
   app.innerHTML = `<div class="wrap">
     <div class="row mt"><h2 style="margin:0" class="sp">Serviços</h2>
       ${isAdmin() ? `<a class="btn sm" href="#/cmd/usuarios">${ic("users")} Acessos</a>` : ""}
       <button class="btn pri sm" id="novo">${ic("plus")} Novo serviço</button></div>
     ${l.length ? `<div class="board mt">${l.map(s => `<a class="vtr ${s.estado === "aberto" ? "livre" : s.estado === "fechado" ? "ocupado" : ""}" style="text-decoration:none;color:inherit" href="#/cmd/s/${esc(s.id)}">
-        <div class="hd"><span class="sp"><span class="pf" style="font-size:16px">OP. ${esc(up(s.operacao))}</span><div class="opm">${esc(fmtData(s.data))} • ${esc(s.turno)} • ${esc(s.horario)}</div></span>${est(s)}</div>
-        <div class="meta"><span class="bd neu">${ic("car", 13)} ${s.nVtr} cadastro(s)</span><span class="bd acc">CÓD. ${esc(s.codigo)}</span></div></a>`).join("")}</div>`
+        <div class="hd"><span class="sp"><span class="pf" style="font-size:17px">${esc(up(s.operacao))}</span><div class="opm">${esc(fmtData(s.data))}, ${esc(s.turno)}, ${esc(s.horario)}</div></span>${est(s)}</div>
+        <div class="meta"><span class="bd neu">${ic("car", 13)} ${s.nVtr} ${s.nVtr === 1 ? "viatura" : "viaturas"}</span><span class="bd acc">Código ${esc(s.codigo)}</span></div></a>`).join("")}</div>`
       : `<div class="empty card mt">${ic("list")}<p>Nenhum serviço ainda.<br>Crie o primeiro para gerar o código de acesso das guarnições.</p></div>`}
   </div>`;
   $("#novo").onclick = () => formServico(null, l[0]);
