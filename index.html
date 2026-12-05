@@ -2650,6 +2650,7 @@ body.comFixo{padding-top:62px}
 .cpLeg{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:11.5px;display:flex;flex-direction:column;gap:3px}
 .cpLeg i{display:inline-block;width:14px;height:10px;margin-right:6px;vertical-align:-1px}
 .qpin.on{color:#2563eb;border-color:#2563eb}.qrow.pinando{outline:2px solid #2563eb;border-radius:8px}
+.cartCob{flex:1 1 260px;min-width:240px}.cobBar{height:8px;border-radius:4px;background:#7c3aed33;margin:5px 0;overflow:hidden}.cobBar span{display:block;height:100%;background:var(--ok)}
 </style>
 </head>
 <body>
@@ -4813,6 +4814,7 @@ function abaGeo(el) {
       <label class="chk" style="min-height:0"><input type="checkbox" id="lyS" checked> Setores</label>
       <label class="chk" style="min-height:0"><input type="checkbox" id="lyA" checked> Alvos</label>
       ${(ex(s).cartoes || []).length ? `<label class="chk" style="min-height:0"><input type="checkbox" id="lyC" checked> Cartões</label>` : ""}
+      ${(ex(s).cartoes || []).length && areaServico(s) && !S.obs ? `<label class="chk" style="min-height:0"><input type="checkbox" id="lySb" ${LS.get("mf_sombra", true) ? "checked" : ""}> Áreas de sombra</label>` : ""}
       <span class="sp"></span>${S.obs ? "" : `<button class="btn sm" id="geEd">${ic("edit")} Editar pontos</button>`}<button class="btn sm" id="geC">${ic("pin")} Centralizar</button></div>
     <div id="mapa" style="height:62vh;min-height:360px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:var(--bg2)"></div>
     <div class="tiny mt" id="geInfo">Posições enviadas pelo link de cada VTR (botão "Compartilhar localização"). Posição com mais de 15 min fica apagada.</div>
@@ -4822,7 +4824,7 @@ function abaGeo(el) {
     if (!$("#mapa")) return;
     const m = L.map("mapa", { zoomControl: true }).setView(CENTRO, 16);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
-    S.mapa = m; S.geoLayers = { r: L.layerGroup().addTo(m), c: L.layerGroup().addTo(m), v: L.layerGroup().addTo(m), s: L.layerGroup().addTo(m), a: L.layerGroup().addTo(m) };
+    S.mapa = m; S.geoLayers = { sb: L.layerGroup(), r: L.layerGroup().addTo(m), c: L.layerGroup().addTo(m), v: L.layerGroup().addTo(m), s: L.layerGroup().addTo(m), a: L.layerGroup().addTo(m) };
     desenhaCamadas(true);
     controlesMapa(m, () => [...(S.srv.pontos || []), ...S.vtrs.filter(v => v.lat).map(v => ({ tipo: "vtr", nome: nomeVtr(v), lat: v.lat, lng: v.lng, cor: "#334155" }))], { vtrs: true });
     m.on("click", ev => { if (S.geoEdit) novoPonto(ev.latlng); });
@@ -4830,6 +4832,7 @@ function abaGeo(el) {
     $("#lyR", el).onchange = e => e.target.checked ? S.geoLayers.r.addTo(m) : m.removeLayer(S.geoLayers.r);
     $("#lyS", el).onchange = e => e.target.checked ? S.geoLayers.s.addTo(m) : m.removeLayer(S.geoLayers.s);
     $("#lyA", el).onchange = e => e.target.checked ? S.geoLayers.a.addTo(m) : m.removeLayer(S.geoLayers.a);
+    const lySb = $("#lySb", el); if (lySb) { if (lySb.checked) S.geoLayers.sb.addTo(m); lySb.onchange = e => { LS.set("mf_sombra", e.target.checked); e.target.checked ? S.geoLayers.sb.addTo(m) : m.removeLayer(S.geoLayers.sb); }; }
     const lyC = $("#lyC", el); if (lyC) lyC.onchange = e => e.target.checked ? S.geoLayers.c.addTo(m) : m.removeLayer(S.geoLayers.c);
     if (S.focoCart) { const fc = (ex(s).cartoes || []).find(x => x.id === S.focoCart); S.focoCart = null; if (fc && fc.lat) { m.setView([fc.lat, fc.lng], 17, { animate: false }); setTimeout(() => S.geoLayers.c.eachLayer(l => { if (l._cartId === fc.id && l.openPopup) l.openPopup(); }), 300); } }
     setTimeout(() => { if (S.mapa === m) m.invalidateSize(); }, 200);
@@ -4841,6 +4844,9 @@ function desenhaCamadas(ajustar) {
   const s = S.srv, m = S.mapa; if (!m || !window.L) return;
   const G = S.geoLayers; G.v.clearLayers(); G.s.clearLayers(); G.a.clearLayers(); G.r.clearLayers(); if (G.c) G.c.clearLayers();
   const areaPts = desenhaArea(G.r, s, null, cartoesDe(s).some(c => c.lat));
+  if (G.sb) { G.sb.clearLayers(); const cb = cartoesDe(s).length ? coberturaCart(s) : null;
+    if (cb) { const rd = L.canvas({ padding: .2 }); for (const f of cb.faixas) L.rectangle(f, { renderer: rd, stroke: false, fillColor: "#7c3aed", fillOpacity: .28, interactive: false }).addTo(G.sb);
+      for (const p of cb.descobertos) L.circleMarker([p.lat, p.lng], { radius: 9, color: "#7c3aed", weight: 3, fill: false }).addTo(G.sb).bindTooltip("Sem cobertura: " + esc(N(p.nome))); } }
   if (G.c) for (const c of cartoesDe(s)) {
     if (!c.lat) continue;
     const v = S.vtrs.find(x => x.id === c.vtr_id), cf = conformidadeCart(s, c, v), mo = momentoCart(s, c), cor = COR_CONF[cf.k];
@@ -5105,6 +5111,7 @@ const ATV_CART = {
   outro: { nome: "Outra atividade", curto: "Atividade", hex: "#6b7a8a", sv: "" }
 };
 const RAIO_CART = 120;
+const PROX_CART = 250; /* entorno: ruas adjacentes ao ponto e aos locais do cartão */
 /* os cartões de cada operação (pontos e horários) ficam só no banco/modelo, não no código público */
 const CART_INFO_PADRAO = { cab: "POLÍCIA MILITAR DO AMAZONAS\nCOMANDO DE POLICIAMENTO METROPOLITANO", sub: "Roteiro de Policiamento Setorial", ass: "", cargo: "" };
 
@@ -5199,7 +5206,7 @@ function envoltoria(pts) {
 const _setCache = new Map();
 function setorCart(s, c) {
   const Ls = locaisCart(s, c); if (!Ls.length) return [];
-  const r = Math.max(80, c.raio || RAIO_CART), key = JSON.stringify([Ls.map(p => [p.lat, p.lng]), r]);
+  const r = Math.max(c.raio || RAIO_CART, c.prox || PROX_CART), key = JSON.stringify([Ls.map(p => [p.lat, p.lng]), r]);
   if (_setCache.has(key)) return _setCache.get(key);
   const k = Math.cos(Ls[0].lat * Math.PI / 180), f = p => [p[1] * k, p[0]], b = q => [q[1], q[0] / k];
   const h = envoltoria(Ls.flatMap(p => circuloPoly(p.lat, p.lng, r, 24)).map(f)).map(b), res = h.length >= 3 ? [h] : [];
@@ -5230,6 +5237,31 @@ function mascaraFoco(grupo, polys) {
   L.polygon([fora, ...polys], { stroke: false, fillColor: "#0b1220", fillOpacity: .5, interactive: false }).addTo(grupo);
 }
 
+/* áreas de sombra: partes da área da CICOM (e pontos de interesse) que nenhum setor cobre */
+function coberturaCart(s, soDesignados) {
+  const a = areaServico(s); if (!a) return null;
+  const cs = cartoesDe(s).filter(c => c.lat && (!soDesignados || (c.vtr_id && S.vtrs.some(v => v.id === c.vtr_id))));
+  const todaArea = modoAreaCart(s) === "cicom" && cs.length;
+  const vtrArea = (S.vtrs || []).some(v => /^ÁREA DA/.test(up(v.setor || "")));
+  const polys = cs.flatMap(c => modoAreaCart(s) === "raio" ? [circuloPoly(c.lat, c.lng, c.raio || RAIO_CART, 32)] : setorCart(s, c));
+  const pts = a.bairros.flatMap(b => b.c), la = pts.map(p => p[0]), ln = pts.map(p => p[1]);
+  const passo = 40, dLa = passo / 111320, dLn = passo / (111320 * Math.cos(la[0] * Math.PI / 180));
+  let tot = 0, cob = 0; const faixas = [];
+  for (let y = Math.min(...la); y <= Math.max(...la); y += dLa) {
+    let ini = null;
+    for (let x = Math.min(...ln); x <= Math.max(...ln) + dLn; x += dLn) {
+      const dentroA = a.bairros.some(b => noPoligono(y, x, b.c));
+      const coberto = dentroA && (todaArea || vtrArea || polys.some(p => noPoligono(y, x, p)));
+      if (dentroA) { tot++; if (coberto) cob++; }
+      const sombra = dentroA && !coberto;
+      if (sombra && ini == null) ini = x;
+      if (!sombra && ini != null) { faixas.push([[y - dLa / 2, ini - dLn / 2], [y + dLa / 2, x - dLn / 2]]); ini = null; }
+    }
+  }
+  const interesse = (s.pontos || []).filter(p => ["setor", "alvo", "base"].includes(p.tipo) && p.lat && a.bairros.some(b => noPoligono(p.lat, p.lng, b.c)));
+  const descobertos = todaArea || vtrArea ? [] : interesse.filter(p => !polys.some(pl => noPoligono(p.lat, p.lng, pl)));
+  return { pct: tot ? Math.round(cob * 100 / tot) : 0, faixas, descobertos, area: a.nome, vtrArea, todaArea };
+}
 const COR_CONF = { dentro: "#2f9e6a", fora: "#d64545", sempos: "#7d8995", semvtr: "#b7832f", semponto: "#7d8995" };
 async function salvaCartoes(lista, msg, info) {
   const e = { ...ex(S.srv), cartoes: lista }; if (info) e.cartoes_info = info;
@@ -5290,7 +5322,8 @@ function abaCart(el) {
     ${ro ? "" : `<div class="card mt noprint cartCfg"><div class="row" style="gap:10px;align-items:flex-start;flex-wrap:wrap">
       <div class="sp" style="min-width:240px"><label class="f" style="margin-top:0">Área de atuação de cada VTR (fora do PRCV)</label>
         <div class="seg" id="cArea" style="flex-wrap:wrap">${AREA_MODOS.filter(([k]) => k !== "cicom" || areaServico(s)).map(([k, l]) => `<button type="button" data-m="${k}" class="${modoAreaCart(s) === k ? "on" : ""}">${k === "cicom" && areaServico(s) ? "Toda a " + esc(areaServico(s).nome) : esc(l)}</button>`).join("")}</div>
-        <div class="tiny" style="margin-top:4px">${{ setor: "Cada VTR atua na área que engloba todos os locais do seu cartão (ponto, montagem e demais locais marcados no quadro de horários) e o deslocamento entre eles, com a folga do perímetro. Fora dela, a guarnição e o comando são avisados.", cicom: `Todas as VTRs podem patrulhar toda a ${esc((areaServico(s) || {}).nome || "área")}; o aviso só ocorre ao sair dela.`, raio: "A VTR deve ficar dentro do perímetro do ponto também no patrulhamento." }[modoAreaCart(s)]} No PRCV e na montagem, a VTR deve estar no local da atividade.</div></div>
+        <div class="tiny" style="margin-top:4px">${{ setor: "Cada VTR atua na área que engloba todos os locais do seu cartão (ponto, montagem e demais locais marcados no quadro de horários) e o caminho entre eles, com o entorno (ruas adjacentes) definido em cada cartão. Fora dela, a guarnição e o comando são avisados.", cicom: `Todas as VTRs podem patrulhar toda a ${esc((areaServico(s) || {}).nome || "área")}; o aviso só ocorre ao sair dela.`, raio: "A VTR deve ficar dentro do perímetro do ponto também no patrulhamento." }[modoAreaCart(s)]} No PRCV e na montagem, a VTR deve estar no local da atividade.</div></div>
+      <div id="cCob" class="cartCob"></div>
       <label class="chk" style="min-height:0;max-width:330px"><input type="checkbox" id="cFoco" ${focoCartOn(s) ? "checked" : ""}> No mapa da guarnição, destacar a área do cartão e escurecer o restante</label></div></div>`}
     <div class="row mt noprint" style="gap:6px">
       ${ro ? "" : `<button class="btn sm" id="cDist">${ic("car")} Distribuir VTRs</button>`}
@@ -5346,6 +5379,12 @@ function abaCart(el) {
     if (b.dataset.a === "pdf") pdfCartoes([c]);
   };
   if (ro) { $("#cPdf", el).onclick = () => pdfCartoes(lista); $("#cTxt", el).onclick = () => whats(`📋 *CARTÕES-PROGRAMA – ${up(s.operacao)}* (${fmtData(s.data)})\n\n` + lista.map(c => { const v = S.vtrs.find(x => x.id === c.vtr_id); return `*${c.nome}* – ${v ? nomeVtr(v) : "sem VTR"}\n📍 ${c.local}`; }).join("\n\n")); return; }
+  { const cb = coberturaCart(s), cd = coberturaCart(s, true), box = $("#cCob", el);
+    if (box && cb) box.innerHTML = `<b>Cobertura da ${esc(cb.area)}</b><div class="cobBar"><span style="width:${cb.pct}%"></span></div>
+      <div class="tiny">${cb.vtrArea ? "Há VTR com atuação em toda a área, então não há sombra. " : ""}Pelos cartões: <b>${cb.pct}%</b> • com VTR designada: <b>${cd.pct}%</b>${cb.descobertos.length ? ` • <span style="color:var(--bad)">sem cobertura: ${cb.descobertos.map(p => esc(N(p.nome))).join(", ")}</span>` : ""}.
+      ${cb.pct < 100 && !cb.vtrArea ? ` Áreas de sombra em roxo no Mapa. Para cobrir: aumente o entorno dos cartões, marque mais locais no quadro de horários, crie um cartão para a área descoberta ou designe uma VTR com atuação em toda a ${esc(cb.area)}.` : ""}</div>
+      <button type="button" class="btn sm mt" id="cVerSb">${ic("pin", 14)} Ver áreas de sombra no mapa</button>`;
+    const vb = $("#cVerSb", el); if (vb) vb.onclick = () => { LS.set("mf_sombra", true); S.tab = "geo"; history.replaceState(null, "", "#/cmd/s/" + s.id + "/geo"); desenhaServico(); }; }
   $("#cArea", el).onclick = async e => { const b = e.target.closest("[data-m]"); if (!b || b.dataset.m === modoAreaCart(s)) return; await salvaSrv({ extras: { ...ex(s), cart_area: b.dataset.m } }, "Área de atuação: " + b.textContent + "."); abaCart(el); };
   $("#cFoco", el).onchange = async e => { await salvaSrv({ extras: { ...ex(s), cart_foco: e.target.checked } }, e.target.checked ? "Destaque da área ligado no mapa das guarnições." : "Destaque da área desligado."); };
   $("#cNovo", el).onclick = () => editaCartao(null, el);
@@ -5402,7 +5441,9 @@ function editaCartao(c0, el) {
       ${(s.pontos || []).filter(p => p.tipo === "setor").length ? `<select id="kSet" style="flex:1;min-width:160px"><option value="">Usar ponto de setor já cadastrado…</option>${s.pontos.filter(p => p.tipo === "setor").map(p => `<option value="${esc(p.id)}">${esc(N(p.nome))}</option>`).join("")}</select>` : ""}</div>
     <div id="kMapa" class="kMapa mt"></div>
     <div class="tiny" id="kMapInfo">${c.lat ? "Arraste o marcador para o ponto exato ou toque no mapa." : "Toque no mapa para marcar o ponto."}</div>
-    <label class="f mt">Perímetro de atuação: <b id="kRv">${c.raio || RAIO_CART} m</b></label><input type="range" id="kRaio" min="50" max="600" step="10" value="${c.raio || RAIO_CART}" style="padding:0;min-height:30px">
+    <div class="grid g2 mt"><div><label class="f">Perímetro do ponto (PRCV): <b id="kRv">${c.raio || RAIO_CART} m</b></label><input type="range" id="kRaio" min="30" max="400" step="10" value="${c.raio || RAIO_CART}" style="padding:0;min-height:30px"></div>
+      <div><label class="f">Entorno (ruas adjacentes): <b id="kPv">${c.prox || PROX_CART} m</b></label><input type="range" id="kProx" min="100" max="800" step="25" value="${c.prox || PROX_CART}" style="padding:0;min-height:30px"></div></div>
+    <div class="tiny">O setor do cartão engloba o entorno do ponto e de cada local do quadro de horários, e o caminho entre eles. Em média, 100 m equivalem a uma quadra no Centro.</div>
     <h3 class="mt2" style="margin-bottom:6px">Quadro de horários</h3>
     <div class="qhd"><span>Início</span><span>Fim</span><span>Atividade</span><span>Local / descrição</span><span></span><span></span></div>
     <div class="tiny" style="margin:-2px 0 6px">Linha sem local = ponto do cartão. Para outro local, escreva o nome (o PR e os pontos do mapa são reconhecidos) ou toque no ${ic("pin", 12)} e depois no mapa. O setor do cartão engloba todos esses locais.</div>
@@ -5414,7 +5455,7 @@ function editaCartao(c0, el) {
     <div class="row mt2">${novo ? "" : `<button type="button" class="btn bad" id="kDel">${ic("trash")} Excluir</button>`}<span class="sp"></span><button class="btn" data-x>Cancelar</button><button class="btn gold" id="kOk">${ic("check")} Salvar</button></div><div class="rascSt"></div>`);
   const le = () => {
     const itens = $$(".qrow", sh).map(r => { const g = f => r.querySelector(`[data-f=${f}]`).value; const atv = g("atv"); const t = up(g("local").trim()); const o = atv === "outro" ? { ini: g("ini"), fim: g("fim"), atv, local: "", txt: t } : { ini: g("ini"), fim: g("fim"), atv, local: t }; if (r.dataset.lat !== "" && r.dataset.lng !== "") { o.lat = +r.dataset.lat; o.lng = +r.dataset.lng; } return o; });
-    return { ...c, id: up($("#kId", sh).value.trim()) || c.id, nome: $("#kNome", sh).value.trim() || c.nome, local: $("#kLoc", sh).value.trim(), raio: +$("#kRaio", sh).value, itens };
+    return { ...c, id: up($("#kId", sh).value.trim()) || c.id, nome: $("#kNome", sh).value.trim() || c.nome, local: $("#kLoc", sh).value.trim(), raio: +$("#kRaio", sh).value, prox: +$("#kProx", sh).value, itens };
   };
   const ra = autoRascunho(sh, rid, le, { tit: "Cartão " + c.nome, href: location.hash });
   const dsc = $("[data-descarta]", sh); if (dsc) dsc.onclick = () => { ra.limpa(); closeModal(); editaCartao(c0, el); };
@@ -5453,6 +5494,7 @@ function editaCartao(c0, el) {
     });
     setTimeout(() => m.invalidateSize(), 150);
   }).catch(() => { });
+  $("#kProx", sh).oninput = e => { $("#kPv", sh).textContent = e.target.value + " m"; redesenhaItens(); };
   $("#kRaio", sh).oninput = e => { $("#kRv", sh).textContent = e.target.value + " m"; if (cir) cir.setRadius(+e.target.value); redesenhaItens(); };
   $("#kBusca", sh).onclick = async () => {
     const q = $("#kLoc", sh).value.trim(); if (!q) return toast("Escreva o local.", "err");
@@ -5541,7 +5583,7 @@ async function notificaCart(tit, corpo) {
 function htmlPainelCartao(s, v) {
   const c = cartaoDaVtr(s, v); if (!c) return "";
   return `<div class="card cartPub" id="mvCart"><div class="row" style="align-items:flex-start"><span class="cartL big">${esc(String(c.id).slice(0, 3))}</span>
-    <span class="sp" style="min-width:0"><div class="tiny">Seu cartão-programa</div><b style="font-size:17px">${esc(c.nome)}</b><div class="cartLoc">${esc(c.local)} e proximidades • perímetro ${c.raio || RAIO_CART} m</div></span>
+    <span class="sp" style="min-width:0"><div class="tiny">Seu cartão-programa</div><b style="font-size:17px">${esc(c.nome)}</b><div class="cartLoc">${esc(c.local)} e proximidades • ponto ${c.raio || RAIO_CART} m • entorno ${c.prox || PROX_CART} m</div></span>
     ${c.lat ? `<a class="btn sm" href="${linkRota(c.lat, c.lng)}" target="_blank" rel="noopener">${ic("pin")} Rota</a>` : ""}</div>
     <div id="cpNow" class="cpNow"></div>
     <div id="cpSug"></div>
