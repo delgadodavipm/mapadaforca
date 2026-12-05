@@ -2862,11 +2862,11 @@ const ic = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" f
 
 /* ============================== DOMÍNIO ============================== */
 const POSTOS = ["CEL PM", "TC PM", "MAJ PM", "CAP PM", "1º TEN PM", "2º TEN PM", "ASP OF", "AL OF", "ST PM", "1º SGT", "2º SGT", "3º SGT", "CB PM", "SD PM"];
-const COMANDOS = ["CPA NORTE", "CPA SUL", "CPA CENTRO-SUL", "CPA LESTE", "CPA OESTE", "CPA CENTRO-OESTE", "FORÇA TÁTICA", "CPE", "BPAMB", "BPTRAN", "CPM (SEDE)", "POLITUR", "APM", "UADM", "CFAP", "HPM", "OUTRO"];
+const COMANDOS = ["CPA NORTE", "CPA SUL", "CPA CENTRO-SUL", "CPA LESTE", "CPA OESTE", "CPA CENTRO-OESTE", "FORÇA TÁTICA", "CPE", "BPAMB (AMBIENTAL)", "BPTRAN", "CPM (SEDE)", "POLITUR", "APM", "UADM", "CFAP", "HPM", "OUTRO"];
 const OPMS = [...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`), "1º BPM / FORÇA TÁTICA", "1º BPCHQ (CHOQUE)", "2º BPCHQ / ROCAM", "BOPE", "CIPCÃES", "MARTE", "GRAER", "RPMON", "BPAMB (AMBIENTAL)", "BPTRAN", "BTL LESTE", "POLITUR"];
 /* funções de comando, da mais alta para a mais baixa (ordem hierárquica); depois as funções de execução */
-const MISSOES_CMD = ["COMANDANTE DA OPERAÇÃO", "COORDENADOR", "COMANDANTE DO CPA", "COMANDANTE DE BATALHÃO", "SUBCOMANDANTE DE BATALHÃO", "OFICIAL DE DIA", "SUPERVISOR (SSA)", "SA (CPO)", "COMANDANTE DE CICOM", "SPM", "ROCAM COMANDO", "FORÇA COMANDO", "CHOQUE COMANDO", "CANIL COMANDO", "COMANDO DE APOIO"];
-const MISSOES = [...MISSOES_CMD, "VTR DE ÁREA", "ROCAM", "FORÇA TÁTICA", "CHOQUE", "CANIL", "APOIO", "ESCOLTA", "PONTO-BASE"];
+const MISSOES_CMD = ["COMANDANTE DA OPERAÇÃO", "COORDENADOR", "COMANDANTE DO CPA", "COMANDANTE DE BATALHÃO", "SUBCOMANDANTE DE BATALHÃO", "OFICIAL DE DIA", "SUPERVISOR (SSA)", "SA (CPO)", "COMANDANTE DE CICOM", "SPM", "ROCAM COMANDO", "FORÇA COMANDO", "CHOQUE COMANDO", "CANIL COMANDO", "AMBIENTAL COMANDO", "COMANDO DE APOIO"];
+const MISSOES = [...MISSOES_CMD, "VTR DE ÁREA", "ROCAM", "FORÇA TÁTICA", "CHOQUE", "CANIL", "AMBIENTAL", "APOIO", "ESCOLTA", "PONTO-BASE"];
 function rankMissao(v) {
   const m = up(v.missao || v.funcao || "").replace(/\s+/g, " ").trim(); if (!m) return 99;
   const i = MISSOES_CMD.indexOf(m); if (i >= 0) return i;
@@ -2905,7 +2905,7 @@ function sugereComando(opm) {
   if (cp) return "CPA " + cp[1].replace(/\s+/g, "-").replace("CENTRO-", "CENTRO-");
   if (/FOR[ÇC]A T[ÁA]TICA|1º BPM|10º BPM|\bFT\b/.test(o)) return "FORÇA TÁTICA";
   if (/CHOQUE|BPCHQ|ROCAM|BOPE|CIPC|MARTE|GRAER|RPMON|CPE/.test(o)) return "CPE";
-  if (/AMBIENTAL|BPAMB/.test(o)) return "BPAMB";
+  if (/AMBIENTAL|BPAMB|CPAMB/.test(o)) return "BPAMB (AMBIENTAL)";
   if (/BPTRAN/.test(o)) return "BPTRAN";
   if (/LESTE/.test(o)) return "CPA LESTE";
   return "";
@@ -6592,6 +6592,7 @@ const LINHAS_CPM = ["CPA NORTE", "CPA SUL", "CPA CENTRO-SUL", "CPA LESTE", "CPA 
 function linhaCpm(c) {
   const x = up(c).replace(/C\.\s*SUL/, "CENTRO-SUL").replace(/C\.\s*OESTE/, "CENTRO-OESTE");
   if (/CENTRO.?SUL/.test(x)) return "CPA CENTRO-SUL"; if (/CENTRO.?OESTE/.test(x)) return "CPA CENTRO-OESTE";
+  if (/AMBIENTAL|CPAMB|BPAMB/.test(x)) return "BPAMB";
   for (const l of LINHAS_CPM) if (x.includes(l.replace(" (SEDE)", ""))) return l;
   if (/1º BPM|FT\b/.test(x)) return "FORÇA TÁTICA"; if (/CHOQUE|ROCAM|BOPE|CIPC|MARTE|GRAER|RPMON/.test(x)) return "CPE";
   return "CPM (SEDE)";
