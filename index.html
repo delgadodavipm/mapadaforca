@@ -2865,14 +2865,17 @@ const POSTOS = ["CEL PM", "TC PM", "MAJ PM", "CAP PM", "1º TEN PM", "2º TEN PM
 const COMANDOS = ["CPA NORTE", "CPA SUL", "CPA CENTRO-SUL", "CPA LESTE", "CPA OESTE", "CPA CENTRO-OESTE", "FORÇA TÁTICA", "CPE", "BPAMB (AMBIENTAL)", "BPTRAN", "CPM (SEDE)", "POLITUR", "APM", "UADM", "CFAP", "HPM", "OUTRO"];
 const OPMS = [...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`), "1º BPM / FORÇA TÁTICA", "1º BPCHQ (CHOQUE)", "2º BPCHQ / ROCAM", "BOPE", "CIPCÃES", "MARTE", "GRAER", "RPMON", "BPAMB (AMBIENTAL)", "BPTRAN", "BTL LESTE", "POLITUR"];
 /* funções de comando, da mais alta para a mais baixa (ordem hierárquica); depois as funções de execução */
-const MISSOES_CMD = ["COMANDANTE DA OPERAÇÃO", "COORDENADOR", "SUPERVISOR (SSA)", "SA (CPO)", "SPM", "ROCAM COMANDO", "FORÇA COMANDO"];
+/* nomes conforme BG/BI e manuais da PMAM (escalas do CPM, BI do 2º BPChq e do 1º BPM, Manual de Doutrina Operacional) */
+const MISSOES_CMD = ["COMANDANTE DA OPERAÇÃO", "COORD. GERAL DE POLICIAMENTO OSTENSIVO (CGPO)", "COORDENADOR DE POLICIAMENTO OSTENSIVO (CPO)", "SUPERVISOR DE POLICIAMENTO METROPOLITANO (SPM)", "SUPERVISOR DE ÁREA", "SUPERVISOR DE SUBÁREA (SSA)", "ROCAM COMANDO", "FORÇA COMANDO"];
 const MISSOES = [...MISSOES_CMD, "VTR DE ÁREA"];
 function rankMissao(v) {
   const m = up(v.missao || v.funcao || "").replace(/\s+/g, " ").trim(); if (!m) return 99;
   const i = MISSOES_CMD.indexOf(m); if (i >= 0) return i;
-  if (/COMANDANTE DA OPERA/.test(m)) return 0; if (/COORDENA/.test(m)) return 1;
-  if (/SUPERV|SSA/.test(m)) return 2; if (/SA \(|CPO/.test(m)) return 3;
-  if (/\bSPM\b/.test(m)) return 4; if (/COMANDO|COMANDANTE|\bCMT\b/.test(m)) return 7;
+  if (/COMANDANTE DA OPERA/.test(m)) return 0; if (/CGPO|COORD.*GERAL/.test(m)) return 1;
+  if (/\bCPO\b|COORDENADOR/.test(m)) return 2; if (/\bSPM\b|METROPOLITANO/.test(m)) return 3;
+  if (/SUBÁREA|SUBAREA|\bSSA\b/.test(m)) return 5; if (/SUPERVISOR|\bSA\b/.test(m)) return 4;
+  if (/ROCAM.*COMANDO/.test(m)) return 6; if (/FOR[ÇC]A.*COMANDO/.test(m)) return 7;
+  if (/COMANDO|COMANDANTE|\bCMT\b/.test(m)) return 8;
   return 99;
 }
 function ehCmdVtr(v) { return rankMissao(v) < 99; }
@@ -2934,7 +2937,7 @@ function limpaPrefixo(p) { return up(p).replace(/^(VTR|VIATURA|MT|MOTO)\s*[-:]?\
    N() nomes próprios, unidades e locais: iniciais maiúsculas, preposições minúsculas, siglas preservadas;
    F() frases: só a primeira letra maiúscula, mantendo siglas e nomes conhecidos. */
 const SIGLAS = new Set(("PM PMAM QOPM QOAPM QOSPM QOEPM QPPM QPEPM QPSPM QOPMAM CPA CPM CPE CPC CICOM CIOPS BO TCO GU OPM ADM SSA SA CPO PR VTR VTRS MT RP " +
-  "BPM BPCHOQUE BPCHQ BOPE GRAER BPAMB CPAMB BPRV BPTRAN CIPCÃES ROCAM RAIO FT CGPO AIO EMG CPI TC DIP PRCV CNH CRLV CI SUB CPF RG GPS SOS UPA SAMU SEMULSP IML DP DIP DEIC DERFV DECA DEPCA CEPOL OP OPE " +
+  "BPM BPCHOQUE BPCHQ BOPE GRAER BPAMB CPAMB BPRV BPTRAN CIPCÃES ROCAM RAIO FT CGPO SPM AIO EMG CPI TC DIP PRCV CNH CRLV CI SUB CPF RG GPS SOS UPA SAMU SEMULSP IML DP DIP DEIC DERFV DECA DEPCA CEPOL OP OPE " +
   "SSP SSPAM CIOPS SIOPS COPOM CTA DML HPS SPA ATR PCAM GCM BI BG BE BA NIP S/A II III IV VI VII VIII IX XI XII AV").split(" "));
 const POSTO_FMT = { CAP: "Cap", MAJ: "Maj", TC: "TC", CEL: "Cel", TEN: "Ten", SGT: "Sgt", CB: "Cb", SD: "Sd", ST: "Subten", SUBTEN: "Subten", ASP: "Asp", AL: "Al", CAD: "Cad", MAJOR: "Major", CORONEL: "Coronel", CAPITÃO: "Capitão", TENENTE: "Tenente", SARGENTO: "Sargento", CABO: "Cabo", SOLDADO: "Soldado" };
 const MINUSC = new Set("turno a à ao aos as às com da das de do dos e em na nas no nos o os ou para pela pelas pelo pelos por sem sob x".split(" "));
