@@ -9,7 +9,7 @@ create extension if not exists pgcrypto;
 -- ---------------------------------------------------------------------
 -- 1. PERFIS (quem tem acesso ao painel de comando)
 --    papel: pendente | comando | admin | bloqueado
---    O PRIMEIRO usuário cadastrado vira ADMIN automaticamente.
+--    Só vira ADMIN quem estiver na tabela admin_autorizado.
 -- ---------------------------------------------------------------------
 create table if not exists public.perfis (
   id          uuid primary key references auth.users(id) on delete cascade,
@@ -37,6 +37,14 @@ language sql stable security definer set search_path = public as $$
   select coalesce((select papel = 'admin' from public.perfis where id = auth.uid()), false)
 $$;
 
+-- Quem pode virar ADMIN sozinho ao se cadastrar: só os e-mails desta tabela.
+-- O e-mail é inserido direto no SQL Editor (não fica neste arquivo público):
+--   insert into public.admin_autorizado (email) values ('seu@email');
+-- Todos os outros cadastros entram como PENDENTE (sem acesso) até o admin liberar.
+create table if not exists public.admin_autorizado (email text primary key);
+alter table public.admin_autorizado enable row level security;
+revoke all on public.admin_autorizado from anon, authenticated;
+
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
@@ -47,7 +55,7 @@ begin
     left(coalesce(new.raw_user_meta_data->>'posto', ''), 20),
     left(coalesce(new.raw_user_meta_data->>'matricula', ''), 20),
     left(coalesce(new.raw_user_meta_data->>'telefone', ''), 20),
-    case when exists (select 1 from public.perfis where papel = 'admin') then 'pendente' else 'admin' end
+    case when exists (select 1 from public.admin_autorizado a where lower(a.email) = lower(new.email)) then 'admin' else 'pendente' end
   )
   on conflict (id) do nothing;
   return new;
@@ -603,4 +611,5 @@ grant execute on function public.pub_prod(uuid, jsonb) to anon, authenticated;
 -- ---------------------------------------------------------------------
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
+revoke all on public.admin_autorizado from anon, authenticated;
 grant usage, select on all sequences in schema public to authenticated;
