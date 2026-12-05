@@ -2731,12 +2731,18 @@ function ehSeg(v) { return /SEG|EXTRA/.test(up(v.modalidade)); }
 function modRot(v) { return ehSeg(v) ? "SEG" : /VISIBILIDADE/.test(up(v.modalidade)) ? "Op. Visibilidade" : "Ordinário"; }
 const TIPOS = [["VTR", "Viatura"], ["MOTO", "Moto(s)"], ["A PÉ", "A pé"], ["OUTRO", "Outro"]];
 const CATS = { livre: "Disponível", ocupado: "Em ocorrência / deslocamento", indisp: "Indisponível", neutro: "Informativo" };
-const CICOM_CPA = { "CPA SUL": [1, 2, 3, 7, 24], "CPA LESTE": [4, 9, 11, 14, 25, 28, 29, 30] };
+/* subordinação das CICOMs de Manaus aos CPAs (agenda do CPM; CPA Sul e Leste conferidos com as ordens) */
+const CICOM_CPA = {
+  "CPA NORTE": [6, 13, 15, 18, 26, 27], "CPA SUL": [1, 2, 3, 7, 24], "CPA CENTRO-SUL": [12, 16, 22, 23],
+  "CPA LESTE": [4, 9, 11, 14, 25, 28, 29, 30], "CPA OESTE": [5, 8, 19, 20, 21], "CPA CENTRO-OESTE": [10, 17]
+};
 function sugereComando(opm) {
   const o = up(opm);
   const m = o.match(/^(\d{1,2})\s*ª?\s*CICOM/);
   if (m) { const n = +m[1]; for (const [c, l] of Object.entries(CICOM_CPA)) if (l.includes(n)) return c; return ""; }
-  if (/FOR[ÇC]A T[ÁA]TICA|1º BPM|\bFT\b/.test(o)) return "FORÇA TÁTICA";
+  const cp = o.match(/\bCPA\s*(NORTE|SUL|LESTE|OESTE|CENTRO[\s-]*SUL|CENTRO[\s-]*OESTE)\b/);
+  if (cp) return "CPA " + cp[1].replace(/\s+/g, "-").replace("CENTRO-", "CENTRO-");
+  if (/FOR[ÇC]A T[ÁA]TICA|1º BPM|10º BPM|\bFT\b/.test(o)) return "FORÇA TÁTICA";
   if (/CHOQUE|BPCHQ|ROCAM|BOPE|CIPC|MARTE|GRAER|RPMON|CPE/.test(o)) return "CPE";
   if (/AMBIENTAL|BPAMB/.test(o)) return "BPAMB";
   if (/BPTRAN/.test(o)) return "BPTRAN";
@@ -2929,7 +2935,7 @@ function limpaIntegrantes(l) {
 function normVtr(d) {
   return {
     prefixo: limpaPrefixo(d.prefixo).slice(0, 40), tipo: up(d.tipo || "VTR"), qtd: Math.max(1, Math.min(50, +d.qtd || 1)),
-    opm: up(d.opm).slice(0, 40), comando: up(d.comando).slice(0, 40), setor: up(d.setor).slice(0, 80),
+    opm: up(d.opm).slice(0, 40), comando: up(d.comando || sugereComando(d.opm)).slice(0, 40), setor: up(d.setor).slice(0, 80),
     missao: up(d.missao).slice(0, 80), integrantes: limpaIntegrantes(d.integrantes), obs: String(d.obs || "").trim().slice(0, 300), horario: String(d.horario || "").trim().slice(0, 30), modalidade: up(d.modalidade).slice(0, 30),
     ...(d.setor_fixo !== undefined ? { setor_fixo: !!d.setor_fixo } : {}), ...(d.gps_off !== undefined ? { gps_off: !!d.gps_off } : {}), ...(d.substituicoes ? { substituicoes: d.substituicoes } : {})
   };
@@ -3503,7 +3509,10 @@ function ligaFormVtr(form, srv, opt) {
     if (fn === "cmt") $$(".fn", form).forEach(o => { if (o !== box && o.dataset.v === "cmt") { o.dataset.v = "pat"; o.querySelectorAll("button").forEach(x => x.classList.toggle("on", x.dataset.fn === "pat")); } });
     box.dataset.v = fn; box.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
   });
-  form.opm.addEventListener("change", () => { const c = sugereComando(form.opm.value); if (c && !form.comando.value) form.comando.value = c; });
+  // grande comando preenchido sozinho pela OPM (pode ser corrigido à mão)
+  const autoCmd = () => { const c = sugereComando(form.opm.value); if (c) { if (![...form.comando.options].some(o => o.value === c)) form.comando.add(new Option(c, c)); form.comando.value = c; } };
+  form.opm.addEventListener("change", autoCmd); form.opm.addEventListener("blur", autoCmd);
+  if (!form.comando.value && form.opm.value) autoCmd();
   form.prefixo.addEventListener("blur", () => { form.prefixo.value = limpaPrefixo(form.prefixo.value); });
   $("#addMem", form).onclick = () => {
     if ($$(".mem", form).length >= 15) return toast("Máximo de 15 policiais por cadastro.", "err");
@@ -3561,7 +3570,7 @@ function ligaFormVtr(form, srv, opt) {
         const primeiro = row === $$(".mem", form)[0] || $(".fn", row).dataset.v === "cmt";
         if (p.opm && primeiro && (trocou || !form.opm.value)) {
           form.opm.value = up(p.opm);
-          const c = sugereComando(form.opm.value); if (c && (trocou || !form.comando.value)) form.comando.value = c;
+          const c = sugereComando(form.opm.value); if (c) { if (![...form.comando.options].some(o => o.value === c)) form.comando.add(new Option(c, c)); form.comando.value = c; }
         }
         lk.style.display = "block";
         lk.textContent = "✓ " + [N(p.posto || ""), N(nome || p.nome_completo || p.nome || "")].join(" ").trim() + (p.opm ? ", " + N(p.opm) : "") + (nome ? "" : ". Informe o nome de guerra.");
