@@ -1068,3 +1068,82 @@ begin
   return jsonb_build_object('ok', true, 'papel', cv.papel);
 end $$;
 revoke execute on function public.pub_convite(uuid, text) from anon;
+
+-- ===================== convite sem e-mail: a primeira conta que usar fica presa e aguarda a confirmação do administrador =====================
+alter table public.convites_acesso add column if not exists usado_nome text;
+alter table public.convites_acesso add column if not exists confirmado_em timestamptz;
+
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_papel text; cv public.convites_acesso; tk uuid; aplica boolean := false; usa boolean := false;
+begin
+  v_papel := case when exists (select 1 from public.admin_autorizado a where lower(a.email) = lower(new.email)) then 'admin' else 'pendente' end;
+  if v_papel = 'pendente' and (new.raw_user_meta_data ? 'convite') then
+    begin tk := (new.raw_user_meta_data->>'convite')::uuid; exception when others then tk := null; end;
+    if tk is not null then
+      select * into cv from public.convites_acesso where token = tk and not revogado and usado_em is null and expira_em > now() for update;
+      if found and regexp_replace(coalesce(new.raw_user_meta_data->>'matricula', ''), '\D', '', 'g') = regexp_replace(cv.ci, '\D', '', 'g') then
+        if cv.email is not null and lower(cv.email) = lower(new.email) then
+          aplica := true; usa := true; v_papel := cv.papel;
+          update public.convites_acesso set usado_em = now(), usado_por = new.id, usado_email = new.email, confirmado_em = now() where id = cv.id;
+        elsif cv.email is null then
+          usa := true;
+          update public.convites_acesso set usado_em = now(), usado_por = new.id, usado_email = new.email, usado_nome = left(coalesce(new.raw_user_meta_data->>'nome', ''), 80) where id = cv.id;
+        end if;
+      end if;
+    end if;
+  end if;
+  insert into public.perfis (id, nome, posto, matricula, telefone, papel, perms, servicos, acesso_ate)
+  values (new.id,
+    left(case when usa then cv.nome else coalesce(new.raw_user_meta_data->>'nome', '') end, 80),
+    left(case when usa then cv.posto else coalesce(new.raw_user_meta_data->>'posto', '') end, 20),
+    left(case when usa then cv.ci else coalesce(new.raw_user_meta_data->>'matricula', '') end, 20),
+    left(coalesce(new.raw_user_meta_data->>'telefone', ''), 20),
+    v_papel, case when aplica then cv.perms end, case when aplica then cv.servicos end, case when aplica then cv.acesso_ate end)
+  on conflict (id) do nothing;
+  return new;
+end $$;
+
+create or replace function public.aceita_convite_acesso(p_token uuid, p_ci text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare cv public.convites_acesso; pf public.perfis; em text; nm text;
+begin
+  if auth.uid() is null then raise exception 'Entre com a sua conta primeiro.'; end if;
+  select email, coalesce(raw_user_meta_data->>'full_name', raw_user_meta_data->>'name', '') into em, nm from auth.users where id = auth.uid();
+  select * into cv from public.convites_acesso where token = p_token for update;
+  if not found or cv.revogado or cv.usado_em is not null or cv.expira_em < now() then raise exception 'Convite inválido, já utilizado ou expirado.'; end if;
+  if regexp_replace(coalesce(p_ci, ''), '\D', '', 'g') <> regexp_replace(cv.ci, '\D', '', 'g') then raise exception 'A CI não confere com a do convite.'; end if;
+  select * into pf from public.perfis where id = auth.uid();
+  if pf.papel in ('admin', 'bloqueado') then raise exception 'Esta conta não pode usar o convite.'; end if;
+  if cv.email is not null then
+    if lower(cv.email) <> lower(em) then raise exception 'Este convite não é para a conta %. Entre com a conta Google que recebeu o convite.', em; end if;
+    update public.perfis set papel = cv.papel, perms = cv.perms, servicos = cv.servicos, acesso_ate = cv.acesso_ate,
+      matricula = cv.ci, posto = coalesce(nullif(cv.posto, ''), posto), nome = coalesce(nullif(cv.nome, ''), nome) where id = auth.uid();
+    update public.convites_acesso set usado_em = now(), usado_por = auth.uid(), usado_email = em, usado_nome = left(nm, 80), confirmado_em = now() where id = cv.id;
+    return jsonb_build_object('ok', true, 'papel', cv.papel);
+  end if;
+  -- sem e-mail no convite: prende a esta conta e aguarda o administrador confirmar
+  update public.convites_acesso set usado_em = now(), usado_por = auth.uid(), usado_email = em, usado_nome = left(nm, 80) where id = cv.id;
+  return jsonb_build_object('ok', true, 'aguardando', true);
+end $$;
+
+-- o administrador confirma (ou recusa) a conta que usou o convite
+create or replace function public.confirma_convite_acesso(p_id uuid, p_ok boolean) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare cv public.convites_acesso;
+begin
+  if not public.is_admin() then raise exception 'Somente o administrador.'; end if;
+  select * into cv from public.convites_acesso where id = p_id for update;
+  if not found or cv.usado_por is null or cv.confirmado_em is not null or cv.revogado then raise exception 'Nada a confirmar neste convite.'; end if;
+  if p_ok then
+    update public.perfis set papel = cv.papel, perms = cv.perms, servicos = cv.servicos, acesso_ate = cv.acesso_ate,
+      matricula = cv.ci, posto = coalesce(nullif(cv.posto, ''), posto), nome = coalesce(nullif(cv.nome, ''), nome) where id = cv.usado_por;
+    update public.convites_acesso set confirmado_em = now() where id = cv.id;
+  else
+    update public.perfis set papel = 'bloqueado' where id = cv.usado_por and papel <> 'admin';
+    update public.convites_acesso set revogado = true where id = cv.id;
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.confirma_convite_acesso(uuid, boolean) from public;
+grant execute on function public.confirma_convite_acesso(uuid, boolean) to authenticated;
