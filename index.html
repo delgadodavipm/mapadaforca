@@ -2444,7 +2444,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .board{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
 .vtr{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:13px 14px 13px 16px;box-shadow:var(--sh);display:flex;flex-direction:column;gap:10px;position:relative;overflow:hidden}
 .vtr::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--neu)}
-.vtr.livre::before{background:var(--ok)}.vtr.ocupado::before{background:var(--warn)}.vtr.indisp::before{background:var(--bad)}
+.vtr.livre::before{background:var(--ok)}.vtr.ocupado::before{background:var(--bad)}.vtr.indisp::before{background:#3b5bdb}
 .vtr .hd{display:flex;align-items:flex-start;gap:8px}
 .vtr .pf{font-family:var(--cond);font-size:21px;font-weight:700;letter-spacing:.01em;line-height:1.1}
 .vtr .opm{font-size:13px;color:var(--tx2);font-weight:500}
@@ -2456,8 +2456,8 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .stbtn .cd{font-family:var(--cond);font-size:18px;font-weight:700;min-width:40px}
 .stbtn .ob{flex:1;font-size:13px;color:var(--tx2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stbtn.livre{background:var(--okbg);border-color:transparent}.stbtn.livre .cd{color:var(--ok)}
-.stbtn.ocupado{background:var(--warnbg);border-color:transparent}.stbtn.ocupado .cd{color:var(--warn)}
-.stbtn.indisp{background:var(--badbg);border-color:transparent}.stbtn.indisp .cd{color:var(--bad)}
+.stbtn.ocupado{background:var(--badbg);border-color:transparent}.stbtn.ocupado .cd{color:var(--bad)}
+.stbtn.indisp{background:rgba(30,58,138,.12);border-color:transparent}.stbtn.indisp .cd{color:#3b5bdb}
 .stbtn.neutro{background:var(--accbg);border-color:transparent}.stbtn.neutro .cd{color:var(--acc)}
 .late{color:var(--bad)!important;font-weight:600}
 .alert{display:flex;gap:7px;align-items:flex-start;font-size:13px;color:var(--warn);background:var(--warnbg);border-radius:var(--rc);padding:7px 10px}
@@ -2545,7 +2545,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .code:hover{border-color:var(--acc)}
 .code b{font-family:var(--cond);font-size:21px;font-weight:700}
 .code small{font-size:11.5px;color:var(--tx2);text-align:center;line-height:1.2}
-.code.livre b{color:var(--ok)}.code.ocupado b{color:var(--warn)}.code.indisp b{color:var(--bad)}.code.neutro b{color:var(--acc)}
+.code.livre b{color:var(--ok)}.code.ocupado b{color:var(--bad)}.code.indisp b{color:#3b5bdb}.code.neutro b{color:var(--acc)}
 .code.on{border-color:var(--acc);background:var(--accbg);box-shadow:0 0 0 1px var(--acc)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:var(--card);border-radius:4px;padding:5px 10px;font-size:13px;font-weight:500}
@@ -2730,7 +2730,9 @@ function rotFuncao(i) { return (FUNCOES_GU.find(f => f[0] === funcaoDe(i)) || FU
 function ehSeg(v) { return /SEG|EXTRA/.test(up(v.modalidade)); }
 function modRot(v) { return ehSeg(v) ? "SEG" : /VISIBILIDADE/.test(up(v.modalidade)) ? "Op. Visibilidade" : "Ordinário"; }
 const TIPOS = [["VTR", "Viatura"], ["MOTO", "Moto(s)"], ["A PÉ", "A pé"], ["OUTRO", "Outro"]];
-const CATS = { livre: "Disponível", ocupado: "Em ocorrência / deslocamento", indisp: "Indisponível", neutro: "Informativo" };
+/* Disponível: pode atender ocorrência. Empenhada: em ocorrência, incursão, operação barreira, PRCV etc.
+   Indisponível: sem condições de atender ocorrência (refeição, abastecimento, manutenção etc.) */
+const CATS = { livre: "Disponível", ocupado: "Empenhada", indisp: "Indisponível", neutro: "Informativo" };
 /* subordinação das CICOMs de Manaus aos CPAs (agenda do CPM; CPA Sul e Leste conferidos com as ordens) */
 const CICOM_CPA = {
   "CPA NORTE": [6, 13, 15, 18, 26, 27], "CPA SUL": [1, 2, 3, 7, 24], "CPA CENTRO-SUL": [12, 16, 22, 23],
@@ -2860,15 +2862,15 @@ function pmNome(i) { return [i.posto, i.nome].filter(Boolean).join(" ") + (i.mat
 /* Manual M-27 (Sistema de Comunicações da PMAM), Anexo II: codificação de serviços (SV).
    t: livre | ocupado | indisp; m: cor no mapa (pausa = azul-escuro; ocorr = vermelho) */
 const SV_CODIGOS = [
-  ["SV/1", "Abastecimento", "indisp", "pausa"], ["SV/2", "Acidente envolvendo viatura PM", "indisp", "ocorr"], ["SV/3", "Apoio a outra guarnição de serviço", "ocupado", "ocorr"],
-  ["SV/4", "Atendimento médico/odontológico de PM de serviço", "indisp", "pausa"], ["SV/5", "Controle de trânsito", "ocupado", ""], ["SV/6", "Condução de detido à delegacia", "ocupado", "ocorr"],
-  ["SV/7", "Escolta de autoridade", "ocupado", ""], ["SV/8", "Escolta de detento", "ocupado", "ocorr"], ["SV/9", "Isolamento de local", "ocupado", "ocorr"],
-  ["SV/10", "Necessidade fisiológica", "indisp", "pausa"], ["SV/11", "Operação policial militar", "ocupado", ""], ["SV/12", "Refeição", "indisp", "pausa"],
-  ["SV/13", "Rendição", "indisp", "pausa"], ["SV/14", "Recebimento de vencimento", "indisp", "pausa"], ["SV/15", "Reparo em rádio", "indisp", "pausa"],
-  ["SV/16", "Remoção de viatura PM", "indisp", "pausa"], ["SV/17", "Reparo/manutenção em viatura PM", "indisp", "pausa"], ["SV/18", "Supervisão", "ocupado", ""],
-  ["SV/19", "Substituição da guarnição", "indisp", "pausa"], ["SV/20", "Substituição da viatura PM", "indisp", "pausa"], ["SV/21", "Troca de pneus", "indisp", "pausa"],
-  ["SV/22", "Recolhimento de viatura PM", "indisp", "pausa"], ["SV/23", "Serviço da OPM", "ocupado", ""], ["SV/24", "Averiguação", "ocupado", "ocorr"], ["SV/25", "Ronda", "livre", ""]
-].map(([c, d, t, m]) => ({ c, d, t, m }));
+  ["SV/1", "Abastecimento", "indisp"], ["SV/2", "Acidente envolvendo viatura PM", "indisp"], ["SV/3", "Apoio a outra guarnição de serviço", "ocupado"],
+  ["SV/4", "Atendimento médico/odontológico de PM de serviço", "indisp"], ["SV/5", "Controle de trânsito", "ocupado"], ["SV/6", "Condução de detido à delegacia", "ocupado"],
+  ["SV/7", "Escolta de autoridade", "ocupado"], ["SV/8", "Escolta de detento", "ocupado"], ["SV/9", "Isolamento de local", "ocupado"],
+  ["SV/10", "Necessidade fisiológica", "indisp"], ["SV/11", "Operação policial militar", "ocupado"], ["SV/12", "Refeição", "indisp"],
+  ["SV/13", "Rendição", "indisp"], ["SV/14", "Recebimento de vencimento", "indisp"], ["SV/15", "Reparo em rádio", "indisp"],
+  ["SV/16", "Remoção de viatura PM", "indisp"], ["SV/17", "Reparo/manutenção em viatura PM", "indisp"], ["SV/18", "Supervisão", "livre"],
+  ["SV/19", "Substituição da guarnição", "indisp"], ["SV/20", "Substituição da viatura PM", "indisp"], ["SV/21", "Troca de pneus", "indisp"],
+  ["SV/22", "Recolhimento de viatura PM", "indisp"], ["SV/23", "Serviço da OPM", "indisp"], ["SV/24", "Averiguação", "ocupado"], ["SV/25", "Ronda", "livre"]
+].map(([c, d, t]) => ({ c, d, t, m: t === "ocupado" ? "ocorr" : t === "indisp" ? "pausa" : "" }));
 /* até 2 códigos simultâneos (ex.: "SV/24 SV/25"); prevalece o mais restritivo */
 const MAX_CODS = 2;
 function codsDe(st) { return String(st || "").trim().split(/[\s+,;]+/).filter(Boolean); }
@@ -2883,7 +2885,7 @@ function codInfo(servico, c) {
 function codInfo1(servico, c) {
   const l = servico && servico.codigos && !servico.codigos.some(x => /^1\/\d$/.test(String(x.c))) ? servico.codigos : [];
   const sv = SV_CODIGOS.find(x => x.c === up(c)), x = l.find(x => x.c === c);
-  if (x) return { ...x, m: x.m !== undefined ? x.m : (sv ? sv.m : "") };
+  if (x) return { ...x, m: x.t === "ocupado" ? "ocorr" : x.t === "indisp" ? "pausa" : "" };
   return l.find(x => x.c === c) || SV_CODIGOS.find(x => x.c === up(c)) || { c, d: "", t: c ? "neutro" : "" };
 }
 const PROD_GRUPOS = [
@@ -3672,6 +3674,7 @@ function sheetStatus(srv, v, who, done) {
   const cods = codsServico(srv);
   let sel = codsDe(v.status).slice(0, MAX_CODS);
   const sh = openModal(`<div class="sh"><h2>${esc(nomeVtr(v))} — status</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <div class="tiny" style="margin-bottom:4px"><b style="color:var(--ok)">Verde</b>: disponível (pode atender ocorrência) • <b style="color:var(--bad)">Vermelho</b>: empenhada • <b style="color:#3b5bdb">Azul</b>: indisponível</div>
     <div class="tiny" id="selCods" style="margin-bottom:8px">${sel.length ? "Selecionado: " + sel.map(x => `${esc(x)} (${esc(codInfo1(srv, x).d)})`).join(" + ") : "Toque em até 2 códigos."}</div>
     <div class="codes sv" id="cds">${cods.map(c => `<button type="button" class="code ${c.t || "neutro"} ${sel.includes(c.c) ? "on" : ""}" data-c="${esc(c.c)}"><b>${esc(c.c)}</b>${c.d ? `<small>${esc(c.d)}</small>` : ""}</button>`).join("")}</div>
     <label class="f mt2">QTH (local) / observação</label>
@@ -3942,8 +3945,8 @@ function atualizaCabecalho(t, pc, nAlert) {
     <div class="st"><b>${t.moto}</b><span>Motos</span></div>
     <div class="st"><b>${t.pm}</b><span>Policiais</span></div>
     <div class="st"><b style="color:var(--ok)">${pc.livre}</b><span>Disponíveis</span></div>
-    <div class="st"><b style="color:var(--warn)">${pc.ocupado}</b><span>Ocupadas</span></div>
-    <div class="st"><b style="color:var(--bad)">${pc.indisp}</b><span>Indisponíveis</span></div>
+    <div class="st"><b style="color:var(--bad)">${pc.ocupado}</b><span>Empenhadas</span></div>
+    <div class="st"><b style="color:#3b5bdb">${pc.indisp}</b><span>Indisponíveis</span></div>
     ${nAlert ? `<div class="st" style="border-color:var(--bad)"><b style="color:var(--bad)">${nAlert}</b><span>Com erro grave</span></div>` : ""}
     ${(() => { const r = (S.srv && S.srv.roteiro) || []; if (!r.length) return ""; const f = r.filter(x => x.feito).length; const atr = r.filter(x => !x.feito && prazoItem(S.srv, x) && prazoItem(S.srv, x) < new Date()).length; return `<div class="st" ${atr ? 'style="border-color:var(--bad)"' : ""}><b>${f}/${r.length}</b><span>Roteiro${atr ? ` • <span style="color:var(--bad)">${atr} atrasado(s)</span>` : ""}</span></div>`; })()}`;
 }
@@ -4190,7 +4193,7 @@ function abaHist(el) {
   const evs = S.evs.filter(e => !f || e.viatura_id === f);
   el.innerHTML = `<div class="row noprint"><select id="hf" style="max-width:320px"><option value="">Todas as viaturas</option>${vtrsF.map(id => vmap[id] ? `<option value="${esc(id)}" ${id === f ? "selected" : ""}>${esc(nomeVtr(vmap[id]))}</option>` : "").join("")}</select><span class="sp"></span><span class="tiny">${evs.length} registro(s)</span></div>
     <div class="card mt">${evs.length ? `<div class="tl">${evs.map(e => { const v = vmap[e.viatura_id]; const ci = codInfo(S.srv, e.codigo);
-      return `<div class="it"><time>${hhmm(e.em)}</time><div><b>${esc(v ? nomeVtr(v) : "VTR removida")}</b> → <span class="bd ${e.codigo === "CADASTRO" ? "neu" : { livre: "ok", ocupado: "warn", indisp: "bad" }[ci.t] || "acc"}">${esc(e.codigo)}</span>${e.obs ? ` <span class="muted">${esc(e.obs)}</span>` : ""}<div class="tiny">${esc(e.autor)}</div></div></div>`; }).join("")}</div>` : `<div class="empty">Sem registros ainda.</div>`}</div>`;
+      return `<div class="it"><time>${hhmm(e.em)}</time><div><b>${esc(v ? nomeVtr(v) : "VTR removida")}</b> → <span class="bd ${e.codigo === "CADASTRO" ? "neu" : { livre: "ok", ocupado: "bad", indisp: "acc" }[ci.t] || "acc"}">${esc(e.codigo)}</span>${e.obs ? ` <span class="muted">${esc(e.obs)}</span>` : ""}<div class="tiny">${esc(e.autor)}</div></div></div>`; }).join("")}</div>` : `<div class="empty">Sem registros ainda.</div>`}</div>`;
   $("#hf", el).onchange = e => { S.histF = e.target.value; abaHist(el); };
 }
 
@@ -4271,7 +4274,7 @@ function abaCfg(el) {
       <select data-f="t" style="width:auto;flex:none">${Object.entries(CATS).map(([k, l]) => `<option value="${k}" ${c.t === k ? "selected" : ""}>${l.split(" ")[0]}</option>`).join("")}</select>
       <button type="button" class="ib" data-rm="${i}">${ic("trash")}</button></div>`;
   el.innerHTML = `<div class="card"><h3>${ic("radio")} Códigos de status / destino</h3>
-      <p class="tiny" style="margin-top:-6px">Defina o significado de cada código e a cor: <b style="color:var(--ok)">Disponível</b>, <b style="color:var(--warn)">Ocupado</b> (alerta após 45 min), <b style="color:var(--bad)">Indisponível</b> ou <b style="color:var(--acc)">Informativo</b>. Os botões aparecem nesta ordem para as guarnições.</p>
+      <p class="tiny" style="margin-top:-6px">Defina o significado de cada código e a cor: <b style="color:var(--ok)">Disponível</b> (pode atender ocorrência), <b style="color:var(--bad)">Empenhada</b> (em ocorrência, incursão, operação barreira, PRCV etc.; alerta após 45 min), <b style="color:#3b5bdb">Indisponível</b> (sem condições de atender ocorrência) ou <b style="color:var(--acc)">Informativo</b>. Os botões aparecem nesta ordem para as guarnições.</p>
       <div id="cl">${cods.map(linha).join("")}</div>
       <div class="row"><button class="btn sm" id="addC">${ic("plus")} Código</button><span class="sp"></span><button class="btn pri sm" id="svC">${ic("check")} Salvar códigos</button></div></div>
     <div class="card"><h3>${ic("list")} Efetivo previsto</h3>
@@ -4467,7 +4470,7 @@ const RAIO_SETOR = 100;
 /* cor da viatura no mapa (padrão definido pelo comando):
    preto = deixou de comunicar antes do término; vermelho = em ocorrência; azul-escuro = SV que tira a VTR do patrulhamento (refeição, abastecimento etc.);
    laranja = parada há muito tempo no mesmo lugar; verde = online */
-const CORES_VTR = { on: ["#16a34a", "Online, em deslocamento"], parada: ["#ea7a0c", "Parada há mais de 15 min no mesmo lugar"], pausa: ["#1e3a8a", "Fora do patrulhamento: SV/1, SV/4, SV/10, SV/12, SV/13 a SV/17, SV/19 a SV/22"], ocorr: ["#dc2626", "Em atendimento de ocorrência"], off: ["#111827", "Sem comunicar a localização há mais de 10 min"], fim: ["#94a3b8", "Serviço encerrado"] };
+const CORES_VTR = { on: ["#16a34a", "Disponível, online"], parada: ["#ea7a0c", "Parada há mais de 15 min no mesmo lugar"], pausa: ["#1e3a8a", "Indisponível: sem condições de atender ocorrência"], ocorr: ["#dc2626", "Empenhada: ocorrência, incursão, barreira, PRCV etc."], off: ["#111827", "Sem comunicar a localização há mais de 10 min"], fim: ["#94a3b8", "Serviço encerrado"] };
 function fimServico(s) {
   const m = String(s.horario || "").match(/(\d{1,2})\s*h?\s*(\d{0,2}).*?(?:às|as|a|-)\s*(\d{1,2})\s*h?\s*(\d{0,2})/i);
   if (!m || !s.data) return null;
