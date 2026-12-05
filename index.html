@@ -22,6 +22,7 @@ window.MF_CONFIG = {
   SUBTITULO: "Polícia Militar do Amazonas"
 };
 </script>
+
 <script>
 //---------------------------------------------------------------------
 //
@@ -2592,6 +2593,50 @@ details.pg[open] summary{margin-bottom:4px}
   :root{--card:#fff;--card2:#eee;--line:#999;--tx:#000;--tx2:#333;--tx3:#555;--bg2:#fff}
   pre.txt{max-height:none;border:0;padding:0}
 }
+
+/* cartões-programa */
+.cartGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.cart{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line2);border-radius:var(--r);padding:12px 13px;display:flex;flex-direction:column;gap:9px;box-shadow:var(--sh)}
+.cart[data-k=dentro]{border-left-color:#2f9e6a}.cart[data-k=fora]{border-left-color:#d64545}.cart[data-k=semvtr]{border-left-color:#b7832f}
+.cartHd{display:flex;gap:10px;align-items:flex-start}
+.cartL{flex:none;width:40px;height:40px;border-radius:6px;background:var(--atv,#6b7a8a);color:#fff;display:flex;align-items:center;justify-content:center;font:700 20px/1 var(--cond);letter-spacing:-.02em;transition:background .4s}
+.cartL.big{width:52px;height:52px;font-size:26px;background:#d97706}
+.cartHd b{display:block;font-size:15px}
+.cartLoc{display:block;font-size:13px;color:var(--tx2);line-height:1.35}
+.cartNow{font-size:14px;line-height:1.4;min-height:20px}
+.cartConf{font-size:13px}
+.cartTopo .cartAgora{font:600 21px/1.25 var(--cond);margin:2px 0}
+.cartAgora small{font:500 13px var(--font);color:var(--tx2);margin-left:8px}
+.cartCont{display:flex;gap:6px;flex-wrap:wrap}
+.cartCont span{display:flex;flex-direction:column;align-items:center;min-width:64px;padding:5px 8px;border-radius:6px;background:var(--bg2);border-top:3px solid var(--c);font-size:11.5px;color:var(--tx2)}
+.cartCont b{font:700 20px/1.1 var(--cond);color:var(--c)}
+.tline{position:relative;height:14px;border-radius:4px;background:var(--bg2);margin-top:12px;overflow:visible}
+.tline span{position:absolute;top:0;bottom:0;border-right:1px solid var(--card);opacity:.9}
+.tline span:first-child{border-radius:4px 0 0 4px}
+.tline i{position:absolute;top:-5px;bottom:-5px;width:3px;margin-left:-1px;background:var(--tx);border-radius:2px;box-shadow:0 0 0 2px var(--card)}
+.tlab{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--tx2);margin-top:4px}
+.tlab em{font-style:normal;margin:0 6px;white-space:nowrap}
+.tlab em::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--c);margin-right:4px;vertical-align:-1px}
+.kMapa{height:240px;border-radius:10px;border:1px solid var(--line);overflow:hidden;background:var(--bg2)}
+.qhd,.qrow{display:grid;grid-template-columns:74px 74px minmax(130px,1.1fr) minmax(120px,1.4fr) 34px;gap:6px;align-items:center}
+.qhd{font-size:11.5px;color:var(--tx3);padding:0 2px 3px}
+.qrow{margin-bottom:6px}.qrow input,.qrow select{min-height:38px;padding:6px 8px;font-size:14px}
+@media(max-width:640px){.qhd{display:none}.qrow{grid-template-columns:1fr 1fr 34px;padding:8px;border:1px solid var(--line);border-radius:8px}.qrow select{grid-column:1/3}.qrow [data-f=local]{grid-column:1/3}.qrow [data-del]{grid-row:1;grid-column:3}}
+.mkCart{transform:translate(-50%,-50%);min-width:24px;height:24px;padding:0 5px;border-radius:5px;background:var(--atv,#d97706);color:#fff;border:2px solid #fff;box-shadow:0 1px 5px #0008;display:flex;align-items:center;justify-content:center;font:700 13px/1 var(--cond)}
+.mkCart.dim{background:#64748b;opacity:.75}
+.cartPub{border-top:4px solid #d97706}
+.cpNow{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--bg2);border-left:5px solid var(--atv,#7d8995)}
+.cpRot{font-size:12px;color:var(--tx2)}
+.cpAtv{font:700 25px/1.15 var(--cond);color:var(--atv,var(--tx));margin:2px 0}
+.cpLocal{font-size:14px;color:var(--tx2)}
+.cpBar{height:6px;border-radius:3px;background:var(--line);margin:10px 0 6px;overflow:hidden}.cpBar span{display:block;height:100%;background:var(--atv);transition:width 1s linear}
+.cpFalta{font-size:14px}.cpFalta b{font:700 18px var(--mono)}
+.cpDist{margin-top:8px;padding:6px 9px;border-radius:6px;font-size:13.5px;font-weight:600}
+.cpDist.ok{background:var(--okbg);color:var(--ok)}.cpDist.bad{background:var(--badbg);color:var(--bad)}
+#cpDet summary{cursor:pointer;font-weight:600;font-size:14px;padding:4px 0}
+.cpIt{display:flex;gap:10px;padding:6px 0 6px 10px;border-left:3px solid var(--atv);margin:3px 0;font-size:14px}
+.cpIt .hr{min-width:128px;font-variant-numeric:tabular-nums;color:var(--tx2)}
+.cpIt.feito{opacity:.45}.cpIt.on{background:var(--bg2);font-weight:700;border-radius:0 6px 6px 0}
 </style>
 </head>
 <body>
@@ -3240,7 +3285,7 @@ function apiDemo() {
     if (LOCAL.modelos && (!db.modelos || !db.modelos.length)) { db.modelos = LOCAL.modelos.map(m => ({ ...m, id: uid() })); LS.set(K, db); }
   }
   const D = () => (db = load() || db);
-  const srvPub = s => ({ id: s.id, operacao: s.operacao, data: s.data, turno: s.turno, horario: s.horario, pr: s.pr, setores: s.setores, codigos: s.codigos, estado: s.estado, codigo: s.codigo, pontos: (s.pontos || []).filter(p => p.tipo !== "alvo"), extras: { area: ex(s).area || "", gps_tol: ex(s).gps_tol || "" } });
+  const srvPub = s => ({ id: s.id, operacao: s.operacao, data: s.data, turno: s.turno, horario: s.horario, pr: s.pr, setores: s.setores, codigos: s.codigos, estado: s.estado, codigo: s.codigo, pontos: (s.pontos || []).filter(p => p.tipo !== "alvo"), extras: { cartoes: ex(s).cartoes || [], area: ex(s).area || "", gps_tol: ex(s).gps_tol || "" } });
   const conflito = (sid, excl, integ) => {
     for (const o of D().viaturas) if (o.servico_id === sid && o.id !== excl) for (const i of o.integrantes) for (const n of integ) if (n.matricula && n.matricula === i.matricula) return `${n.matricula} (${n.posto} ${n.nome}) já está na VTR ${o.prefixo}`;
     return null;
@@ -3743,6 +3788,7 @@ async function telaMinhaVtr(app, token) {
       <button class="stbtn ${ci.t}" id="stAt"><span class="cd">${esc(v.status || "—")}</span><span class="ob">${esc(v.status_obs || ci.d || "Toque para informar")}</span><span class="tiny">${v.status_em ? hhmm(v.status_em) : ""}</span></button>
       <p class="tiny">Atualize sempre que mudar de situação. O comando vê na hora.</p>
     </div>
+    ${htmlPainelCartao(s, v)}
     <div class="card"><h3>${ic("pin")} Localização para o comando</h3>
       ${(() => { const b = gpsBloqueio(s, v); return b ? `<div class="alert">${ic("alert")} ${esc(b)}</div>` : `<label class="chk"><input type="checkbox" id="gpsOn" ${LS.get("mf_gps_" + token, false) ? "checked" : ""}> Compartilhar a localização da VTR</label>
       <button class="btn blk mt" id="btBolso" type="button">${ic("pin")} Modo bolso (tela preta, localização ativa)</button>
@@ -3768,6 +3814,14 @@ async function telaMinhaVtr(app, token) {
     if (LS.get("mf_gps_" + token, false) && GPS.watch == null) gpsLigar(token, gi);
   }
   mapaGuarnicao(s, v);
+  ligaPainelCartao(s, v, token);
+  if (GPS._pollT) clearInterval(GPS._pollT);
+  const sigCart = JSON.stringify(cartaoDaVtr(s, v));
+  GPS._pollT = setInterval(async () => {
+    if (!$("#stAt")) { clearInterval(GPS._pollT); GPS._pollT = null; return; }
+    if ($("#modal").innerHTML || document.visibilityState !== "visible" || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "")) return;
+    try { const r2 = await S.api.pubGet(token); if (JSON.stringify(cartaoDaVtr(r2.servico, r2.viatura)) !== sigCart) { toast("O comando atualizou o seu cartão-programa.", "ok"); telaMinhaVtr(app, token); } } catch (_) { }
+  }, 90000);
   $("#cpL").onclick = () => copiar(baseUrl() + "?t=" + token);
   $("#gpBtn").onclick = () => { const sh = openModal(`<div class="sh"><h2>Produtividade – ${esc(nomeVtr(v))}</h2><button class="ib" data-x>${ic("x")}</button></div><p class="tiny">Informe o total acumulado da VTR no serviço (não só o novo).</p>${gridProd(v.produtividade || {}, "data-gp")}<button class="btn gold blk mt" id="gpOk">${ic("check")} Salvar</button>`);
     $("#gpOk", sh).onclick = async () => { try { await S.api.pubProd(token, lerGrid(sh, "data-gp")); closeModal(); toast("Produtividade enviada ao comando.", "ok"); telaMinhaVtr(app, token); } catch (x) { toast(errMsg(x), "err"); } }; };
@@ -4039,7 +4093,7 @@ function desenhaServico(silencioso) {
     </div>
     <div class="stats mt" id="stats"></div>
     <div class="tabs noprint" id="tabs">
-      ${[["rot", "check", "Roteiro"], ["vtr", "car", "Viaturas"], ["geo", "pin", "Mapa"], ["oco", "alert", "Ocorrências"], ["prod", "chart", "Produtividade"], ["mapa", "wa", "Texto"], ["rel", "chart", "Relatório"], ["hist", "clock", "Histórico"], ["cfg", "cog", "Ajustes"]].map(([k, i, l]) => `<button data-t="${k}" class="${S.tab === k ? "on" : ""}">${ic(i)} ${l}</button>`).join("")}
+      ${[["rot", "check", "Roteiro"], ["vtr", "car", "Viaturas"], ["geo", "pin", "Mapa"], ["cart", "list", "Cartões"], ["oco", "alert", "Ocorrências"], ["prod", "chart", "Produtividade"], ["mapa", "wa", "Texto"], ["rel", "chart", "Relatório"], ["hist", "clock", "Histórico"], ["cfg", "cog", "Ajustes"]].map(([k, i, l]) => `<button data-t="${k}" class="${S.tab === k ? "on" : ""}">${ic(i)} ${l}</button>`).join("")}
     </div>
     <div id="tabBody"></div>
   </div>
@@ -4058,7 +4112,7 @@ function desenhaServico(silencioso) {
   };
   $("#tabs").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; S.tab = b.dataset.t; history.replaceState(null, "", "#/cmd/s/" + s.id + "/" + S.tab); desenhaServico(); };
   const fab = $("#fabAdd"); if (fab) fab.onclick = () => editarVtrStaff(null);
-  (({ rot: abaRot, vtr: abaVtr, geo: abaGeo, oco: abaOco, mapa: abaMapa, prod: abaProd, hist: abaHist, rel: abaRel, cfg: abaCfg })[S.tab] || abaRot)($("#tabBody"));
+  (({ rot: abaRot, vtr: abaVtr, geo: abaGeo, cart: abaCart, oco: abaOco, mapa: abaMapa, prod: abaProd, hist: abaHist, rel: abaRel, cfg: abaCfg })[S.tab] || abaRot)($("#tabBody"));
   if (silencioso) window.scrollTo(0, sy);
 }
 function atualizaCabecalho(t, pc, nAlert) {
@@ -4182,7 +4236,7 @@ function cardVtr(v) {
   return `<div class="vtr ${v.status ? ci.t : ""}">
     <div class="hd"><span class="sp"><div class="pf">${esc(nomeVtr(v))}${v.qtd > 1 ? ` <span class="bd neu">${v.qtd}x</span>` : ""}</div><div class="opm">${esc(N(v.opm))}</div></span>
       <button class="ib" data-a="ed" data-id="${esc(v.id)}" title="Editar">${ic("edit")}</button></div>
-    <div class="meta"><span class="bd ${ehSeg(v) ? "segb" : "ord"}">${modRot(v)}</span>${v.setor ? `<span class="bd acc">${ic("pin", 12)} ${esc(N(v.setor))}${v.setor_fixo ? " (fixo)" : ""}</span>` : ""}${v.gps_off ? `<span class="bd neu">Localização encerrada</span>` : ""}${v.missao ? `<span class="bd neu">${esc(N(v.missao))}</span>` : ""}${v.horario ? `<span class="bd neu">${ic("clock", 12)} ${esc(v.horario)}</span>` : ""}<span class="bd neu">${ic("users", 12)} ${(v.integrantes || []).length} PM</span>${v.origem === "publico" ? `<span class="bd neu" title="Cadastrada pela guarnição">GU</span>` : ""}</div>
+    <div class="meta"><span class="bd ${ehSeg(v) ? "segb" : "ord"}">${modRot(v)}</span>${(() => { const cc = cartaoDaVtr(s, v); return cc ? `<span class="bd acc">${ic("list", 12)} ${esc(cc.nome)}</span>` : ""; })()}${v.setor && !cartaoDaVtr(s, v) ? `<span class="bd acc">${ic("pin", 12)} ${esc(N(v.setor))}${v.setor_fixo ? " (fixo)" : ""}</span>` : ""}${v.gps_off ? `<span class="bd neu">Localização encerrada</span>` : ""}${v.missao ? `<span class="bd neu">${esc(N(v.missao))}</span>` : ""}${v.horario ? `<span class="bd neu">${ic("clock", 12)} ${esc(v.horario)}</span>` : ""}<span class="bd neu">${ic("users", 12)} ${(v.integrantes || []).length} PM</span>${v.origem === "publico" ? `<span class="bd neu" title="Cadastrada pela guarnição">GU</span>` : ""}</div>
     <div class="gu">
       ${c ? `<div><span><span class="tiny">Cmt</span> ${idPM(c.posto, c.nome, "", { fmt: "html" })}${c.matricula ? ` <span class="tiny">CI ${esc(c.matricula)}</span>` : ""}</span>${contatoPM(c)}</div>` : ""}
       ${outros.map(i => `<div><span><span class="tiny">${rotFuncao(i)}</span> ${idPM(i.posto, i.nome, "", { fmt: "html" })}${i.matricula ? ` <span class="tiny">CI ${esc(i.matricula)}</span>` : ""}</span>${contatoPM(i)}</div>`).join("")}
@@ -4446,7 +4500,7 @@ function abaCfg(el) {
     try {
       const ms = await S.api.listModelos(); const ex = ms.find(m => up(m.nome) === up(s.operacao));
       const dados = { ...(ex ? ex.dados : {}), operacao: s.operacao, turno: s.turno, horario: s.horario, pr: s.pr, cpa_resp: s.cpa_resp, setores: s.setores, codigos: s.codigos,
-        previsto: s.previsto, roteiro: (s.roteiro || []).map(x => ({ ...x, feito: false, em: null, por: "" })), pontos: s.pontos, contatos: s.contatos, extras: s.extras };
+        previsto: s.previsto, roteiro: (s.roteiro || []).map(x => ({ ...x, feito: false, em: null, por: "" })), pontos: s.pontos, contatos: s.contatos, extras: { ...(s.extras || {}), cartoes: (ex(s).cartoes || []).map(c => ({ ...c, vtr_id: null })) } };
       await S.api.saveModelo({ id: ex && ex.id, nome: up(s.operacao), dados }); toast(ex ? "Modelo atualizado." : "Modelo criado.", "ok");
     } catch (x) { toast(errMsg(x), "err"); }
   };
@@ -4685,7 +4739,7 @@ function controlesMapa(m, pontosFn, o = {}) {
   };
   C.addTo(m);
 }
-function desenhaArea(grupo, s, destaque) {
+function desenhaArea(grupo, s, destaque, semSetores) {
   const a = areaServico(s); if (!a) return null;
   const todos = [];
   for (const b of a.bairros) {
@@ -4693,7 +4747,7 @@ function desenhaArea(grupo, s, destaque) {
     pol.bindPopup(`<div class="pp-t">Área do serviço: ${esc(a.nome)}</div><div class="pp-n">Bairro ${esc(b.nome)}</div>${b.parcial ? `<div class="pp-t">Atendida em parte; confirmar o limite.</div>` : ""}`);
     todos.push(...b.c);
   }
-  for (const p of (s.pontos || []).filter(p => p.tipo === "setor")) {
+  for (const p of (semSetores ? [] : (s.pontos || []).filter(p => p.tipo === "setor"))) {
     const hl = destaque && up(destaque).includes(up(p.nome).split(" (")[0]);
     L.circle([p.lat, p.lng], { radius: p.raio || RAIO_SETOR, color: hl ? "#d97706" : "#3b82f6", weight: hl ? 3 : 1.5, fillOpacity: hl ? .18 : .07, interactive: false }).addTo(grupo);
   }
@@ -4706,6 +4760,7 @@ function abaGeo(el) {
       <label class="chk" style="min-height:0"><input type="checkbox" id="lyR" checked> Área</label>
       <label class="chk" style="min-height:0"><input type="checkbox" id="lyS" checked> Setores</label>
       <label class="chk" style="min-height:0"><input type="checkbox" id="lyA" checked> Alvos</label>
+      ${(ex(s).cartoes || []).length ? `<label class="chk" style="min-height:0"><input type="checkbox" id="lyC" checked> Cartões</label>` : ""}
       <span class="sp"></span><button class="btn sm" id="geEd">${ic("edit")} Editar pontos</button><button class="btn sm" id="geC">${ic("pin")} Centralizar</button></div>
     <div id="mapa" style="height:62vh;min-height:360px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:var(--bg2)"></div>
     <div class="tiny mt" id="geInfo">Posições enviadas pelo link de cada VTR (botão "Compartilhar localização"). Posição com mais de 15 min fica apagada.</div>
@@ -4715,7 +4770,7 @@ function abaGeo(el) {
     if (!$("#mapa")) return;
     const m = L.map("mapa", { zoomControl: true }).setView(CENTRO, 16);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
-    S.mapa = m; S.geoLayers = { r: L.layerGroup().addTo(m), v: L.layerGroup().addTo(m), s: L.layerGroup().addTo(m), a: L.layerGroup().addTo(m) };
+    S.mapa = m; S.geoLayers = { r: L.layerGroup().addTo(m), c: L.layerGroup().addTo(m), v: L.layerGroup().addTo(m), s: L.layerGroup().addTo(m), a: L.layerGroup().addTo(m) };
     desenhaCamadas(true);
     controlesMapa(m, () => [...(S.srv.pontos || []), ...S.vtrs.filter(v => v.lat).map(v => ({ tipo: "vtr", nome: nomeVtr(v), lat: v.lat, lng: v.lng, cor: "#334155" }))], { vtrs: true });
     m.on("click", ev => { if (S.geoEdit) novoPonto(ev.latlng); });
@@ -4723,6 +4778,8 @@ function abaGeo(el) {
     $("#lyR", el).onchange = e => e.target.checked ? S.geoLayers.r.addTo(m) : m.removeLayer(S.geoLayers.r);
     $("#lyS", el).onchange = e => e.target.checked ? S.geoLayers.s.addTo(m) : m.removeLayer(S.geoLayers.s);
     $("#lyA", el).onchange = e => e.target.checked ? S.geoLayers.a.addTo(m) : m.removeLayer(S.geoLayers.a);
+    const lyC = $("#lyC", el); if (lyC) lyC.onchange = e => e.target.checked ? S.geoLayers.c.addTo(m) : m.removeLayer(S.geoLayers.c);
+    if (S.focoCart) { const fc = (ex(s).cartoes || []).find(x => x.id === S.focoCart); S.focoCart = null; if (fc && fc.lat) { m.setView([fc.lat, fc.lng], 17); setTimeout(() => S.geoLayers.c.eachLayer(l => { if (l._cartId === fc.id && l.openPopup) l.openPopup(); }), 300); } }
     setTimeout(() => m.invalidateSize(), 200);
   }).catch(e => { $("#mapa").innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; });
   $("#geEd", el).onclick = () => { S.geoEdit = !S.geoEdit; $("#geEd", el).classList.toggle("gold", S.geoEdit); $("#geInfo", el).textContent = S.geoEdit ? "Modo edição: toque no mapa para criar um ponto; arraste os pontos para corrigir; toque num ponto para renomear ou excluir." : "Posições enviadas pelo link de cada VTR. Posição com mais de 15 min fica apagada."; desenhaCamadas(); };
@@ -4730,8 +4787,16 @@ function abaGeo(el) {
 }
 function desenhaCamadas(ajustar) {
   const s = S.srv, m = S.mapa; if (!m || !window.L) return;
-  const G = S.geoLayers; G.v.clearLayers(); G.s.clearLayers(); G.a.clearLayers(); G.r.clearLayers();
-  const areaPts = desenhaArea(G.r, s);
+  const G = S.geoLayers; G.v.clearLayers(); G.s.clearLayers(); G.a.clearLayers(); G.r.clearLayers(); if (G.c) G.c.clearLayers();
+  const areaPts = desenhaArea(G.r, s, null, cartoesDe(s).some(c => c.lat));
+  if (G.c) for (const c of cartoesDe(s)) {
+    if (!c.lat) continue;
+    const v = S.vtrs.find(x => x.id === c.vtr_id), cf = conformidadeCart(s, c, v), mo = momentoCart(s, c), cor = COR_CONF[cf.k];
+    L.circle([c.lat, c.lng], { radius: c.raio || RAIO_CART, color: cor, weight: cf.k === "fora" ? 2.5 : 1.5, opacity: cf.k === "semvtr" ? .6 : 1, dashArray: cf.k === "dentro" ? null : "5 5", fillColor: cor, fillOpacity: cf.k === "fora" ? .1 : .04, interactive: false }).addTo(G.c);
+    const mk = L.marker([c.lat, c.lng], { icon: L.divIcon({ className: "", iconSize: null, html: `<div class="mkCart" style="--atv:${cor}">${esc(String(c.id).slice(0, 3))}</div>` }), zIndexOffset: 500 }).addTo(G.c)
+      .bindPopup(`<div class="pp-t">Cartão-programa</div><div class="pp-n">${esc(c.nome)}${v ? " – " + esc(nomeVtr(v)) : ""}</div><div class="pp-t">${esc(c.local)} • perímetro ${c.raio || RAIO_CART} m</div><div class="pp-t" style="color:${cor};font-weight:600">${esc(cf.txt)}</div>${mo.atual ? `<div class="pp-t">Agora: ${esc(atvNome(mo.atual))} até ${hmin(mo.atual.fim)}</div>` : ""}<div class="pp-a"><a href="${linkRota(c.lat, c.lng)}" target="_blank" rel="noopener">Rota até aqui</a></div>`);
+    mk._cartId = c.id; mk._mfNome = c.nome + (v ? " – VTR " + limpaPrefixo(v.prefixo) : ""); aplicaRotulo(mk, m);
+  }
   for (const p of (s.pontos || [])) {
     const cor = (PONTO_TIPOS[p.tipo] || PONTO_TIPOS.setor)[1];
     const mk = marcaPonto(p, p.tipo === "alvo" ? G.a : G.s, { drag: !!S.geoEdit, edit: !!S.geoEdit, mapa: m });
@@ -4866,11 +4931,17 @@ function mapaGuarnicao(s, v) {
     const el = $("#mvMapa"); if (!el) return;
     const m = L.map(el).setView(CENTRO, 15);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
-    const g = L.layerGroup().addTo(m), pts = desenhaArea(g, s, v.setor) || [];
+    const g = L.layerGroup().addTo(m), pts = desenhaArea(g, s, v.setor, !!(cartaoDaVtr(s, v) && cartaoDaVtr(s, v).lat)) || [];
     for (const p of (s.pontos || []).filter(p => ["pr", "base", "setor"].includes(p.tipo))) marcaPonto(p, g, { mapa: m });
     controlesMapa(m, () => (s.pontos || []).filter(p => p.tipo !== "alvo"), { semAlvo: true });
-    if (pts.length) m.fitBounds(pts, { padding: [16, 16] });
-    let eu = null, prec = null, segue = true, antes = null, parado = null;
+    const meuC = cartaoDaVtr(s, v);
+    if (meuC && meuC.lat) {
+      L.circle([meuC.lat, meuC.lng], { radius: meuC.raio || RAIO_CART, color: "#d97706", weight: 3, dashArray: "8 6", fillColor: "#d97706", fillOpacity: .12, interactive: false }).addTo(g);
+      L.marker([meuC.lat, meuC.lng], { icon: L.divIcon({ className: "", iconSize: null, html: `<div class="mkCart" style="--atv:#d97706">${esc(String(meuC.id).slice(0, 3))}</div>` }), zIndexOffset: 1500 }).addTo(g)
+        .bindPopup(`<div class="pp-t">Seu cartão-programa</div><div class="pp-n">${esc(meuC.nome)}</div><div class="pp-t">${esc(meuC.local)} e proximidades • perímetro ${meuC.raio || RAIO_CART} m</div><div class="pp-a"><a href="${linkRota(meuC.lat, meuC.lng)}" target="_blank" rel="noopener">Rota até aqui</a></div>`);
+    }
+    if (meuC && meuC.lat) m.setView([meuC.lat, meuC.lng], 16); else if (pts.length) m.fitBounds(pts, { padding: [16, 16] });
+    let eu = null, prec = null, segue = true, antes = null, parado = null, dentroC = null;
     m.on("dragstart", () => { segue = false; });
     const mostra = (lat, lng, acc, quando) => {
       if (!$("#mvMapa")) return;
@@ -4887,6 +4958,12 @@ function mapaGuarnicao(s, v) {
       box.textContent = sa.dentro
         ? `Dentro da área da ${sa.area}, bairro ${sa.bairro}${sa.parcial ? " (parte atendida; confirme o limite)" : ""}${sa.setor ? `, setor ${N(sa.setor.nome)}` : sa.maisProx ? `; setor mais próximo: ${N(sa.maisProx.p.nome)} (${Math.round(sa.maisProx.d)} m)` : ""}. Posição às ${hmin(quando)}.`
         : `Atenção: fora da área do serviço (${sa.area}).${sa.maisProx ? ` Setor mais próximo: ${N(sa.maisProx.p.nome)}, a ${Math.round(sa.maisProx.d)} m.` : ""} Posição às ${hmin(quando)}.`;
+      if (meuC && meuC.lat) {
+        const dc = distM([lat, lng], [meuC.lat, meuC.lng]), den = dc <= (meuC.raio || RAIO_CART), mo = momentoCart(s, meuC);
+        box.insertAdjacentHTML("beforeend", `<div class="cpDist ${den ? "ok" : "bad"}" style="margin:6px 0 0">${den ? `No perímetro do ${esc(meuC.nome)} (${fmtDist(dc)} do ponto)` : `Fora do perímetro do ${esc(meuC.nome)}: ${fmtDist(dc)} do ponto`}</div>`);
+        if (dentroC === true && !den && mo.atual && mo.atual.atv === "prcv") { try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]); } catch (_) { } toast(`Você saiu do ponto do ${meuC.nome} durante o PRCV.`, "err"); }
+        dentroC = den;
+      }
       if (antes === true && !sa.dentro) { try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch (_) { } toast("Você saiu da área do serviço.", "err"); }
       antes = sa.dentro;
     };
@@ -4935,6 +5012,400 @@ const MODELOS_PADRAO = [
       ["termino", 0, "17:45", "ENVIAR A PRODUTIVIDADE GERAL DO TURNO"], ["termino", 0, "18:00", "PASSAGEM DE SERVIÇO E ENCERRAMENTO"]].map(([fase, dia, hora, texto], i) => ({ id: "o" + i, fase, dia, hora, texto, ref: "", feito: false })) } },
   { id: "pad:op", nome: "Padrão: OPERAÇÃO (genérica)", dados: { tipo: "operacao", turno: "2º TURNO", horario: "23h às 06h", estilo: "lista", roteiro: ROTEIRO_PADRAO } }
 ];
+/* ============================== CARTÕES-PROGRAMA (roteiro de cada equipe) ==============================
+   Cada cartão: { id, nome, local, lat, lng, raio, aprox, vtr_id, itens:[{ ini:"23:30", fim:"23:45", atv:"prcv", local:"" }] }
+   Ficam em servicos.extras.cartoes (copiados junto com o modelo) e em extras.cartoes_info (cabeçalho e assinatura). */
+const ATV_CART = {
+  mont: { nome: "Montagem da operação", curto: "Montagem", hex: "#b7832f", sv: "" },
+  prcv: { nome: "PRCV (desembarcado)", curto: "PRCV", hex: "#d64545", sv: "SV/11" },
+  patr: { nome: "Patrulhamento", curto: "Patrulhamento", hex: "#2f9e6a", sv: "SV/25" },
+  ref: { nome: "Refeição", curto: "Refeição", hex: "#3b5bdb", sv: "SV/12" },
+  outro: { nome: "Outra atividade", curto: "Atividade", hex: "#6b7a8a", sv: "" }
+};
+const RAIO_CART = 120;
+/* os cartões de cada operação (pontos e horários) ficam só no banco/modelo, não no código público */
+const CART_INFO_PADRAO = { cab: "POLÍCIA MILITAR DO AMAZONAS\nCOMANDO DE POLICIAMENTO METROPOLITANO", sub: "Roteiro de Policiamento Setorial", ass: "", cargo: "" };
+
+function cartoesDe(s) { return (ex(s).cartoes || []).slice().sort((a, b) => String(a.id).localeCompare(String(b.id), "pt-BR", { numeric: true })); }
+function cartaoDaVtr(s, v) { return v ? (ex(s).cartoes || []).find(c => c.vtr_id && c.vtr_id === v.id) || null : null; }
+function hm2m(h) { const m = String(h || "").match(/^\s*(\d{1,2})\s*[:h]?\s*(\d{2})?/); return m ? (+m[1]) * 60 + (+(m[2] || 0)) : null; }
+function iniServicoMin(s) { const m = String((s && s.horario) || "").match(/(\d{1,2})\s*h?\s*:?(\d{0,2})/); return m ? (+m[1]) * 60 + (+(m[2] || 0)) : null; }
+function atvDe(i) { return ATV_CART[i.atv] || ATV_CART.outro; }
+function atvNome(i) { return i.atv === "outro" && i.txt ? F(i.txt) : atvDe(i).nome; }
+/* horários do cartão em datas reais: o que for antes do início do serviço (com folga de 3 h) cai no dia seguinte */
+function itensCart(s, c) {
+  const its = ((c && c.itens) || []).filter(i => hm2m(i.ini) != null);
+  if (!its.length || !s || !s.data) return [];
+  const [y, mo, d] = s.data.split("-").map(Number);
+  let ref = iniServicoMin(s); if (ref == null) ref = hm2m(its[0].ini);
+  const dt = min => new Date(y, mo - 1, d + (min < ref - 180 ? 1 : 0), Math.floor(min / 60), min % 60);
+  return its.map((i, k) => { const a = dt(hm2m(i.ini)); let b = hm2m(i.fim) != null ? dt(hm2m(i.fim)) : null; if (b && b <= a) b = new Date(b.getTime() + 864e5); return { ...i, k, a, b: b || new Date(a.getTime() + 15 * 60000) }; }).sort((x, z) => x.a - z.a);
+}
+function momentoCart(s, c, now = Date.now()) {
+  const L = itensCart(s, c); if (!L.length) return { L, fase: "vazio" };
+  const prox = L.find(i => +i.a > now);
+  if (now < +L[0].a) return { L, fase: "antes", prox };
+  if (now >= Math.max(...L.map(i => +i.b))) return { L, fase: "fim" };
+  const atual = L.find(i => now >= +i.a && now < +i.b);
+  return { L, fase: atual ? "durante" : "lacuna", atual, prox };
+}
+/* lacunas e sobreposições no quadro de horários (alerta no editor e no painel) */
+function falhasCart(s, c) {
+  const L = itensCart(s || { data: "2000-01-01", horario: (c.itens && c.itens[0] && c.itens[0].ini) || "" }, c), r = [];
+  for (let k = 1; k < L.length; k++) {
+    if (+L[k].a > +L[k - 1].b) r.push(`Intervalo sem atividade: ${hmin(hhmm(L[k - 1].b))} às ${hmin(hhmm(L[k].a))}`);
+    else if (+L[k].a < +L[k - 1].b) r.push(`Horários sobrepostos: ${hmin(L[k - 1].ini)}–${hmin(L[k - 1].fim)} e ${hmin(L[k].ini)}–${hmin(L[k].fim)}`);
+  }
+  return r;
+}
+function fmtFalta(ms) { const m = Math.max(0, Math.ceil(ms / 60000)); if (m < 1) return "menos de 1 min"; if (m < 60) return m + " min"; const h = Math.floor(m / 60), r = m % 60; return h + "h" + (r ? pad2(r) : ""); }
+function fmtFaltaSeg(ms) { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sg = t % 60; return (h ? h + ":" + pad2(m) : m) + ":" + pad2(sg); }
+function faixaCart(i) { return `${hmin(i.ini)} às ${hmin(i.fim)}`; }
+function periodoCart(c) { const L = (c.itens || []).filter(i => i.ini); return L.length ? `${hmin(L[0].ini)} às ${hmin(L[L.length - 1].fim || L[L.length - 1].ini)}` : ""; }
+/* situação da VTR em relação ao perímetro do cartão */
+function conformidadeCart(s, c, v, now = Date.now()) {
+  if (!v) return { k: "semvtr", txt: "Sem VTR designada" };
+  if (!c.lat) return { k: "semponto", txt: "Cartão sem ponto no mapa" };
+  if (!v.lat || !v.pos_em || minDesde(v.pos_em) > 10) return { k: "sempos", txt: v.lat ? "Posição desatualizada (" + desde(v.pos_em) + ")" : "Sem localização" };
+  const d = distM([v.lat, v.lng], [c.lat, c.lng]), r = c.raio || RAIO_CART;
+  return d <= r ? { k: "dentro", d, txt: `No perímetro (${fmtDist(d)} do ponto)` } : { k: "fora", d, txt: `Fora do perímetro: ${fmtDist(d)} do ponto` };
+}
+const COR_CONF = { dentro: "#2f9e6a", fora: "#d64545", sempos: "#7d8995", semvtr: "#b7832f", semponto: "#7d8995" };
+async function salvaCartoes(lista, msg, info) {
+  const e = { ...ex(S.srv), cartoes: lista }; if (info) e.cartoes_info = info;
+  await salvaSrv({ extras: e }, msg);
+}
+/* a VTR designada passa a ter como setor fixo o local do cartão */
+async function designaVtrCartao(c, vid) {
+  const s = S.srv, lista = cartoesDe(s).map(x => ({ ...x }));
+  const ant = lista.find(x => x.id === c.id).vtr_id;
+  for (const x of lista) { if (x.id === c.id) x.vtr_id = vid || null; else if (vid && x.vtr_id === vid) x.vtr_id = null; }
+  await salvaCartoes(lista, vid ? `${c.nome}: ${nomeVtr(S.vtrs.find(v => v.id === vid) || {})}` : `${c.nome}: sem VTR`);
+  const setorDe = x => up(x.local);
+  try {
+    if (ant && ant !== vid) { const v0 = S.vtrs.find(v => v.id === ant); if (v0 && up(v0.setor) === setorDe(c)) await S.api.saveViatura({ ...v0, setor: "", setor_fixo: false, id: v0.id, servico_id: s.id }); }
+    if (vid) { const v1 = S.vtrs.find(v => v.id === vid); if (v1 && up(v1.setor) !== setorDe(c)) await S.api.saveViatura({ ...v1, setor: setorDe(c), setor_fixo: true, id: v1.id, servico_id: s.id }); }
+  } catch (er) { toast(errMsg(er), "err"); }
+  carregaServico(true);
+}
+function textoCartao(s, c, v) {
+  const cm = v && cmtDe(v);
+  return [`📋 *CARTÃO-PROGRAMA – ${up(c.nome)}*`, `Operação ${up(s.operacao)} – ${fmtData(s.data)}`,
+    v ? `🚓 ${nomeVtr(v)}${cm ? ` – Cmt ${idPMs([cm.posto, cm.nome].filter(Boolean).join(" "), { fmt: "txt" })}` : ""}` : "",
+    `📍 ${c.local} e proximidades (perímetro de ${c.raio || RAIO_CART} m)`, c.lat ? `Rota: ${linkRota(c.lat, c.lng)}` : "", "",
+    "⏱️ *Quadro de horários*", ...(c.itens || []).map(i => `${faixaCart(i)} • ${atvNome(i)}${i.local ? " – " + F(i.local) : ""}`), "",
+    v && v.token ? `Acompanhe pelo link da VTR (avisa cada horário e mostra o perímetro):\n${baseUrl()}?t=${v.token}` : ""].filter((x, k, a) => x !== "" || (a[k - 1] !== "" && k)).join("\n").trim();
+}
+
+/* ---------- aba do comando ---------- */
+function abaCart(el) {
+  const s = S.srv, lista = cartoesDe(s), info = ex(s).cartoes_info || {};
+  if (S._cartT) { clearInterval(S._cartT); S._cartT = null; }
+  if (!lista.length) {
+    el.innerHTML = `<div class="card cartVazio"><h3>${ic("list")} Cartões-programa</h3>
+      <p style="margin-top:0">Cada cartão define o ponto, o perímetro de atuação e o quadro de horários de uma equipe. Ao designar a VTR, a guarnição passa a ver o próprio cartão no link, com o que fazer agora, contagem regressiva, aviso a cada mudança de atividade e o perímetro no mapa. Aqui você acompanha, em tempo real, se cada VTR está no seu ponto.</p>
+      <div class="row" id="cMods"><button class="btn" id="cNovo">${ic("plus")} Criar cartão em branco</button></div></div>`;
+    S.api.listModelos().then(ms => {
+      const box = $("#cMods", el); if (!box) return;
+      ms.filter(m => ((m.dados && m.dados.extras && m.dados.extras.cartoes) || []).length).forEach(m => {
+        const b = document.createElement("button"); b.className = "btn gold"; const n = m.dados.extras.cartoes.length;
+        b.innerHTML = `${ic("list")} Carregar os ${n} cartões do modelo ${esc(N(m.nome))}`;
+        b.onclick = async () => { await salvaCartoes(m.dados.extras.cartoes.map(c => ({ ...c, vtr_id: null, itens: (c.itens || []).map(i => ({ ...i })) })), `${n} cartões carregados. Confira os pontos marcados como aproximados.`, ex(s).cartoes_info || m.dados.extras.cartoes_info || CART_INFO_PADRAO); abaCart(el); };
+        box.prepend(b);
+      });
+    }).catch(() => { });
+    $("#cNovo", el).onclick = () => editaCartao(null, el);
+    return;
+  }
+  const mesmo = lista.every(c => JSON.stringify((c.itens || []).map(i => [i.ini, i.fim, i.atv])) === JSON.stringify((lista[0].itens || []).map(i => [i.ini, i.fim, i.atv])));
+  const vSel = c => `<select data-vtr="${esc(c.id)}" aria-label="VTR do ${esc(c.nome)}"><option value="">— designar VTR —</option>${S.vtrs.filter(v => ["VTR", "MOTO"].includes(up(v.tipo || "VTR"))).sort((a, b) => nomeVtr(a).localeCompare(nomeVtr(b), "pt-BR", { numeric: true })).map(v => { const o = lista.find(x => x.vtr_id === v.id && x.id !== c.id); return `<option value="${esc(v.id)}" ${c.vtr_id === v.id ? "selected" : ""}>${esc(nomeVtr(v))} • ${esc(N(v.opm || ""))}${o ? " (no " + esc(o.nome) + ")" : ""}</option>`; }).join("")}</select>`;
+  const fal = [...new Set(lista.flatMap(c => falhasCart(s, c)))];
+  const aprox = lista.filter(c => c.aprox);
+  el.innerHTML = `
+    <div class="card cartTopo" id="cTopo"></div>
+    ${fal.length ? `<div class="alert mt">${ic("alert")} <span>Quadro de horários: ${fal.map(esc).join("; ")}. Corrija em Editar, se for o caso.</span></div>` : ""}
+    ${aprox.length ? `<div class="alert mt">${ic("pin")} <span>Ponto aproximado (comércio sem cadastro no mapa) nos cartões ${aprox.map(c => esc(c.id)).join(", ")}. Abra o cartão e arraste o marcador até o local exato.</span></div>` : ""}
+    <div class="row mt noprint" style="gap:6px">
+      <button class="btn sm" id="cDist">${ic("car")} Distribuir VTRs</button>
+      <button class="btn sm" id="cPdf">${ic("print")} PDF dos cartões</button>
+      <button class="btn sm" id="cTxt">${ic("wa")} Texto para o grupo</button>
+      <button class="btn sm" id="cCab">${ic("edit")} Cabeçalho e assinatura</button>
+      <span class="sp"></span><button class="btn sm gold" id="cNovo">${ic("plus")} Novo cartão</button></div>
+    <div class="cartGrid mt" id="cGrid">${lista.map(c => `<article class="cart" data-c="${esc(c.id)}">
+      <div class="cartHd"><span class="cartL" data-letra>${esc(String(c.id).slice(0, 3))}</span>
+        <span class="sp" style="min-width:0"><b>${esc(c.nome)}</b><span class="cartLoc">${esc(c.local)}${c.aprox ? ` <span class="bd warn" title="Arraste o marcador no editor para o ponto exato">aproximado</span>` : ""}</span></span>
+        <button class="ib" data-a="ed" title="Editar cartão">${ic("edit")}</button></div>
+      ${vSel(c)}
+      <div class="cartNow" data-now></div>
+      <div class="cartConf" data-conf></div>
+      <div class="row" style="gap:6px"><button class="chip" data-a="mapa">${ic("pin", 13)} Ver no mapa</button><button class="chip" data-a="wa">${ic("wa", 13)} Enviar à guarnição</button><button class="chip" data-a="pdf">${ic("print", 13)} PDF</button></div>
+    </article>`).join("")}</div>
+    <p class="tiny mt">A VTR designada recebe o local do cartão como setor fixo. Verde: no perímetro; vermelho: fora; cinza: sem localização recente (a guarnição precisa manter o compartilhamento ligado no link da VTR).</p>`;
+  const tick = () => {
+    if (!el.isConnected || S.tab !== "cart") { clearInterval(S._cartT); S._cartT = null; return; }
+    const now = Date.now(), cont = { dentro: 0, fora: 0, sempos: 0, semvtr: 0, semponto: 0 };
+    for (const c of lista) {
+      const art = el.querySelector(`[data-c="${CSS.escape(c.id)}"]`); if (!art) continue;
+      const v = S.vtrs.find(x => x.id === c.vtr_id), mo = momentoCart(s, c, now), cf = conformidadeCart(s, c, v, now); cont[cf.k]++;
+      const a = mo.atual, cor = a ? atvDe(a).hex : "#7d8995";
+      art.style.setProperty("--atv", cor); art.dataset.k = cf.k;
+      art.querySelector("[data-now]").innerHTML = mo.fase === "durante" ? `<b style="color:${cor}">${esc(atvNome(a))}</b> até ${hmin(a.fim)} <span class="tiny">(faltam ${fmtFalta(+a.b - now)})</span>${mo.prox ? `<span class="tiny" style="display:block">Depois: ${esc(atvNome(mo.prox))} às ${hmin(mo.prox.ini)}</span>` : ""}`
+        : mo.fase === "antes" ? `Começa às <b>${hmin(mo.prox.ini)}</b> com ${esc(atvNome(mo.prox))} <span class="tiny">(em ${fmtFalta(+mo.prox.a - now)})</span>`
+        : mo.fase === "lacuna" ? `<span style="color:var(--warn)">Intervalo sem atividade prevista</span>${mo.prox ? ` até ${hmin(mo.prox.ini)}` : ""}`
+        : mo.fase === "fim" ? `<span class="tiny">Quadro de horários cumprido.</span>` : `<span class="tiny">Sem horários.</span>`;
+      const stt = v && v.status ? ` <span class="tiny">• ${esc(v.status)}</span>` : "";
+      const alerta = cf.k === "fora" && mo.atual && mo.atual.atv === "prcv";
+      art.querySelector("[data-conf]").innerHTML = `<span class="dot" style="color:${COR_CONF[cf.k]}"></span> <span style="color:${COR_CONF[cf.k]};font-weight:600">${esc(cf.txt)}</span>${stt}${alerta ? `<div class="alert bad" style="margin-top:6px">${ic("alert")} Deveria estar no ponto (PRCV).</div>` : ""}${v && mo.atual && ATV_CART[mo.atual.atv] && ATV_CART[mo.atual.atv].sv && !codsDe(v.status).includes(ATV_CART[mo.atual.atv].sv) && mo.atual.atv === "prcv" ? `<div class="tiny" style="margin-top:4px">Status sugerido: ${ATV_CART.prcv.sv} (empenhada em PRCV)</div>` : ""}`;
+    }
+    const ref = lista[0], mo = momentoCart(s, ref, now), L = mo.L;
+    const topo = $("#cTopo", el); if (!topo) return;
+    const ini = L.length ? +L[0].a : 0, fim = L.length ? Math.max(...L.map(i => +i.b)) : 0, tot = fim - ini || 1;
+    const pct = Math.min(100, Math.max(0, (now - ini) / tot * 100));
+    topo.innerHTML = `<div class="row" style="align-items:flex-start"><span class="sp"><div class="tiny">${mesmo ? "Quadro de horários comum aos " + lista.length + " cartões" : "Quadro de horários do " + esc(ref.nome) + " (os cartões têm horários diferentes)"}</div>
+      <div class="cartAgora">${mo.fase === "durante" ? `<span style="color:${atvDe(mo.atual).hex}">${esc(atvNome(mo.atual))}</span> até ${hmin(mo.atual.fim)}<small>faltam ${fmtFalta(+mo.atual.b - now)}</small>` : mo.fase === "antes" ? `Início às ${hmin(mo.prox.ini)}<small>em ${fmtFalta(+mo.prox.a - now)}</small>` : mo.fase === "lacuna" ? `Intervalo sem atividade<small>${mo.prox ? "até " + hmin(mo.prox.ini) : ""}</small>` : mo.fase === "fim" ? "Quadro de horários cumprido" : "Sem horários"}</div>
+      ${mo.prox && mo.fase !== "antes" ? `<div class="tiny">Próximo: ${esc(atvNome(mo.prox))} às ${hmin(mo.prox.ini)}</div>` : ""}</span>
+      <div class="cartCont"><span style="--c:${COR_CONF.dentro}"><b>${cont.dentro}</b>no ponto</span><span style="--c:${COR_CONF.fora}"><b>${cont.fora}</b>fora</span><span style="--c:${COR_CONF.sempos}"><b>${cont.sempos}</b>sem posição</span>${cont.semvtr ? `<span style="--c:${COR_CONF.semvtr}"><b>${cont.semvtr}</b>sem VTR</span>` : ""}</div></div>
+      ${L.length ? `<div class="tline" role="img" aria-label="Linha do tempo">${L.map(i => `<span title="${esc(faixaCart(i) + " • " + atvNome(i))}" style="left:${(+i.a - ini) / tot * 100}%;width:${(+i.b - +i.a) / tot * 100}%;background:${atvDe(i).hex}${mo.atual && mo.atual.k === i.k ? ";outline:2px solid var(--tx)" : ""}"></span>`).join("")}${now >= ini && now <= fim ? `<i style="left:${pct}%"></i>` : ""}</div>
+      <div class="tlab"><span>${hmin(hhmm(L[0].a))}</span><span>${[...new Set(L.map(i => i.atv))].map(k => `<em style="--c:${(ATV_CART[k] || ATV_CART.outro).hex}">${esc((ATV_CART[k] || ATV_CART.outro).curto)}</em>`).join("")}</span><span>${hmin(hhmm(fim))}</span></div>` : ""}`;
+  };
+  tick(); S._cartT = setInterval(tick, 15000);
+  el.onchange = async e => { const sl = e.target.closest("[data-vtr]"); if (!sl) return; const c = lista.find(x => x.id === sl.dataset.vtr); sl.disabled = true; await designaVtrCartao(c, sl.value); };
+  el.onclick = e => {
+    const b = e.target.closest("[data-a]"); if (!b) return; const c = lista.find(x => x.id === b.closest("[data-c]").dataset.c); if (!c) return;
+    const v = S.vtrs.find(x => x.id === c.vtr_id);
+    if (b.dataset.a === "ed") editaCartao(c, el);
+    if (b.dataset.a === "mapa") { S.focoCart = c.id; S.tab = "geo"; history.replaceState(null, "", "#/cmd/s/" + s.id + "/geo"); desenhaServico(); }
+    if (b.dataset.a === "wa") { const cm = v && cmtDe(v); whats(textoCartao(s, c, v), cm && cm.telefone); }
+    if (b.dataset.a === "pdf") pdfCartoes([c]);
+  };
+  $("#cNovo", el).onclick = () => editaCartao(null, el);
+  $("#cPdf", el).onclick = () => pdfCartoes(lista);
+  $("#cTxt", el).onclick = () => { const t = `📋 *CARTÕES-PROGRAMA – ${up(s.operacao)}* (${fmtData(s.data)})\n\n` + lista.map(c => { const v = S.vtrs.find(x => x.id === c.vtr_id); return `*${c.nome}* – ${v ? nomeVtr(v) : "sem VTR"}\n📍 ${c.local}`; }).join("\n\n") + (mesmo && lista[0].itens.length ? "\n\n⏱️ *Quadro de horários (todos)*\n" + lista[0].itens.map(i => `${faixaCart(i)} • ${atvNome(i)}${i.local ? " – " + F(i.local) : ""}`).join("\n") : "") + "\n\nCada guarnição acompanha o próprio cartão, com avisos, pelo link da VTR."; whats(t); };
+  $("#cCab", el).onclick = () => {
+    const i0 = { ...CART_INFO_PADRAO, ...info };
+    const sh = openModal(`<div class="sh"><h2>Cabeçalho e assinatura dos cartões</h2><button class="ib" data-x>${ic("x")}</button></div>
+      <label class="f">Cabeçalho (uma linha por linha impressa)</label><textarea id="iCab" rows="4">${esc(i0.cab)}</textarea>
+      <label class="f mt">Subtítulo</label><input id="iSub" value="${esc(i0.sub)}">
+      <label class="f mt">Assinatura (nome de guerra entre asteriscos sai em negrito)</label><input id="iAss" value="${esc(i0.ass)}">
+      <label class="f mt">Cargo</label><input id="iCar" value="${esc(i0.cargo)}">
+      <div class="row mt2"><span class="sp"></span><button class="btn" data-x>Cancelar</button><button class="btn gold" id="iOk">${ic("check")} Salvar</button></div>`);
+    $("#iOk", sh).onclick = async () => { await salvaCartoes(lista, "Cabeçalho salvo.", { cab: $("#iCab", sh).value.trim(), sub: $("#iSub", sh).value.trim(), ass: $("#iAss", sh).value.trim(), cargo: $("#iCar", sh).value.trim() }); closeModal(); };
+  };
+  $("#cDist", el).onclick = () => distribuiCartoes(el);
+}
+/* distribuição: VTRs livres para cartões livres, pela VTR mais próxima do ponto (quando há posição) ou na ordem */
+async function distribuiCartoes(el) {
+  const s = S.srv, lista = cartoesDe(s).map(c => ({ ...c, vtr_id: S.vtrs.some(v => v.id === c.vtr_id) ? c.vtr_id : null }));
+  const usadas = new Set(lista.map(c => c.vtr_id).filter(Boolean));
+  const livres = S.vtrs.filter(v => ["VTR", "MOTO"].includes(up(v.tipo || "VTR")) && !usadas.has(v.id) && !/SUPERV|COORD|COMAND|SA \(|SSA/.test(up(v.missao || v.funcao || "")));
+  const vagos = lista.filter(c => !c.vtr_id);
+  if (!vagos.length) return toast("Todos os cartões já têm VTR.", "ok");
+  if (!livres.length) return toast("Não há VTR livre para designar.", "err");
+  const pares = [], pool = [...livres];
+  for (const c of vagos) {
+    if (!pool.length) break;
+    let k = 0; if (c.lat) { let best = Infinity; pool.forEach((v, j) => { if (v.lat && minDesde(v.pos_em) < 30) { const d = distM([v.lat, v.lng], [c.lat, c.lng]); if (d < best) { best = d; k = j; } } }); }
+    pares.push([c, pool.splice(k, 1)[0]]);
+  }
+  if (!(await confirma(`Designar ${pares.length} VTR(s)?\n\n` + pares.map(([c, v]) => `${c.nome} → ${nomeVtr(v)}`).join("\n"), "Designar"))) return;
+  for (const [c, v] of pares) lista.find(x => x.id === c.id).vtr_id = v.id;
+  await salvaCartoes(lista, `${pares.length} VTR(s) designada(s).`);
+  try { for (const [c, v] of pares) await S.api.saveViatura({ ...v, setor: up(c.local), setor_fixo: true, id: v.id, servico_id: s.id }); } catch (er) { toast(errMsg(er), "err"); }
+  carregaServico(true);
+}
+/* editor do cartão: ponto arrastável, perímetro, quadro de horários editável */
+function editaCartao(c0, el) {
+  const s = S.srv, lista = cartoesDe(s), novo = !c0;
+  const prox = (() => { const usados = new Set(lista.map(x => String(x.id))); for (const l of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") if (!usados.has(l)) return l; return String(lista.length + 1); })();
+  const base = lista[0];
+  let c = c0 ? JSON.parse(JSON.stringify(c0)) : { id: prox, nome: "Equipe " + prox, local: "", lat: null, lng: null, raio: RAIO_CART, aprox: false, vtr_id: null, itens: base ? base.itens.map(i => ({ ...i })) : [{ ini: "", fim: "", atv: "patr", local: "" }] };
+  const rid = "cart_" + s.id + "_" + (c0 ? c0.id : "novo"), rr = RASC.get(rid); if (rr && rr.d) c = { ...c, ...rr.d };
+  const linha = (i, k) => `<div class="qrow" data-k="${k}"><input data-f="ini" class="hm" inputmode="numeric" maxlength="5" placeholder="hh:mm" value="${esc(i.ini || "")}" aria-label="Início"><input data-f="fim" class="hm" inputmode="numeric" maxlength="5" placeholder="hh:mm" value="${esc(i.fim || "")}" aria-label="Fim">
+    <select data-f="atv" aria-label="Atividade">${Object.entries(ATV_CART).map(([kk, a]) => `<option value="${kk}" ${i.atv === kk ? "selected" : ""}>${esc(a.nome)}</option>`).join("")}</select>
+    <input data-f="local" class="up" placeholder="${i.atv === "outro" ? "Descreva a atividade" : "Local (se outro)"}" value="${esc(F(i.atv === "outro" ? (i.txt || "") : (i.local || "")))}">
+    <button type="button" class="ib" data-del title="Remover linha">${ic("x", 14)}</button></div>`;
+  const sh = openModal(`<div class="sh"><h2>${novo ? "Novo cartão" : "Cartão " + esc(c.nome)}</h2><button class="ib" data-x>${ic("x")}</button></div>
+    ${rr ? avisoRascunho(rr) : ""}
+    <div class="grid g3"><div><label class="f">Identificação</label><input id="kId" value="${esc(c.id)}" maxlength="3" class="up"></div><div style="grid-column:span 2"><label class="f">Nome</label><input id="kNome" value="${esc(c.nome)}"></div></div>
+    <label class="f mt">Local (ponto de PRCV e referência do patrulhamento)</label><input id="kLoc" value="${esc(c.local)}" placeholder="Ex.: Av. Joaquim Nabuco com Rua Miranda Leão">
+    <div class="row mt" style="gap:6px"><button type="button" class="btn sm" id="kBusca">${ic("pin")} Localizar endereço</button>
+      ${(s.pontos || []).filter(p => p.tipo === "setor").length ? `<select id="kSet" style="flex:1;min-width:160px"><option value="">Usar ponto de setor já cadastrado…</option>${s.pontos.filter(p => p.tipo === "setor").map(p => `<option value="${esc(p.id)}">${esc(N(p.nome))}</option>`).join("")}</select>` : ""}</div>
+    <div id="kMapa" class="kMapa mt"></div>
+    <div class="tiny" id="kMapInfo">${c.lat ? "Arraste o marcador para o ponto exato ou toque no mapa." : "Toque no mapa para marcar o ponto."}</div>
+    <label class="f mt">Perímetro de atuação: <b id="kRv">${c.raio || RAIO_CART} m</b></label><input type="range" id="kRaio" min="50" max="600" step="10" value="${c.raio || RAIO_CART}" style="padding:0;min-height:30px">
+    <h3 class="mt2" style="margin-bottom:6px">Quadro de horários</h3>
+    <div class="qhd"><span>Início</span><span>Fim</span><span>Atividade</span><span>Local / descrição</span><span></span></div>
+    <div id="kQ">${c.itens.map(linha).join("")}</div>
+    <div id="kFal"></div>
+    <div class="row mt" style="gap:6px"><button type="button" class="btn sm" id="kAdd">${ic("plus")} Linha</button>
+      ${lista.filter(x => !c0 || x.id !== c0.id).length ? `<select id="kCopia" style="flex:1;min-width:160px"><option value="">Copiar quadro de outro cartão…</option>${lista.filter(x => !c0 || x.id !== c0.id).map(x => `<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join("")}</select>` : ""}</div>
+    ${lista.length > 1 || (novo && lista.length) ? `<label class="chk mt"><input type="checkbox" id="kTodos"> Aplicar este quadro de horários a todos os cartões</label>` : ""}
+    <div class="row mt2">${novo ? "" : `<button type="button" class="btn bad" id="kDel">${ic("trash")} Excluir</button>`}<span class="sp"></span><button class="btn" data-x>Cancelar</button><button class="btn gold" id="kOk">${ic("check")} Salvar</button></div><div class="rascSt"></div>`);
+  const le = () => {
+    const itens = $$(".qrow", sh).map(r => { const g = f => r.querySelector(`[data-f=${f}]`).value; const atv = g("atv"); const t = up(g("local").trim()); return atv === "outro" ? { ini: g("ini"), fim: g("fim"), atv, local: "", txt: t } : { ini: g("ini"), fim: g("fim"), atv, local: t }; });
+    return { ...c, id: up($("#kId", sh).value.trim()) || c.id, nome: $("#kNome", sh).value.trim() || c.nome, local: $("#kLoc", sh).value.trim(), raio: +$("#kRaio", sh).value, itens };
+  };
+  const ra = autoRascunho(sh, rid, le, { tit: "Cartão " + c.nome, href: location.hash });
+  const dsc = $("[data-descarta]", sh); if (dsc) dsc.onclick = () => { ra.limpa(); closeModal(); editaCartao(c0, el); };
+  const mostraFal = () => { const f = falhasCart(s, le()); $("#kFal", sh).innerHTML = f.length ? `<div class="alert mt">${ic("alert")} ${f.map(esc).join("; ")}</div>` : ""; };
+  mostraFal();
+  let m = null, mk = null, cir = null;
+  const poe = (lat, lng, voa) => {
+    c.lat = +(+lat).toFixed(6); c.lng = +(+lng).toFixed(6); c.aprox = false;
+    if (!m) return;
+    if (!mk) { mk = L.marker([c.lat, c.lng], { draggable: true, icon: L.divIcon({ className: "", iconSize: null, html: `<div class="mkCart" style="--atv:#d97706">${esc(c.id)}</div>` }) }).addTo(m); mk.on("dragend", ev => { const ll = ev.target.getLatLng(); poe(ll.lat, ll.lng); }); cir = L.circle([c.lat, c.lng], { radius: c.raio || RAIO_CART, color: "#d97706", weight: 2, dashArray: "6 5", fillOpacity: .1, interactive: false }).addTo(m); }
+    else { mk.setLatLng([c.lat, c.lng]); cir.setLatLng([c.lat, c.lng]); }
+    if (voa) m.setView([c.lat, c.lng], 17);
+    $("#kMapInfo", sh).textContent = `Ponto: ${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}. Arraste o marcador para ajustar.`;
+  };
+  carregaLeaflet().then(() => {
+    const box = $("#kMapa", sh); if (!box) return;
+    m = L.map(box).setView(c.lat ? [c.lat, c.lng] : CENTRO, c.lat ? 17 : 15);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
+    const g = L.layerGroup().addTo(m); desenhaArea(g, s);
+    for (const o of lista) if (o.lat && (!c0 || o.id !== c0.id)) { L.circle([o.lat, o.lng], { radius: o.raio || RAIO_CART, color: "#64748b", weight: 1, fillOpacity: .04, interactive: false }).addTo(g); L.marker([o.lat, o.lng], { icon: L.divIcon({ className: "", iconSize: null, html: `<div class="mkCart dim">${esc(o.id)}</div>` }), interactive: false }).addTo(g); }
+    if (c.lat) poe(c.lat, c.lng);
+    m.on("click", ev => poe(ev.latlng.lat, ev.latlng.lng));
+    setTimeout(() => m.invalidateSize(), 150);
+  }).catch(() => { });
+  $("#kRaio", sh).oninput = e => { $("#kRv", sh).textContent = e.target.value + " m"; if (cir) cir.setRadius(+e.target.value); };
+  $("#kBusca", sh).onclick = async () => {
+    const q = $("#kLoc", sh).value.trim(); if (!q) return toast("Escreva o local.", "err");
+    const bt = $("#kBusca", sh); bt.disabled = true;
+    try {
+      const r = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&q=" + encodeURIComponent(q.replace(/\s+com\s+/i, " & ") + ", Manaus, AM")).then(r => r.json());
+      if (r[0]) { poe(+r[0].lat, +r[0].lon, true); toast("Ponto encontrado. Confira e arraste se precisar.", "ok"); } else toast("Endereço não encontrado. Toque no mapa para marcar.", "err");
+    } catch (_) { toast("Sem acesso à busca. Toque no mapa para marcar.", "err"); }
+    bt.disabled = false;
+  };
+  const ks = $("#kSet", sh); if (ks) ks.onchange = () => { const p = s.pontos.find(x => x.id === ks.value); if (p) { poe(p.lat, p.lng, true); if (!$("#kLoc", sh).value.trim()) $("#kLoc", sh).value = N(p.nome); } };
+  const kc = $("#kCopia", sh); if (kc) kc.onchange = () => { const o = lista.find(x => x.id === kc.value); if (o) { $("#kQ", sh).innerHTML = o.itens.map(linha).join(""); mostraFal(); } };
+  $("#kAdd", sh).onclick = () => { const its = le().itens, u = its[its.length - 1]; $("#kQ", sh).insertAdjacentHTML("beforeend", linha({ ini: u ? u.fim : "", fim: "", atv: u && u.atv === "prcv" ? "patr" : "prcv", local: "" }, its.length)); mostraFal(); };
+  $("#kQ", sh).addEventListener("input", e => { const t = e.target; if (!t.classList.contains("hm")) return; let d = t.value.replace(/\D/g, "").slice(0, 4); if (d.length >= 3) d = d.slice(0, 2) + ":" + d.slice(2); t.value = d; });
+  $("#kQ", sh).addEventListener("blur", e => { const t = e.target; if (!t.classList.contains("hm") || !t.value) return; const m = hm2m(t.value); t.value = m == null || m >= 1440 || +t.value.split(":")[1] > 59 ? "" : pad2(Math.floor(m / 60)) + ":" + pad2(m % 60); if (!t.value) toast("Horário inválido.", "err"); mostraFal(); }, true);
+  $("#kQ", sh).onclick = e => { const d = e.target.closest("[data-del]"); if (d) { d.closest(".qrow").remove(); mostraFal(); } };
+  $("#kQ", sh).onchange = e => { if (e.target.matches("[data-f=atv]")) { const r = e.target.closest(".qrow"); r.querySelector("[data-f=local]").placeholder = e.target.value === "outro" ? "Descreva a atividade" : "Local (se outro)"; } mostraFal(); };
+  const kd = $("#kDel", sh); if (kd) kd.onclick = async () => { if (!(await confirmaDentro(sh, `Excluir o ${c.nome}?`))) return; ra.limpa(); await salvaCartoes(lista.filter(x => x.id !== c0.id), "Cartão excluído."); closeModal(); abaCart(el); };
+  $("#kOk", sh).onclick = async () => {
+    const d = le();
+    if (!d.local) return toast("Informe o local do cartão.", "err");
+    if (!d.itens.length || d.itens.some(i => !/^\d{2}:\d{2}$/.test(i.ini) || !/^\d{2}:\d{2}$/.test(i.fim))) return toast("Preencha início e fim de todas as linhas do quadro.", "err");
+    if (lista.some(x => x.id === d.id && (!c0 || x.id !== c0.id))) return toast(`Já existe cartão "${d.id}".`, "err");
+    d.lat = c.lat; d.lng = c.lng; d.aprox = c0 && c0.lat === c.lat && c0.lng === c.lng ? !!c0.aprox : false;
+    let nova = c0 ? lista.map(x => x.id === c0.id ? d : x) : [...lista, d];
+    if ($("#kTodos", sh) && $("#kTodos", sh).checked) nova = nova.map(x => ({ ...x, itens: d.itens.map(i => ({ ...i })) }));
+    await salvaCartoes(nova, novo ? "Cartão criado." : "Cartão salvo.", ex(s).cartoes_info || (nova.length === 1 ? undefined : CART_INFO_PADRAO));
+    ra.limpa(); closeModal(); abaCart(el);
+  };
+}
+/* PDF no padrão do cartão recebido (uma folha por cartão), já com a VTR designada */
+async function pdfCartoes(lista) {
+  try { await carregaScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"); await carregaScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"); }
+  catch (e) { return toast(e.message, "err"); }
+  const s = S.srv, info = { ...CART_INFO_PADRAO, ...(ex(s).cartoes_info || {}) }, { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: "mm", format: "a4" }), W = 210, ML = 20, MR = 15, X = ML + (W - ML - MR) / 2;
+  lista.forEach((c, n) => {
+    if (n) doc.addPage();
+    const v = S.vtrs.find(x => x.id === c.vtr_id);
+    let y = 16; doc.setFont("times", "bold"); doc.setFontSize(10.5);
+    String(info.cab || "").split("\n").filter(Boolean).forEach(t => { doc.text(t, X, y, { align: "center" }); y += 4.6; });
+    y += 3;
+    doc.autoTable({
+      startY: y, margin: { left: ML, right: MR }, theme: "grid",
+      styles: { font: "helvetica", fontSize: 8.5, cellPadding: 1.6, lineColor: 60, lineWidth: .2, textColor: 15, halign: "center", valign: "middle" },
+      head: [[{ content: `ROTEIRO ${up(c.nome)} – ${periodoCart(c)}`, colSpan: 5, styles: { fontSize: 10, fontStyle: "bold", fillColor: 255 } }], [{ content: info.sub || "", colSpan: 5, styles: { fontSize: 7.5, fontStyle: "bold", fillColor: 255 } }], ["HORÁRIO", "ATIVIDADE", "LOCAL", "VTR", "PERÍODO"]],
+      headStyles: { fillColor: 255, textColor: 15, fontStyle: "bold" },
+      body: (c.itens || []).map(i => { const a = hm2m(i.ini), b = hm2m(i.fim); let p = b - a; if (p <= 0) p += 1440; return [faixaCart(i), atvNome(i), i.local ? F(i.local) : `${c.local} e proximidades`, v ? limpaPrefixo(v.prefixo) : "", p >= 60 ? Math.floor(p / 60) + "h" + (p % 60 ? pad2(p % 60) + "min" : "") : p + "min"]; }),
+      columnStyles: { 0: { cellWidth: 27 }, 1: { cellWidth: 36 }, 2: { cellWidth: 68 }, 3: { cellWidth: 20, fontStyle: "bold" }, 4: { cellWidth: 24 } }
+    });
+    y = doc.lastAutoTable.finalY + 10;
+    if (v) { const cm = cmtDe(v); doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.text(`${nomeVtr(v)}${cm ? " – Cmt " + idPMs([cm.posto, cm.nome].filter(Boolean).join(" "), { fmt: "txt" }) : ""}`, ML, y - 4); }
+    doc.setFont("times", "normal"); doc.setFontSize(10.5);
+    const partes = String(info.ass || "").split("*"), larg = partes.reduce((t, p, k) => { doc.setFont("times", k % 2 ? "bold" : "normal"); return t + doc.getTextWidth(p); }, 0);
+    let x = X - larg / 2; y += 4; partes.forEach((p, k) => { doc.setFont("times", k % 2 ? "bold" : "normal"); doc.text(p, x, y); x += doc.getTextWidth(p); });
+    doc.setFont("times", "bold"); doc.text(up(info.cargo || ""), X, y + 4.6, { align: "center" });
+    if (c.lat) { doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(110); doc.text(`Ponto: ${c.lat.toFixed(5)}, ${c.lng.toFixed(5)} • perímetro ${c.raio || RAIO_CART} m`, ML, 287); doc.setTextColor(0); }
+  });
+  const nome = lista.length === 1 ? `Cartao_${lista[0].id}` : "Cartoes_programa";
+  doc.save(`${nome}_${(s.data || "").replace(/-/g, "")}.pdf`);
+}
+
+/* ---------- painel da guarnição (link da VTR) ---------- */
+const CART_AV = { ctx: null };
+function bipCart(n = 2) {
+  try {
+    const C = CART_AV.ctx || (CART_AV.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    if (C.state === "suspended") C.resume();
+    for (let k = 0; k < n; k++) { const o = C.createOscillator(), g = C.createGain(), t = C.currentTime + k * .32; o.type = "sine"; o.frequency.value = 880; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.35, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .25); o.connect(g).connect(C.destination); o.start(t); o.stop(t + .27); }
+  } catch (_) { }
+}
+async function notificaCart(tit, corpo) {
+  try {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) reg.showNotification(tit, { body: corpo, tag: "mf-cartao", renotify: true, vibrate: [300, 120, 300], icon: undefined });
+    else new Notification(tit, { body: corpo, tag: "mf-cartao" });
+  } catch (_) { }
+}
+function htmlPainelCartao(s, v) {
+  const c = cartaoDaVtr(s, v); if (!c) return "";
+  return `<div class="card cartPub" id="mvCart"><div class="row" style="align-items:flex-start"><span class="cartL big">${esc(String(c.id).slice(0, 3))}</span>
+    <span class="sp" style="min-width:0"><div class="tiny">Seu cartão-programa</div><b style="font-size:17px">${esc(c.nome)}</b><div class="cartLoc">${esc(c.local)} e proximidades • perímetro ${c.raio || RAIO_CART} m</div></span>
+    ${c.lat ? `<a class="btn sm" href="${linkRota(c.lat, c.lng)}" target="_blank" rel="noopener">${ic("pin")} Rota</a>` : ""}</div>
+    <div id="cpNow" class="cpNow"></div>
+    <div id="cpSug"></div>
+    <details class="mt" id="cpDet"><summary>Quadro de horários completo</summary><div id="cpLista" class="cpLista"></div></details>
+    <div class="row mt" style="gap:6px;flex-wrap:wrap"><label class="chk" style="min-height:0"><input type="checkbox" id="cpSom" ${LS.get("mf_cart_som", true) ? "checked" : ""}> Aviso com som e vibração</label>
+      ${"Notification" in window && Notification.permission !== "granted" ? `<button class="btn sm" id="cpNot" type="button">Ativar notificações</button>` : ""}</div>
+    <div class="tiny">Avisa 2 minutos antes e na hora de cada mudança de atividade, enquanto este link estiver aberto (o mesmo cuidado da localização: não bloqueie o celular nem troque de aplicativo; use o Modo bolso).</div></div>`;
+}
+function ligaPainelCartao(s, v, token) {
+  const c = cartaoDaVtr(s, v), box = $("#mvCart"); if (!c || !box) return;
+  try { if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { }); } catch (_) { }
+  if (GPS._cartT) clearInterval(GPS._cartT);
+  const som = $("#cpSom"); som.onchange = () => { LS.set("mf_cart_som", som.checked); if (som.checked) bipCart(1); };
+  const bn = $("#cpNot"); if (bn) bn.onclick = async () => { try { const p = await Notification.requestPermission(); if (p === "granted") { bn.remove(); toast("Notificações ativadas.", "ok"); notificaCart("Mapa da Força", "Você será avisado a cada horário do cartão."); } else toast("Notificação não permitida no navegador.", "err"); } catch (_) { } };
+  document.addEventListener("click", () => { try { if (!CART_AV.ctx) CART_AV.ctx = new (window.AudioContext || window.webkitAudioContext)(); CART_AV.ctx.resume(); } catch (_) { } }, { once: true });
+  const chave = "mf_cart_av_" + token;
+  let ultK = null;
+  const tick = () => {
+    if (!$("#mvCart")) { clearInterval(GPS._cartT); GPS._cartT = null; return; }
+    const now = Date.now(), mo = momentoCart(s, c, now), a = mo.atual, p = mo.prox;
+    const pos = GPS.pos ? [GPS.pos.coords.latitude, GPS.pos.coords.longitude] : (v.lat ? [v.lat, v.lng] : null);
+    const d = pos && c.lat ? distM(pos, [c.lat, c.lng]) : null, dentro = d != null && d <= (c.raio || RAIO_CART);
+    const nowEl = $("#cpNow");
+    nowEl.style.setProperty("--atv", a ? atvDe(a).hex : "#7d8995");
+    nowEl.innerHTML = mo.fase === "durante" ? `<div class="cpRot">Agora • ${faixaCart(a)}</div><div class="cpAtv">${esc(atvNome(a))}</div><div class="cpLocal">${esc(a.local ? F(a.local) : c.local)}</div>
+        <div class="cpBar"><span style="width:${Math.min(100, (now - a.a) / (a.b - a.a) * 100)}%"></span></div><div class="row"><span class="sp cpFalta">Faltam <b>${fmtFaltaSeg(+a.b - now)}</b></span>${p ? `<span class="tiny">Depois: <b>${esc(atvNome(p))}</b> às ${hmin(p.ini)}</span>` : `<span class="tiny">Última atividade</span>`}</div>`
+      : mo.fase === "antes" ? `<div class="cpRot">Primeira atividade</div><div class="cpAtv">${esc(atvNome(p))} às ${hmin(p.ini)}</div><div class="cpLocal">${esc(p.local ? F(p.local) : c.local)}</div><div class="cpFalta">Começa em <b>${fmtFaltaSeg(+p.a - now)}</b></div>`
+      : mo.fase === "lacuna" ? `<div class="cpRot">Intervalo</div><div class="cpAtv" style="font-size:18px">Sem atividade prevista no cartão</div>${p ? `<div class="cpFalta">${esc(atvNome(p))} às ${hmin(p.ini)} • em <b>${fmtFaltaSeg(+p.a - now)}</b></div>` : ""}`
+      : mo.fase === "fim" ? `<div class="cpAtv" style="font-size:18px">Quadro de horários cumprido</div>` : `<div class="tiny">Cartão sem horários.</div>`;
+    if (d != null) nowEl.insertAdjacentHTML("beforeend", `<div class="cpDist ${dentro ? "ok" : "bad"}">${dentro ? `Dentro do perímetro (${fmtDist(d)} do ponto)` : `Fora do perímetro: ${fmtDist(d)} do ponto`}</div>`);
+    // status sugerido para a atividade atual
+    const sv = a && atvDe(a).sv, sug = $("#cpSug");
+    const atualSt = (S.minhaVtr && S.minhaVtr.status) || v.status || "";
+    if (sv && !codsDe(atualSt).includes(sv) && s.estado !== "encerrado") { if (sug.dataset.sv !== sv) { sug.dataset.sv = sv; const ci = codInfo1(s, sv); sug.innerHTML = `<button class="btn blk mt" id="cpStBtn" type="button">${ic("radio")} Informar ${esc(sv)} (${esc(ci.d)})</button>`; $("#cpStBtn").onclick = async () => { try { await S.api.setStatus({ token, codigo: sv, obs: up(a.atv === "prcv" ? "PRCV – " + c.local : c.local).slice(0, 160) }); S.minhaVtr = { ...(S.minhaVtr || v), status: sv }; v.status = sv; toast(`Status: ${sv}`, "ok"); sug.innerHTML = ""; sug.dataset.sv = ""; const st = $("#stAt .cd"); if (st) st.textContent = sv; } catch (x) { toast(errMsg(x), "err"); } }; } }
+    else { sug.innerHTML = ""; sug.dataset.sv = ""; }
+    // lista completa
+    const kAt = a ? a.k : -1;
+    if (kAt !== ultK) { ultK = kAt; $("#cpLista").innerHTML = mo.L.map(i => `<div class="cpIt ${+i.b <= now ? "feito" : ""} ${i.k === kAt ? "on" : ""}" style="--atv:${atvDe(i).hex}"><span class="hr">${faixaCart(i)}</span><span>${esc(atvNome(i))}${i.local ? ` <span class="tiny">– ${esc(F(i.local))}</span>` : ""}</span></div>`).join(""); }
+    // avisos: 2 min antes e no início de cada atividade
+    const ja = LS.get(chave, {});
+    for (const i of mo.L) {
+      const pre = +i.a - 120000, k1 = i.k + "p", k2 = i.k + "i";
+      if (now >= pre && now < +i.a && !ja[k1]) { ja[k1] = 1; avisa(`Em 2 min: ${atvNome(i)}`, `${faixaCart(i)} • ${i.local ? F(i.local) : c.local}`); }
+      if (now >= +i.a && now < +i.a + 90000 && !ja[k2]) { ja[k2] = 1; avisa(`Agora: ${atvNome(i)}`, `Até ${hmin(i.fim)} • ${i.local ? F(i.local) : c.local}${i.atv === "prcv" && d != null && !dentro ? " • Você está fora do ponto" : ""}`, true); }
+    }
+    LS.set(chave, ja);
+  };
+  const avisa = (tit, corpo, forte) => {
+    toast(`${tit} – ${corpo}`, forte ? "err" : "ok");
+    if (LS.get("mf_cart_som", true)) { bipCart(forte ? 3 : 2); try { navigator.vibrate && navigator.vibrate(forte ? [400, 150, 400, 150, 400] : [250, 120, 250]); } catch (_) { } }
+    if (document.visibilityState !== "visible" || forte) notificaCart(tit, corpo);
+  };
+  tick(); GPS._cartT = setInterval(tick, 1000);
+}
+
 function ex(s) { return (s && s.extras) || {}; }
 
 /* --------- aba: PRODUTIVIDADE --------- */
