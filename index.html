@@ -4624,49 +4624,74 @@ function textoConsolidado() {
   L.push(linhaS, "", `_${e.rodape || "Bom serviço a todos."}_`);
   return L.join("\n");
 }
-function pdfMapa() {
-  const s = S.srv, e = ex(s), { U, visib, tot } = unidadesMapa(s, S.vtrs);
-  const h = x => esc(x), f2 = n => n2(n || 0);
+async function pdfMapa() {
+  try {
+    await carregaScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+    await carregaScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+  } catch (e) { return toast(e.message, "err"); }
+  const s = S.srv, e = ex(s), { U, visib, tot } = unidadesMapa(s, S.vtrs), { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  // M-1: margens esquerda 3 cm e direita 2 cm; Arial (Helvetica no PDF); assinatura sem negrito e sem traço; numeração a partir da folha 2
+  const W = 210, H = 297, ML = 30, MR = 20, CW = W - ML - MR, X = ML + CW / 2, azul = [29, 79, 145], cinza = [238, 241, 244];
+  const f2 = n => n2(n || 0), txt = (x, o) => idPMs(x || "", { fmt: "txt", ...(o || {}) });
   const fu = S.regs.filter(r => r.tipo === "funcao"), c = contaPostos(S.vtrs); for (const r of fu) { const k = rotPosto(r.dados.posto); c[k] = (c[k] || 0) + 1; }
-  const inc = tipo => { const r = S.regs.filter(x => x.tipo === tipo); return r.length ? r.map(x => `${dPM(x.dados, { fmt: "html" })}${x.dados.opm ? ", " + h(N(x.dados.opm)) : ""}${x.dados.atraso ? ", " + h(x.dados.atraso) : ""}${tipo === "dispensa" && x.dados.obs ? ", " + h(F(x.dados.obs).toLocaleLowerCase("pt-BR")) : ""}`).join("; ").replace(/ {2,}/g, " ") : "Sem alteração."; };
-  const temPrev = U.some(u => u.prev != null);
-  const linhas = U.filter(u => u.vtrOrd + u.vtrSeg || u.prev != null).map(u => `<tr><td>${h(N(u.nome))}</td><td>${u.ssa ? idPM(u.ssa.posto, u.ssa.nome, "", { fmt: "html" }) : "–"}</td><td class="c">${u.ssa && u.ssa.ci ? h(u.ssa.ci) : "–"}</td>${temPrev ? `<td class="c">${u.prev != null ? f2(u.prev) : "–"}</td>` : ""}<td class="c">${f2(u.vtrOrd)}</td><td class="c">${f2(u.vtrSeg)}</td><td class="c b ${u.prev && u.vtrOrd + u.vtrSeg < u.prev ? "neg" : ""}">${f2(u.vtrOrd + u.vtrSeg)}</td><td class="c">${f2(u.pmOrd)}</td><td class="c">${f2(u.pmSeg)}</td><td class="c b">${f2(u.pmOrd + u.pmSeg)}</td></tr>`).join("");
-  const vis = visib ? `<tr><td>Op. Visibilidade</td><td>–</td><td class="c">–</td>${temPrev ? `<td class="c">–</td>` : ""}<td class="c">–</td><td class="c">–</td><td class="c b">${f2(visib.vtr)}</td><td class="c">–</td><td class="c">–</td><td class="c b">${f2(visib.pm)}</td></tr>` : "";
-  const tv = tot.vtrOrd + tot.vtrSeg + (visib ? visib.vtr : 0), tp = tot.pmOrd + tot.pmSeg + (visib ? visib.pm : 0);
-  const anexo = U.flatMap(u => u.vtrs.map(v => ({ u, v }))).map(({ u, v }) => `<tr><td class="b">${h(nomeVtr(v))}</td><td>${h(N(v.opm || u.nome))}</td><td>${h(N(v.setor || "–"))}</td><td>${(v.integrantes || []).map(i => `${i.cmt ? "Cmt: " : ""}${iPM(i, { fmt: "html" })}`).join("<br>")}</td></tr>`).join("");
+  const inc = tipo => { const r = S.regs.filter(x => x.tipo === tipo); return r.length ? r.map(x => `${dPM(x.dados, { fmt: "txt" })}${x.dados.opm ? ", " + N(x.dados.opm) : ""}${x.dados.atraso ? ", " + x.dados.atraso : ""}${tipo === "dispensa" && x.dados.obs ? ", " + F(x.dados.obs).toLocaleLowerCase("pt-BR") : ""}`).join("; ").replace(/ {2,}/g, " ") + "." : "sem alteração."; };
   const CPA_EXT = { "CPA SUL": "COMANDO DE POLICIAMENTO DE ÁREA SUL", "CPA NORTE": "COMANDO DE POLICIAMENTO DE ÁREA NORTE", "CPA LESTE": "COMANDO DE POLICIAMENTO DE ÁREA LESTE", "CPA OESTE": "COMANDO DE POLICIAMENTO DE ÁREA OESTE" };
-  const cabCaps = h(e.cabecalho ? up(e.cabecalho).split("\n").filter(Boolean).join(" – ") : (CPA_EXT[up(s.cpa_resp)] || up(s.cpa_resp || "")));
-  const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Mapa da Força – ${h(N(s.operacao))} – ${h(fmtData(s.data))}</title>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=IBM+Plex+Sans+Condensed:wght@600;700&display=swap" rel="stylesheet">
-<style>@page{size:A4;margin:22mm 20mm 18mm 30mm}*{box-sizing:border-box}body{font:10pt/1.35 Arial,Helvetica,sans-serif;color:#17212b;margin:0}
-header{text-align:center;border-bottom:1.5px solid #1d4f91;padding-bottom:6px;margin-bottom:8px}header .org{font-weight:700;font-size:11pt;letter-spacing:.02em}header .sub{font-size:9.5pt;color:#4c5865}
-h1{font-family:Arial,sans-serif;font-size:14pt;margin:6px 0 0;letter-spacing:.04em}h2{font-size:10pt;margin:12px 0 5px;color:#1d4f91;text-transform:uppercase;letter-spacing:.03em}
-.info{display:grid;grid-template-columns:1fr 1fr;gap:3px 24px;font-size:9.5pt}.info b{color:#4c5865;font-weight:600}
-table{width:100%;border-collapse:collapse;font-size:8.5pt}th,td{border:1px solid #c4ccd6;padding:2.5px 5px;vertical-align:top}th{background:#eef1f4;font-weight:600;text-align:left}
-.c{text-align:center}.b{font-weight:700}.neg{color:#bf3329}tfoot td{background:#e5edf7;font-weight:700}.alt p{margin:3px 0}.alt b{font-weight:600}
-.ass{margin-top:40px;break-inside:avoid;text-align:center}footer{margin-top:18px;font-size:8pt;color:#7a8591;text-align:center}
-.quebra{break-before:page}</style></head><body>
-<header><div class="org">GOVERNO DO ESTADO DO AMAZONAS<br>POLÍCIA MILITAR DO AMAZONAS<br>COMANDO DE POLICIAMENTO METROPOLITANO</div><div class="org">${cabCaps}</div><h1>MAPA DA FORÇA</h1><div class="sub">${e.tipo === "ordinario" ? h(N(s.operacao)) : "Operação " + h(N(s.operacao))}</div></header>
-<h2>1 Informações do serviço</h2><div class="info">
-<div><b>Data:</b> ${h(fmtDataT(s.data))}</div><div><b>Turno:</b> ${h(N(s.turno))}${s.horario ? ", " + h(N(s.horario)) : ""}</div>
-${s.pr ? `<div><b>Ponto de reunião:</b> ${h(N(s.pr))}</div>` : ""}${s.cpa_resp ? `<div><b>CPA responsável:</b> ${h(N(s.cpa_resp))}</div>` : ""}
-${s.coord ? `<div><b>Coordenador:</b> ${idPMs(s.coord, { fmt: "html" })}</div>` : ""}${s.cmt_operacao ? `<div><b>Comandante da operação:</b> ${idPMs(s.cmt_operacao, { fmt: "html" })}</div>` : ""}
-${s.cpo ? `<div><b>CPO/SA:</b> ${idPMs(s.cpo, { fmt: "html" })}</div>` : ""}${e.tel_func ? `<div><b>Telefone de plantão:</b> ${h(e.tel_func)}</div>` : ""}
-<div><b>Emitido em:</b> ${h(new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }))}</div></div>
-<h2>2 Distribuição do efetivo e das viaturas</h2>
-<table><thead><tr><th>Unidade</th><th>Supervisor (SSA)</th><th class="c">CI</th>${temPrev ? `<th class="c">VTR prev.</th>` : ""}<th class="c">VTR ord.</th><th class="c">VTR seg.</th><th class="c">VTR total</th><th class="c">PM ord.</th><th class="c">PM seg.</th><th class="c">PM total</th></tr></thead>
-<tbody>${linhas}${vis}</tbody><tfoot><tr><td colspan="3">Total geral</td>${temPrev ? `<td class="c">${f2(tot.prev)}</td>` : ""}<td class="c">${f2(tot.vtrOrd)}</td><td class="c">${f2(tot.vtrSeg)}</td><td class="c">${f2(tv)}</td><td class="c">${f2(tot.pmOrd)}</td><td class="c">${f2(tot.pmSeg)}</td><td class="c">${f2(tp)}</td></tr></tfoot></table>
-<p style="font-size:9pt;margin:6px 0 0"><b>Efetivo por posto e graduação:</b> ${ORD_POSTO.filter(k => c[k]).map(k => `${postoT(k)} ${n2(c[k])}`).join("; ") || "–"}${fu.length ? `. Funções fora de viatura: ${n2(fu.length)}.` : "."}</p>
-<h2>3 Alterações</h2><div class="alt"><p><b>Faltas:</b> ${inc("falta")}</p><p><b>Atrasos:</b> ${inc("atraso")}</p><p><b>Dispensas:</b> ${inc("dispensa")}</p>
-${S.regs.some(r => r.tipo === "nao_montada") ? `<p><b>VTR não montadas:</b> ${h(S.regs.filter(r => r.tipo === "nao_montada").map(r => `${r.dados.prefixo} (${F(r.dados.motivo).toLocaleLowerCase("pt-BR")})`).join("; "))}</p>` : ""}
-${U.some(u => u.prev && u.vtrOrd + u.vtrSeg < u.prev) ? `<p><b>Pendentes do previsto:</b> ${h(U.filter(u => u.prev && u.vtrOrd + u.vtrSeg < u.prev).map(u => `${N(u.nome)} (${n2(u.vtrOrd + u.vtrSeg)} de ${n2(u.prev)})`).join("; "))}</p>` : ""}
-${s.info ? `<p><b>Observações:</b> ${h(F(s.info))}</p>` : ""}</div>
-<div class="ass">${esc(idPMs(s.cmt_operacao || s.cpo || "", { fmt: "txt" }).replace(/\s*\(\d+\)$/, ""))}<br>${s.cmt_operacao ? "Comandante da Operação" : "CPO/SA"}</div>
-${anexo ? `<div class="quebra"></div><h2>Anexo – Composição das guarnições</h2><table><thead><tr><th>Viatura</th><th>OPM</th><th>Setor</th><th>Integrantes</th></tr></thead><tbody>${anexo}</tbody></table>` : ""}
-<footer>Mapa da Força – documento gerado pelo sistema em ${h(new Date().toLocaleString("pt-BR"))}</footer>
-<script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`;
-  const w = window.open("", "_blank"); if (!w) return toast("Permita pop-ups para gerar o PDF.", "err");
-  w.document.open(); w.document.write(html); w.document.close();
+  const setor = e.cabecalho ? up(e.cabecalho).split("\n").filter(Boolean).join(" – ") : (CPA_EXT[up(s.cpa_resp)] || up(s.cpa_resp || ""));
+  const base = { theme: "grid", margin: { left: ML, right: MR }, styles: { font: "helvetica", fontSize: 8, cellPadding: 1.1, lineColor: [170, 178, 188], lineWidth: 0.15, textColor: 20, valign: "middle" }, headStyles: { fillColor: cinza, textColor: 20, fontStyle: "bold", halign: "center" } };
+  let y = 14;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
+  ["GOVERNO DO ESTADO DO AMAZONAS", "POLÍCIA MILITAR DO AMAZONAS", "COMANDO DE POLICIAMENTO METROPOLITANO", setor].filter(Boolean).forEach(t => { doc.text(t, X, y, { align: "center" }); y += 4.2; });
+  y += 2.5; doc.setFontSize(13); doc.text("MAPA DA FORÇA", X, y, { align: "center" });
+  y += 5; doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.text((e.tipo === "ordinario" ? "" : "Operação ") + N(s.operacao), X, y, { align: "center" });
+  y += 3; doc.setDrawColor(...azul); doc.setLineWidth(0.4); doc.line(ML, y, W - MR, y); doc.setDrawColor(0);
+  const sec = t => { y = (doc.lastAutoTable && doc.lastAutoTable.finalY > y ? doc.lastAutoTable.finalY : y) + 5; if (y > H - 30) { doc.addPage(); y = 20; } doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(...azul); doc.text(t, ML, y); doc.setTextColor(20); y += 1.5; };
+  sec("1 INFORMAÇÕES DO SERVIÇO");
+  const info = [["Data", fmtDataT(s.data)], ["Turno", `${N(s.turno)}${s.horario ? ", " + N(s.horario) : ""}`], s.pr && ["Ponto de reunião", N(s.pr)], s.cpa_resp && ["CPA responsável", N(s.cpa_resp)],
+    s.coord && ["Coordenador", txt(s.coord)], s.cmt_operacao && ["Comandante da operação", txt(s.cmt_operacao)], s.cpo && ["CPO/SA", txt(s.cpo)], e.tel_func && ["Telefone de plantão", e.tel_func],
+    ["Emitido em", `${fmtDataT(hoje())}, às ${hmin(hhmm(new Date()))}`]].filter(Boolean);
+  doc.autoTable({ ...base, theme: "plain", startY: y, body: info, styles: { ...base.styles, fontSize: 9, cellPadding: 0.7, lineWidth: 0 }, columnStyles: { 0: { fontStyle: "bold", cellWidth: 42, textColor: [76, 88, 101] } } });
+  sec("2 DISTRIBUIÇÃO DO EFETIVO E DAS VIATURAS");
+  const temPrev = U.some(u => u.prev != null), rows = U.filter(u => u.vtrOrd + u.vtrSeg || u.prev != null);
+  const head = ["Unidade", "Supervisor (SSA)", ...(temPrev ? ["VTR prev."] : []), "VTR ord.", "VTR seg.", "VTR total", "PM ord.", "PM seg.", "PM total"];
+  const body = rows.map(u => [N(u.nome), u.ssa ? dPM(u.ssa, { fmt: "txt" }) : "–", ...(temPrev ? [u.prev != null ? f2(u.prev) : "–"] : []), f2(u.vtrOrd), f2(u.vtrSeg), f2(u.vtrOrd + u.vtrSeg), f2(u.pmOrd), f2(u.pmSeg), f2(u.pmOrd + u.pmSeg)]);
+  if (visib) body.push(["Op. Visibilidade", "–", ...(temPrev ? ["–"] : []), "–", "–", f2(visib.vtr), "–", "–", f2(visib.pm)]);
+  const tv = tot.vtrOrd + tot.vtrSeg + (visib ? visib.vtr : 0), tp = tot.pmOrd + tot.pmSeg + (visib ? visib.pm : 0);
+  body.push(["Total geral", "", ...(temPrev ? [f2(tot.prev)] : []), f2(tot.vtrOrd), f2(tot.vtrSeg), f2(tv), f2(tot.pmOrd), f2(tot.pmSeg), f2(tp)]);
+  const iTot = head.indexOf("VTR total");
+  doc.autoTable({ ...base, startY: y, head: [head], body, columnStyles: { 0: { cellWidth: 30 }, 1: { cellWidth: 40 } },
+    didParseCell: d => { if (d.section !== "body") return; if (d.column.index >= 2) d.cell.styles.halign = "center"; if ([iTot, head.length - 1].includes(d.column.index)) d.cell.styles.fontStyle = "bold";
+      const u = rows[d.row.index]; if (d.column.index === iTot && u && u.prev && u.vtrOrd + u.vtrSeg < u.prev) d.cell.styles.textColor = [191, 51, 41];
+      if (d.row.index === body.length - 1) { d.cell.styles.fontStyle = "bold"; d.cell.styles.fillColor = [229, 237, 247]; } } });
+  y = doc.lastAutoTable.finalY + 4; doc.setFontSize(8.5);
+  const pg = `Efetivo por posto e graduação: ${ORD_POSTO.filter(k => c[k]).map(k => `${postoT(k)} ${n2(c[k])}`).join("; ") || "–"}${fu.length ? `. Funções fora de viatura: ${n2(fu.length)}` : ""}.`;
+  doc.setFont("helvetica", "normal"); doc.text(doc.splitTextToSize(pg, CW), ML, y);
+  y += 3;
+  sec("3 ALTERAÇÕES");
+  const alt = [["Faltas", inc("falta")], ["Atrasos", inc("atraso")], ["Dispensas", inc("dispensa")]];
+  const nm = S.regs.filter(r => r.tipo === "nao_montada"); if (nm.length) alt.push(["VTR não montadas", nm.map(r => `${r.dados.prefixo} (${F(r.dados.motivo).toLocaleLowerCase("pt-BR")})`).join("; ") + "."]);
+  const pend = U.filter(u => u.prev && u.vtrOrd + u.vtrSeg < u.prev).map(u => `${N(u.nome)} (${n2(u.vtrOrd + u.vtrSeg)} de ${n2(u.prev)})`);
+  if (pend.length) alt.push(["Pendentes do previsto", pend.join("; ") + "."]);
+  if (s.info) alt.push(["Observações", F(s.info)]);
+  doc.autoTable({ ...base, theme: "plain", startY: y, body: alt, styles: { ...base.styles, fontSize: 8.5, cellPadding: 0.8, lineWidth: 0 }, columnStyles: { 0: { fontStyle: "bold", cellWidth: 36 } } });
+  // assinatura (M-1 2.5.9): centralizada, sem negrito e sem traço; nunca sozinha numa folha
+  const meses = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"], hj = new Date();
+  y = doc.lastAutoTable.finalY + 8;
+  if (y + 26 > H - 15) { y = H - 15 - 26; if (doc.lastAutoTable.finalY + 4 > y) { doc.addPage(); y = 30; } }
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
+  doc.text(`Manaus, ${hj.getDate() === 1 ? "1º" : hj.getDate()} de ${meses[hj.getMonth()]} de ${hj.getFullYear()}.`, X, y, { align: "center" });
+  y += 16; doc.text(txt(s.cmt_operacao || s.cpo || "").replace(/\s*\(\d+\)$/, ""), X, y, { align: "center" });
+  doc.text(s.cmt_operacao ? "Comandante da Operação" : "CPO/SA", X, y + 4.5, { align: "center" });
+  // anexo
+  const an = U.flatMap(u => u.vtrs.map(v => [nomeVtr(v), N(v.opm || u.nome), N(v.setor || "–"), (v.integrantes || []).map(i => (i.cmt ? "Cmt: " : "") + iPM(i, { fmt: "txt" })).join("\n")]));
+  if (an.length) {
+    doc.addPage(); y = 20; doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text("ANEXO A – COMPOSIÇÃO DAS GUARNIÇÕES", X, y, { align: "center" });
+    doc.autoTable({ ...base, startY: y + 4, head: [["Viatura", "OPM", "Setor", "Integrantes"]], body: an, columnStyles: { 0: { cellWidth: 20, fontStyle: "bold" }, 1: { cellWidth: 26 }, 2: { cellWidth: 36 } }, styles: { ...base.styles, valign: "top" } });
+  }
+  const np = doc.getNumberOfPages(), ref = `Mapa da Força – ${N(s.operacao)}, ${fmtData(s.data).replace(/\s*\(.*\)/, "")}`;
+  for (let i = 2; i <= np; i++) { doc.setPage(i); doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(110); doc.text(`(Fl ${i} do ${ref})`, ML, 12); doc.text(String(i), W - MR, H - 10, { align: "right" }); doc.setTextColor(20); }
+  const nome = `Mapa_da_Forca_${(s.operacao || "servico").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "_")}_${s.data}.pdf`;
+  doc.save(nome); toast("PDF do mapa da força salvo.", "ok");
 }
 
 /* --------- relatório oficial do CPM em PDF (modelo do anexo da O.Op) --------- */
