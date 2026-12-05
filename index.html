@@ -2863,8 +2863,21 @@ const SV_CODIGOS = [
   ["SV/19", "Substituição da guarnição", "indisp", "pausa"], ["SV/20", "Substituição da viatura PM", "indisp", "pausa"], ["SV/21", "Troca de pneus", "indisp", "pausa"],
   ["SV/22", "Recolhimento de viatura PM", "indisp", "pausa"], ["SV/23", "Serviço da OPM", "ocupado", ""], ["SV/24", "Averiguação", "ocupado", "ocorr"], ["SV/25", "Ronda", "livre", ""]
 ].map(([c, d, t, m]) => ({ c, d, t, m }));
+/* até 2 códigos simultâneos (ex.: "SV/24 SV/25"); prevalece o mais restritivo */
+const MAX_CODS = 2;
+function codsDe(st) { return String(st || "").trim().split(/[\s+,;]+/).filter(Boolean); }
 function codInfo(servico, c) {
+  const cs = codsDe(c);
+  if (cs.length > 1) {
+    const it = cs.map(x => codInfo1(servico, x)), ord = { indisp: 3, ocupado: 2, neutro: 1, livre: 0 };
+    return { c: cs.join(" "), d: it.map(x => x.d || x.c).join(" + "), t: it.reduce((a, b) => (ord[b.t] || 0) > (ord[a.t] || 0) ? b : a).t, m: it.some(x => x.m === "ocorr") ? "ocorr" : it.some(x => x.m === "pausa") ? "pausa" : "" };
+  }
+  return codInfo1(servico, cs[0] || "");
+}
+function codInfo1(servico, c) {
   const l = servico && servico.codigos && !servico.codigos.some(x => /^1\/\d$/.test(String(x.c))) ? servico.codigos : [];
+  const sv = SV_CODIGOS.find(x => x.c === up(c)), x = l.find(x => x.c === c);
+  if (x) return { ...x, m: x.m !== undefined ? x.m : (sv ? sv.m : "") };
   return l.find(x => x.c === c) || SV_CODIGOS.find(x => x.c === up(c)) || { c, d: "", t: c ? "neutro" : "" };
 }
 const PROD_GRUPOS = [
@@ -3648,20 +3661,29 @@ async function telaMinhaVtr(app, token) {
 /* --------- folha de status (PM e comando) --------- */
 function sheetStatus(srv, v, who, done) {
   const cods = codsServico(srv);
-  let sel = v.status || "";
+  let sel = codsDe(v.status).slice(0, MAX_CODS);
   const sh = openModal(`<div class="sh"><h2>${esc(nomeVtr(v))} — status</h2><button class="ib" data-x>${ic("x")}</button></div>
-    <div class="codes sv" id="cds">${cods.map(c => `<button type="button" class="code ${c.t || "neutro"} ${c.c === sel ? "on" : ""}" data-c="${esc(c.c)}"><b>${esc(c.c)}</b>${c.d ? `<small>${esc(c.d)}</small>` : ""}</button>`).join("")}</div>
+    <div class="tiny" id="selCods" style="margin-bottom:8px">${sel.length ? "Selecionado: " + sel.map(x => `${esc(x)} (${esc(codInfo1(srv, x).d)})`).join(" + ") : "Toque em até 2 códigos."}</div>
+    <div class="codes sv" id="cds">${cods.map(c => `<button type="button" class="code ${c.t || "neutro"} ${sel.includes(c.c) ? "on" : ""}" data-c="${esc(c.c)}"><b>${esc(c.c)}</b>${c.d ? `<small>${esc(c.d)}</small>` : ""}</button>`).join("")}</div>
     <label class="f mt2">QTH (local) / observação</label>
     <input id="stObs" class="up" maxlength="160" placeholder="Ex.: DESLOCANDO PARA DIP / ORLA" value="${esc(F(v.status_obs || ""))}">
     ${(srv.setores || []).length ? `<div class="chips mt">${srv.setores.map(x => `<button type="button" class="chip" data-s="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}
     <div class="row mt2"><button class="btn sp" data-x>Cancelar</button><button class="btn gold sp" id="stOk">${ic("check")} Confirmar</button></div>`);
-  const escolhe = e => { const b = e.target.closest("[data-c]"); if (!b) return; sel = b.dataset.c; $$(".code", sh).forEach(x => x.classList.toggle("on", x === b)); };
+  const escolhe = e => {
+    const b = e.target.closest("[data-c]"); if (!b) return; const c = b.dataset.c;
+    if (sel.includes(c)) sel = sel.filter(x => x !== c);
+    else if (sel.length < MAX_CODS) sel = [...sel, c];
+    else sel = [sel[1], c];
+    $$(".code", sh).forEach(x => x.classList.toggle("on", sel.includes(x.dataset.c)));
+    const h = $("#selCods", sh); if (h) h.textContent = sel.length ? "Selecionado: " + sel.map(x => `${x} (${codInfo1(srv, x).d})`).join(" + ") : "Toque em até 2 códigos.";
+  };
   $("#cds", sh).onclick = escolhe;
   $$(".chip", sh).forEach(ch => ch.onclick = () => { $("#stObs", sh).value = ch.dataset.s; });
   $("#stOk", sh).onclick = async () => {
-    if (!sel) return toast("Escolha um código.", "err");
+    if (!sel.length) return toast("Escolha ao menos um código.", "err");
+    const cod = [...sel].sort((a, b) => (parseInt(a.split("/")[1]) || 0) - (parseInt(b.split("/")[1]) || 0)).join(" ");
     const bt = $("#stOk", sh); bt.disabled = true;
-    try { await S.api.setStatus({ viatura: who.viatura, token: who.token, codigo: sel, obs: up($("#stObs", sh).value) }); closeModal(); toast(`${nomeVtr(v)} → ${sel}`, "ok"); done && done(); }
+    try { await S.api.setStatus({ viatura: who.viatura, token: who.token, codigo: cod, obs: up($("#stObs", sh).value) }); closeModal(); toast(`${nomeVtr(v)} → ${cod}`, "ok"); done && done(); }
     catch (e) { toast(errMsg(e), "err"); bt.disabled = false; }
   };
 }
@@ -4451,9 +4473,9 @@ function estadoVtrMapa(s, v, regs) {
   if (!v.pos_em || minDesde(v.pos_em) > 10) return "off";
   const pf = limpaPrefixo(v.prefixo);
   const emOc = (regs || []).some(r => r.tipo === "ocorrencia" && (r.dados.vtrs || []).some(x => limpaPrefixo(x) === pf) && (r.dados.ciops_and || r.dados.bo_and || r.dados.andamento) && minDesde(r.criado_em || r.dados.em) < 240);
-  const sv = SV_CODIGOS.find(x => x.c === up(v.status));
-  if (emOc || (sv && sv.m === "ocorr")) return "ocorr";
-  if (sv && sv.m === "pausa") return "pausa";
+  const sv = codInfo(s, v.status);
+  if (emOc || sv.m === "ocorr") return "ocorr";
+  if (sv.m === "pausa") return "pausa";
   if (v.parado_desde && minDesde(v.parado_desde) > 15) return "parada";
   return "on";
 }
