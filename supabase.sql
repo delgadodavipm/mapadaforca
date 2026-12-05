@@ -652,3 +652,23 @@ grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 revoke all on public.admin_autorizado from anon, authenticated;
 grant usage, select on all sequences in schema public to authenticated;
+
+-- recuperar o link da VTR: CI + telefone de um integrante (os dois precisam bater)
+create or replace function public.pub_recupera(p_codigo text, p_ci text, p_tel text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare s public.servicos;
+  m text := regexp_replace(coalesce(p_ci,''), '[^0-9]', '', 'g');
+  t text := right(regexp_replace(coalesce(p_tel,''), '[^0-9]', '', 'g'), 9);
+begin
+  select * into s from public.servicos where codigo = upper(trim(p_codigo));
+  if not found or s.estado = 'encerrado' then raise exception 'Serviço não encontrado ou encerrado.'; end if;
+  if length(m) < 3 or length(t) < 8 then raise exception 'Informe a CI e o telefone.'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('token', v.token, 'prefixo', v.prefixo, 'tipo', v.tipo, 'opm', v.opm))
+    from public.viaturas v
+    where v.servico_id = s.id and exists (
+      select 1 from jsonb_array_elements(v.integrantes) i
+      where regexp_replace(coalesce(i->>'matricula',''), '[^0-9]', '', 'g') = m
+        and right(regexp_replace(coalesce(i->>'telefone',''), '[^0-9]', '', 'g'), 9) = t)), '[]'::jsonb);
+end $$;
+revoke all on function public.pub_recupera(text, text, text) from public;
+grant execute on function public.pub_recupera(text, text, text) to anon, authenticated;

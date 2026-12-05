@@ -2741,7 +2741,8 @@ async function copiar(txt) {
     ta.remove();
   }
 }
-function whats(txt) { window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank", "noopener"); }
+function whats(txt, tel) { const d = digits(tel || ""); window.open("https://wa.me/" + (d ? (d.length <= 11 ? "55" + d : d) : "") + "?text=" + encodeURIComponent(txt), "_blank", "noopener"); }
+function textoLinkVtr(v, s) { return `Link da ${nomeVtr(v)} – Operação ${up(s.operacao)} (${fmtData(s.data)}). Use para informar status/destino, localização e produtividade:\n${baseUrl()}?t=${v.token}`; }
 function baseUrl() { return location.origin + location.pathname; }
 
 /* ============================== ÍCONES ============================== */
@@ -3152,6 +3153,7 @@ function apiSupabase(url, key) {
     async buscaNome(c, q) { return chk(await sb.rpc("pub_busca_nome", { p_codigo: c || "", p_q: q })); },
     async pubSubmit(c, d) { return chk(await sb.rpc("pub_submit", { p_codigo: c, p_dados: normVtr(d) })); },
     async pubGet(t) { return chk(await sb.rpc("pub_get", { p_token: t })); },
+    async pubRecupera(c, ci, tel) { return chk(await sb.rpc("pub_recupera", { p_codigo: c, p_ci: ci, p_tel: tel })); },
     async pubUpdate(t, d) { const n = normVtr(d); delete n.setor_fixo; delete n.substituicoes; delete n.gps_off; return chk(await sb.rpc("pub_update", { p_token: t, p_dados: n })); },
     async pubProd(t, d) { return chk(await sb.rpc("pub_prod", { p_token: t, p_dados: d })); },
     async saveProdVtr(id, d) { return chk(await sb.from("viaturas").update({ produtividade: d }).eq("id", id).select().single()); },
@@ -3306,6 +3308,11 @@ function apiDemo() {
       const v = { ...n, id: uid(), servico_id: s.id, status: "", status_obs: "", status_em: null, ordem: 0, origem: "publico", token: uid(), criado_em: now(), atualizado_em: now() };
       d.viaturas.push(v); d.eventos.push({ id: evId(), servico_id: s.id, viatura_id: v.id, codigo: "CADASTRO", obs: "Cadastrada pela guarnição", autor: "GU " + v.prefixo, em: now() });
       save(d); return { id: v.id, token: v.token };
+    },
+    async pubRecupera(c, ci, tel) {
+      const d = D(); const s = d.servicos.find(x => x.codigo === up(c)); if (!s || s.estado === "encerrado") err("Serviço não encontrado ou encerrado.");
+      const m = digits(ci), t = digits(tel).slice(-9); if (m.length < 3 || t.length < 8) err("Informe a CI e o telefone.");
+      return d.viaturas.filter(v => v.servico_id === s.id && (v.integrantes || []).some(i => digits(i.matricula) === m && digits(i.telefone).slice(-9) === t)).map(v => ({ token: v.token, prefixo: v.prefixo, tipo: v.tipo, opm: v.opm }));
     },
     async pubGet(t) { const d = D(); const v = d.viaturas.find(x => x.token === t); if (!v) err("Cadastro não encontrado (pode ter sido removido pelo comando)."); const s = d.servicos.find(x => x.id === v.servico_id); if (s.estado === "encerrado") err("Serviço encerrado."); const vv = { ...v }; delete vv.token; return { servico: srvPub(s), viatura: vv }; },
     async pubUpdate(t, raw) {
@@ -3466,16 +3473,19 @@ async function telaCodigo(app, codigo) {
   LS.set("mf_ultimo_cod", srv.codigo);
   if (srv.estado !== "aberto") {
     app.innerHTML = `<div class="wrap narrow">${cardServicoPub(srv)}<div class="card"><h3>${ic("lock")} Preenchimento fechado</h3>
-      <p>O comando ainda não abriu ou já encerrou o preenchimento. Se você já cadastrou sua VTR, abra o seu link de edição.</p>
-      <a class="btn" href="#/">Início</a></div></div>`;
+      <p>O comando ainda não abriu ou já encerrou o preenchimento. Se você já cadastrou sua VTR, abra o link dela ou recupere pela CI e pelo telefone.</p>
+      <div class="row"><button class="btn gold" id="btRec">${ic("link")} Já cadastrei: recuperar meu link</button><a class="btn" href="#/">Início</a></div></div></div>`;
+    $("#btRec").onclick = () => formRecupera(srv);
     return;
   }
   const rid = "novo_" + srv.codigo, rr = RASC.get(rid);
   app.innerHTML = `<div class="wrap narrow">${cardServicoPub(srv)}
+    <button type="button" class="btn blk" id="btRec" style="margin-bottom:10px">${ic("link")} Já cadastrei minha VTR: recuperar o link</button>
     <form id="fv">${rr ? avisoRascunho(rr) : ""}${formVtr(rr ? rr.d : {}, srv, false)}
     <div class="card"><p class="tiny" style="margin:0 0 10px">Ao enviar, você confirma que os dados estão corretos. Eles serão vistos apenas pelo comando da operação.</p>
     <button class="btn gold blk" id="btEnv">${ic("check")} Enviar cadastro da viatura</button><div class="rascSt">${rr ? "" : "O preenchimento é salvo neste aparelho automaticamente."}</div></div></form></div>`;
   ligaFormVtr($("#fv"), srv, { publico: true, codigo: srv.codigo });
+  $("#btRec").onclick = () => formRecupera(srv);
   const ra = autoRascunho($("#fv"), rid, lerFormVtr, { tit: "Cadastro da VTR – " + N(up(srv.operacao)), href: "#/gu/" + srv.codigo });
   const dsc = $("[data-descarta]", app); if (dsc) dsc.onclick = async () => { if (!(await confirma("Descartar o preenchimento salvo e começar do zero?", "Descartar"))) return; ra.limpa(); telaCodigo(app, srv.codigo); };
   $("#fv").onsubmit = async e => {
@@ -3487,6 +3497,29 @@ async function telaCodigo(app, codigo) {
       ra.limpa();
       minhas.add({ token: r.token, prefixo: limpaPrefixo(d.prefixo), nome: nomeVtr(normVtr(d)), operacao: srv.operacao, data: srv.data });
       telaEnviado(app, r.token, srv, d);
+    } catch (er) { toast(errMsg(er), "err"); bt.disabled = false; }
+  };
+}
+/* recuperar o link da VTR pela CI + telefone cadastrados */
+function formRecupera(srv) {
+  const sh = openModal(`<div class="sh"><h2>Recuperar o link da VTR</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <p class="tiny" style="margin-top:-4px">Informe a CI e o telefone de um policial da guarnição, os mesmos usados no cadastro.</p>
+    <form id="frc" class="grid">
+      <div><label class="f">CI</label><input name="ci" data-num="digitos" maxlength="8" inputmode="numeric" autocomplete="off" required></div>
+      <div><label class="f">Telefone (WhatsApp)</label><input name="tel" type="tel" inputmode="tel" placeholder="(92) 99999-9999" autocomplete="off" required></div>
+      <button class="btn gold blk">${ic("link")} Recuperar meu link</button>
+      <div id="rcRes"></div>
+    </form>`);
+  const f = $("#frc", sh); f.tel.oninput = () => maskTel(f.tel); f.ci.focus();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const bt = $("button.gold", f); bt.disabled = true;
+    try {
+      const l = await S.api.pubRecupera(srv.codigo, f.ci.value, f.tel.value) || [];
+      if (!l.length) { $("#rcRes", f).innerHTML = `<div class="alert">${ic("alert")} Nenhuma viatura encontrada com essa CI e esse telefone. Confira os números ou peça ao comando para reenviar o link.</div>`; bt.disabled = false; return; }
+      for (const v of l) minhas.add({ token: v.token, prefixo: v.prefixo, nome: nomeVtr(v), operacao: srv.operacao, data: srv.data });
+      if (l.length === 1) { closeModal(); toast("Link recuperado e salvo neste aparelho.", "ok"); ir("v/" + l[0].token); return; }
+      $("#rcRes", f).innerHTML = `<div class="grid">${l.map(v => `<a class="btn" href="#/v/${esc(v.token)}" data-x>${esc(nomeVtr(v))} • ${esc(N(v.opm))}</a>`).join("")}</div>`;
     } catch (er) { toast(errMsg(er), "err"); bt.disabled = false; }
   };
 }
@@ -4085,6 +4118,7 @@ function abaVtr(el) {
     if (b.dataset.a === "ed") editarVtrStaff(v);
     if (b.dataset.a === "setor") definirSetor([v]);
     if (b.dataset.a === "subst") substituirVtr(v);
+    if (b.dataset.a === "link") { const c = cmtDe(v); whats(textoLinkVtr(v, S.srv), c && c.telefone); if (!(c && c.telefone)) toast("Comandante sem telefone: escolha o contato no WhatsApp.", "ok"); }
     if (b.dataset.a === "gps") (async () => { try { await S.api.saveViatura({ ...v, gps_off: !v.gps_off, id: v.id, servico_id: S.srv.id }); toast(v.gps_off ? `Localização da ${nomeVtr(v)} reativada.` : `Localização da ${nomeVtr(v)} encerrada.`, "ok"); carregaServico(true); } catch (er) { toast(errMsg(er), "err"); } })();
   };
   const ds = $("#distSet", el); if (ds) ds.onclick = () => definirSetor(S.vtrs);
@@ -4155,7 +4189,7 @@ function cardVtr(v) {
     </div>
     ${v.substituicoes && v.substituicoes.length ? `<div class="tiny">${ic("refresh", 12)} ${esc(textoSubst(v))}</div>` : ""}
     ${v.obs ? `<div class="tiny">📝 ${esc(F(v.obs))}</div>` : ""}
-    <div class="row" style="gap:6px;margin:6px 0 2px"><button class="chip" data-a="setor" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.setor ? "Trocar setor" : "Definir setor"}</button><button class="chip" data-a="subst" data-id="${esc(v.id)}">${ic("car", 13)} Substituir VTR</button><button class="chip" data-a="gps" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.gps_off ? "Reativar localização" : "Encerrar localização"}</button></div>
+    <div class="row" style="gap:6px;margin:6px 0 2px"><button class="chip" data-a="setor" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.setor ? "Trocar setor" : "Definir setor"}</button><button class="chip" data-a="subst" data-id="${esc(v.id)}">${ic("car", 13)} Substituir VTR</button>${v.token ? `<button class="chip" data-a="link" data-id="${esc(v.id)}">${ic("wa", 13)} Reenviar link</button>` : ""}<button class="chip" data-a="gps" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.gps_off ? "Reativar localização" : "Encerrar localização"}</button></div>
     ${al.map(([k, m]) => `<div class="alert ${k === "bad" ? "bad" : ""}">${ic("alert")} ${esc(m)}</div>`).join("")}
     <button class="stbtn ${v.status ? ci.t : ""}" data-a="st" data-id="${esc(v.id)}">
       <span class="cd">${esc(v.status || "—")}</span>
@@ -4189,7 +4223,7 @@ function editarVtrStaff(v) {
   const del = $("#del", sh);
   if (del) del.onclick = async () => { if (!(await confirmaDentro(sh, `Excluir ${nomeVtr(v)} deste serviço?`))) return; try { await S.api.delViatura(v.id); closeModal(); toast("Excluída.", "ok"); carregaServico(true); } catch (x) { toast(errMsg(x), "err"); } };
   const lk = $("#lk", sh);
-  if (lk) lk.onclick = () => { const u = baseUrl() + "?t=" + v.token; whats(`Link da ${nomeVtr(v)} – Operação ${up(s.operacao)} (${fmtData(s.data)}). Use para informar status/destino:\n${u}`); };
+  if (lk) lk.onclick = () => { const c = cmtDe(v); whats(textoLinkVtr(v, s), c && c.telefone); };
 }
 function confirmaDentro(sh, msg) {
   return new Promise(res => {
