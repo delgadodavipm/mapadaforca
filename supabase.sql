@@ -296,19 +296,30 @@ language plpgsql stable security definer set search_path = public as $$
 declare q text := upper(trim(translate(coalesce(p_q,''),
   'áàâãäéèêëíìîïóòôõöúùûüçÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ',
   'aaaaaeeeeiiiiooooouuuucAAAAAEEEEIIIIOOOOOUUUUC')));
-  w text; cond text := '';
 begin
   if not public.is_staff() and not exists (select 1 from public.servicos where codigo = upper(trim(p_codigo)) and estado <> 'encerrado') then
     return '[]'::jsonb;
   end if;
   if length(q) < 4 then return '[]'::jsonb; end if;
+  -- 1º: cadastro com CI (boletins); 2º: efetivo do Portal da Transparência (sem CI)
   return coalesce((
-    select jsonb_agg(jsonb_build_object('nome', nome, 'posto', posto, 'lotacao', lotacao))
-    from (
-      select nome, posto, lotacao from public.efetivo e
-      where (select bool_and(e.busca like '%' || x || '%') from unnest(string_to_array(q, ' ')) x where x <> '')
-      order by (e.busca like q || '%') desc, nome
-      limit 8
+    select jsonb_agg(r) from (
+      select * from (
+        select jsonb_build_object('ci', p.matricula, 'nome', p.nome, 'nome_guerra', p.nome_guerra, 'posto', p.posto, 'lotacao', p.opm) r, 0 o, p.nome n
+        from public.policiais p
+        where (select bool_and(upper(translate(p.nome, 'áàâãäéèêëíìîïóòôõöúùûüçÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ', 'aaaaaeeeeiiiiooooouuuucAAAAAEEEEIIIIOOOOOUUUUC')) like '%' || x || '%')
+               from unnest(string_to_array(q, ' ')) x where x <> '')
+        order by p.nome limit 8
+      ) a
+      union all
+      select * from (
+        select jsonb_build_object('ci', '', 'nome', e.nome, 'nome_guerra', '', 'posto', e.posto, 'lotacao', e.lotacao) r, 1 o, e.nome n
+        from public.efetivo e
+        where (select bool_and(e.busca like '%' || x || '%') from unnest(string_to_array(q, ' ')) x where x <> '')
+          and not exists (select 1 from public.policiais p where upper(p.nome) = upper(e.nome))
+        order by e.nome limit 8
+      ) b
+      order by o, n limit 8
     ) t), '[]'::jsonb);
 end $$;
 

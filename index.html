@@ -3265,6 +3265,8 @@ function apiDemo() {
     async pubLookup(c, m) { const p = window.__achaPM ? window.__achaPM(digits(m)) : D().policiais.find(x => x.matricula === digits(m)); return p ? { nome: p.nome_guerra || "", nome_completo: p.nome, posto: p.posto, opm: p.opm || "" } : null; },
     async buscaNome(c, q) {
       const ws = up(q).normalize("NFD").replace(/[̀-ͯ]/g, "").split(/\s+/).filter(Boolean);
+      const pl = ((window.MF_LOCAL || {}).policiais || []).filter(p => ws.every(w => up(p.nome || "").normalize("NFD").replace(/[̀-ͯ]/g, "").includes(w))).slice(0, 8).map(p => ({ ci: p.matricula, nome: p.nome, nome_guerra: p.nome_guerra, posto: p.posto, lotacao: p.opm }));
+      if (pl.length) return pl;
       const base = [["FULANO DE TAL EXEMPLO", "CAP PM", "PM ATIVOS CAPITAL"], ["JOSE DA SILVA EXEMPLO", "SD PM", "PM ATIVOS CAPITAL"], ["MARIA SOUZA EXEMPLO", "3º SGT", "PM ATIVOS INTERIOR"], ["CARLOS PEREIRA EXEMPLO", "CB PM", "PM ATIVOS CAPITAL"]];
       return base.filter(([n]) => ws.every(w => n.includes(w))).map(([nome, posto, lotacao]) => ({ nome, posto, lotacao }));
     },
@@ -3577,7 +3579,7 @@ function ligaFormVtr(form, srv, opt) {
       if (q.length < 4) { box.innerHTML = ""; return; }
       try {
         const l = await S.api.buscaNome(opt.publico ? opt.codigo : null, q) || [];
-        box.innerHTML = l.length ? l.map(p => `<button type="button" data-n="${esc(N(p.nome))}" data-p="${esc(N(p.posto))}">${esc(N(p.nome))}<small>${esc(N(p.posto))}${p.lotacao ? " • " + esc(N(p.lotacao)) : ""}</small></button>`).join("") : `<div class="tiny">Nenhum PM ativo encontrado com esse nome.</div>`;
+        box.innerHTML = l.length ? l.map(p => `<button type="button" data-n="${esc(N(p.nome))}" data-p="${esc(N(p.posto))}" data-ci="${esc(p.ci || "")}" data-g="${esc(p.nome_guerra || "")}" data-o="${esc(p.lotacao || "")}">${esc(N(p.nome))}<small>${esc(N(p.posto))}${p.ci ? " • CI " + esc(p.ci) : ""}${p.lotacao ? " • " + esc(N(p.lotacao)) : ""}</small></button>`).join("") : `<div class="tiny">Nenhum PM ativo encontrado com esse nome.</div>`;
       } catch { box.innerHTML = ""; }
     }, 300);
   });
@@ -3585,7 +3587,19 @@ function ligaFormVtr(form, srv, opt) {
     const bb = e.target.closest("[data-busca]");
     if (bb) { const bx = $(".bnBox", bb.closest(".mem")); bx.classList.toggle("hide"); if (!bx.classList.contains("hide")) $("[data-q]", bx).focus(); return; }
     const sg = e.target.closest(".sug [data-n]");
-    if (sg) { const row = sg.closest(".mem"); marcaCompleto(row, sg.dataset.n, sg.dataset.p); $(".bnBox", row).classList.add("hide"); $(".sug", row).innerHTML = ""; return; }
+    if (sg) {
+      const row = sg.closest(".mem"); $(".bnBox", row).classList.add("hide"); $(".sug", row).innerHTML = "";
+      if (sg.dataset.ci) {
+        // achou no cadastro com CI: preenche a CI e faz o mesmo preenchimento automático da busca pela CI
+        const fm = $('[data-k="matricula"]', row); fm.value = sg.dataset.ci; fm.dispatchEvent(new Event("change", { bubbles: true }));
+        return;
+      }
+      marcaCompleto(row, sg.dataset.n, sg.dataset.p);
+      const fP = $('[data-k="posto"]', row); if (sg.dataset.p) fP.value = up(sg.dataset.p);
+      const fN = $('[data-k="nome"]', row); if (!fN.value) fN.focus();
+      toast("Esse PM não está no cadastro com CI. Confira o nome de guerra e informe a CI.", "ok");
+      return;
+    }
     const rm = e.target.closest(".rm"); if (!rm) return;
     if ($$(".mem", form).length <= 1) return toast("A guarnição precisa de ao menos 1 policial.", "err");
     rm.closest(".mem").remove(); contar();
