@@ -3174,7 +3174,7 @@ function apiSupabase(url, key) {
     onAuth(cb) { sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN" || ev === "SIGNED_OUT") cb(ev); }); },
     async signIn(email, senha) { chk(await sb.auth.signInWithPassword({ email, password: senha })); },
     async signUp(d) {
-      const r = await sb.auth.signUp({ email: d.email, password: d.senha, options: { data: { nome: d.nome, posto: d.posto, matricula: d.matricula, telefone: d.telefone }, emailRedirectTo: baseUrl() } });
+      const r = await sb.auth.signUp({ email: d.email, password: d.senha, options: { data: { nome: d.nome, posto: d.posto, matricula: d.matricula, telefone: d.telefone, ...(d.convite ? { convite: d.convite } : {}) }, emailRedirectTo: baseUrl() } });
       chk(r); return { confirmar: !r.data.session };
     },
     async signOut() { await sb.auth.signOut(); },
@@ -3228,6 +3228,11 @@ function apiSupabase(url, key) {
       return chk(await sb.from("registros").insert({ servico_id: o.servico_id, tipo: o.tipo, dados: o.dados, autor: autorAtual() }).select().single());
     },
     async delRegistro(id) { chk(await sb.from("registros").delete().eq("id", id)); },
+    async listConvAcesso() { return chk(await sb.from("convites_acesso").select("*").order("criado_em", { ascending: false })); },
+    async saveConvAcesso(o) { return chk(await sb.from("convites_acesso").insert(o).select().single()); },
+    async revogaConvAcesso(id) { return chk(await sb.from("convites_acesso").update({ revogado: true }).eq("id", id).select().single()); },
+    async pubConvAcesso(t) { return chk(await sb.rpc("pub_convite_acesso", { p_token: t })); },
+    async aceitaConvAcesso(t, ci) { return chk(await sb.rpc("aceita_convite_acesso", { p_token: t, p_ci: digits(ci) })); },
     async listConvites(sid) { return chk(await sb.from("convites").select("*").eq("servico_id", sid).order("criado_em", { ascending: false })); },
     async saveConvite(o) { return chk(await sb.from("convites").insert(o).select().single()); },
     async revogaConvite(id) { return chk(await sb.from("convites").update({ revogado: true }).eq("id", id).select().single()); },
@@ -3402,6 +3407,11 @@ function apiDemo() {
       const r = { id: Date.now(), servico_id: o.servico_id, tipo: o.tipo, dados: o.dados, autor: "COMANDO", criado_em: now() }; d.registros.push(r); save(d); return r;
     },
     async delRegistro(id) { const d = D(); d.registros = (d.registros || []).filter(r => r.id !== id); save(d); },
+    async listConvAcesso() { return (D().conv_acesso || []).slice().reverse(); },
+    async saveConvAcesso(o) { const d = D(); d.conv_acesso = d.conv_acesso || []; const c = { revogado: false, ...o, id: uid(), token: uid(), criado_em: now(), usado_em: null }; d.conv_acesso.push(c); save(d); return c; },
+    async revogaConvAcesso(id) { const d = D(); const c = (d.conv_acesso || []).find(x => x.id === id); if (c) { c.revogado = true; save(d); } return c; },
+    async pubConvAcesso(t) { const c = (D().conv_acesso || []).find(x => x.token === t); if (!c) err("Convite inválido."); if (c.revogado) err("Convite revogado pelo administrador."); if (c.usado_em) err("Este convite já foi utilizado. Entre com o e-mail e a senha cadastrados."); if (new Date(c.expira_em) < new Date()) err("Convite expirado. Peça um novo ao administrador."); return { posto: c.posto, nome: c.nome, papel: c.papel, expira_em: c.expira_em, telefone: c.telefone }; },
+    async aceitaConvAcesso(t, ci) { const d = D(); const c = (d.conv_acesso || []).find(x => x.token === t); if (!c || digits(ci) !== digits(c.ci)) err("A CI não confere com a do convite."); c.usado_em = now(); save(d); return { ok: true }; },
     async listConvites(sid) { return (D().convites || []).filter(c => c.servico_id === sid).sort((a, b) => b.criado_em.localeCompare(a.criado_em)); },
     async saveConvite(o) { const d = D(); d.convites = d.convites || []; const c = { ver_telefones: true, ver_alvos: false, revogado: false, ...o, id: uid(), token: uid(), criado_em: now(), ultimo_acesso: null }; d.convites.push(c); save(d); return c; },
     async revogaConvite(id) { const d = D(); const c = (d.convites || []).find(x => x.id === id); if (c) { c.revogado = true; save(d); } return c; },
@@ -3465,6 +3475,7 @@ async function render() {
     if (r[0] === "gu") return telaCodigo(app, r[1]);
     if (r[0] === "v") return telaMinhaVtr(app, r[1]);
     if (r[0] === "o") return telaObservador(app, r[1]);
+    if (r[0] === "ac") return telaAceiteAcesso(app, r[1]);
     if (r[0] === "cmd") {
       if (!S.sess) return telaLogin(app);
       if (!S.perfil) S.perfil = await S.api.meuPerfil();
@@ -3963,6 +3974,7 @@ async function telaUsuarios(app) {
     </div></div>`;
   app.innerHTML = `<div class="wrap narrow"><div class="row mt"><a class="ib" href="#/cmd">${ic("back")}</a><h2 style="margin:0" class="sp">Acessos</h2></div>
     <p class="muted">Funções: <b>COMANDO</b> vê e edita os serviços; <b>ADMIN</b> também libera acessos e apaga serviços; <b>BLOQUEADO</b> perde o acesso.</p>
+    <button class="btn gold blk" id="convAc">${ic("users")} Convidar comandante (já autorizado, cria a própria senha)</button>
     ${pend.length ? `<div class="grp">Aguardando liberação (${pend.length})</div>${pend.map(linha).join("")}` : ""}
     <div class="grp">Todos</div>${ps.filter(p => p.papel !== "pendente").map(linha).join("")}
     ${dono ? `<div class="card mt"><h3>${ic("users")} Carregar cadastro de PMs e modelos</h3>
@@ -3982,6 +3994,7 @@ async function telaUsuarios(app) {
     } catch (x) { st("Erro: " + errMsg(x)); toast(errMsg(x), "err"); }
     e.target.value = "";
   };
+  $("#convAc", app).onclick = () => telaConvitesAcesso();
   $$("[data-p]", app).forEach(sel => sel.onchange = async () => {
     try { await S.api.setPapel(sel.dataset.p, sel.value); toast("Função atualizada.", "ok"); telaUsuarios(app); } catch (e) { toast(errMsg(e), "err"); }
   });
@@ -5797,6 +5810,7 @@ async function telaConvites() {
   const vals = [...(fim ? [["fim2", `Até 2 h após o término (${fmtValidade(new Date(fim.getTime() + 7200000))})`]] : []), ["12", "12 horas"], ["24", "24 horas"], ["72", "3 dias"]];
   const sh = openModal(`<div class="sh"><h2>Convidar oficial para acompanhar</h2><button class="ib" data-x>${ic("x")}</button></div>
     <p class="tiny" style="margin-top:0">O oficial recebe um link pessoal. Ao abrir, confirma a própria CI e acompanha em tempo real as viaturas, o mapa, os cartões-programa, as ocorrências e o texto do mapa da força, sem poder alterar nada. O acesso termina sozinho na validade ou quando você revogar.</p>
+    ${isAdmin() ? `<div class="cartInt" style="margin-top:0"><span class="sp">Precisa de acesso permanente, com login e senha, a todos os serviços e à montagem?</span><button type="button" class="btn sm" id="cvConta">${ic("users", 14)} Convidar com conta</button></div>` : ""}
     <form id="cvF" autocomplete="off">
       <div class="grid g3"><div><label class="f">CI</label><input name="ci" data-num="ci" inputmode="numeric" maxlength="8" required></div>
         <div><label class="f">Posto e quadro</label><input name="posto" class="up" placeholder="MAJ QOPM" required></div>
@@ -5810,6 +5824,7 @@ async function telaConvites() {
     </form>
     <h3 class="mt2" style="margin-bottom:6px">Convites deste serviço</h3><div id="cvL"><div class="spin"></div></div>`);
   const f = $("#cvF", sh);
+  const cc = $("#cvConta", sh); if (cc) cc.onclick = () => { closeModal(); telaConvitesAcesso(() => telaConvites()); };
   let tm = null;
   f.ci.addEventListener("input", () => { clearTimeout(tm); const d = digits(f.ci.value); if (d.length < 4) return; tm = setTimeout(async () => { const p = await S.api.staffLookup(d).catch(() => null); if (p && digits(f.ci.value) === d) { f.posto.value = up(p.posto || ""); f.nome.value = up(p.nome_guerra || p.nome || ""); if (p.telefone && !f.tel.value) f.tel.value = fmtTel(p.telefone); } }, d.length >= 5 ? 350 : 900); });
   const lista = async () => {
@@ -5944,6 +5959,96 @@ async function desconectarTodos() {
       if ($("#dcCv", sh) && $("#dcCv", sh).checked) for (const c of cs) await S.api.revogaConvite(c.id);
       closeModal(); toast("Todos desconectados. Montagem concluída.", "ok"); carregaServico();
     } catch (x) { toast(errMsg(x), "err"); bt.disabled = false; bt.textContent = "Desconectar todos"; }
+  };
+}
+
+/* ============================== CONVITE DE ACESSO (conta de COMANDO já autorizada) ============================== */
+function linkConvAcesso(c) { return baseUrl() + "?ac=" + c.token; }
+function textoConvAcesso(c) {
+  const autor = (S.perfil && [S.perfil.posto, S.perfil.nome].filter(Boolean).join(" ")) || "Administrador";
+  return `Prezado Sr. ${[c.posto, c.nome].filter(Boolean).join(" ")},\n\nV. Sa. está convidado a acessar o Mapa da Força, com acesso de comando já autorizado: acompanhar a montagem e o andamento dos serviços, viaturas, mapa, cartões-programa, ocorrências e relatórios.\n\n🔗 Para aceitar, abra o link, confirme a sua CI e crie a sua senha:\n${linkConvAcesso(c)}\n\nO convite é pessoal e vale até ${fmtValidade(c.expira_em)}.\n\n${autor}`;
+}
+async function telaConvitesAcesso(voltar) {
+  const sh = openModal(`<div class="sh"><h2>Convidar comandante (conta de acesso)</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <p class="tiny" style="margin-top:0">O convidado recebe um link pessoal. Ao abrir, confirma a CI, informa o e-mail e cria a senha, e já entra com a função <b>COMANDO</b> (vê e edita os serviços). Sem passar pela liberação. Se ele já tiver conta pendente, basta entrar e aceitar.</p>
+    <form id="caF" autocomplete="off">
+      <div class="grid g3"><div><label class="f">CI</label><input name="ci" data-num="ci" inputmode="numeric" maxlength="8" required></div>
+        <div><label class="f">Posto e quadro</label><input name="posto" class="up" placeholder="MAJ QOPM" required></div>
+        <div><label class="f">Nome de guerra</label><input name="nome" class="up" required></div></div>
+      <div class="grid g2 mt"><div><label class="f">Telefone (WhatsApp)</label><input name="tel" type="tel" inputmode="tel" placeholder="(92) 9xxxx-xxxx"></div>
+        <div><label class="f">Validade do convite</label><select name="val"><option value="24">24 horas</option><option value="72" selected>3 dias</option><option value="168">7 dias</option></select></div></div>
+      <button class="btn gold blk mt" id="caOk">${ic("wa")} Gerar convite e enviar pelo WhatsApp</button>
+    </form>
+    <h3 class="mt2" style="margin-bottom:6px">Convites de acesso</h3><div id="caL"><div class="spin"></div></div>
+    ${voltar ? `<button type="button" class="btn sm mt" id="caVolta">${ic("back", 14)} Voltar ao convite só deste serviço</button>` : ""}`);
+  const f = $("#caF", sh); let tm = null;
+  f.ci.addEventListener("input", () => { clearTimeout(tm); const d = digits(f.ci.value); if (d.length < 4) return; tm = setTimeout(async () => { const p = await S.api.staffLookup(d).catch(() => null); if (p && digits(f.ci.value) === d) { f.posto.value = up(p.posto || ""); f.nome.value = up(p.nome_guerra || p.nome || ""); if (p.telefone && !f.tel.value) f.tel.value = fmtTel(p.telefone); } }, d.length >= 5 ? 350 : 900); });
+  f.tel.oninput = () => maskTel(f.tel);
+  const vb = $("#caVolta", sh); if (vb) vb.onclick = () => { closeModal(); voltar(); };
+  const lista = async () => {
+    const el = $("#caL", sh); if (!el) return; let cs = [];
+    try { cs = await S.api.listConvAcesso(); } catch (e) { el.innerHTML = `<div class="alert">${ic("alert")} ${esc(errMsg(e))}</div>`; return; }
+    el.innerHTML = cs.length ? cs.map(c => { const exp = new Date(c.expira_em) < new Date(), st = c.usado_em ? ["ok", "Aceito"] : c.revogado ? ["bad", "Revogado"] : exp ? ["neu", "Expirado"] : ["warn", "Aguardando"];
+      return `<div class="cvIt" data-id="${esc(c.id)}"><div class="row" style="gap:6px"><span class="sp"><b>${esc([c.posto, c.nome].filter(Boolean).join(" "))}</b> <span class="tiny">CI ${esc(c.ci)}</span></span><span class="bd ${st[0]}">${st[1]}</span></div>
+        <div class="tiny">${c.usado_em ? `Conta criada em ${esc(fmtValidade(c.usado_em))}${c.usado_email ? " • " + esc(c.usado_email) : ""}` : `Válido até ${esc(fmtValidade(c.expira_em))}`}</div>
+        ${!c.usado_em && !c.revogado && !exp ? `<div class="row" style="gap:6px;margin-top:6px"><button class="chip" data-ca="wa">${ic("wa", 13)} Reenviar</button><button class="chip" data-ca="cp">${ic("copy", 13)} Copiar link</button><button class="chip" data-ca="rv" style="color:var(--bad)">${ic("x", 13)} Revogar</button></div>` : ""}</div>`; }).join("") : `<p class="tiny">Nenhum convite de acesso ainda.</p>`;
+    el.onclick = async e => {
+      const b = e.target.closest("[data-ca]"); if (!b) return; const c = cs.find(x => x.id === b.closest("[data-id]").dataset.id); if (!c) return;
+      if (b.dataset.ca === "wa") whats(textoConvAcesso(c), c.telefone);
+      if (b.dataset.ca === "cp") copiar(linkConvAcesso(c));
+      if (b.dataset.ca === "rv") { if (!(await confirmaDentro(sh, `Revogar o convite de ${[c.posto, c.nome].join(" ")}?`))) return; try { await S.api.revogaConvAcesso(c.id); toast("Convite revogado.", "ok"); lista(); } catch (x) { toast(errMsg(x), "err"); } }
+    };
+  };
+  lista();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const ci = digits(f.ci.value); if (ci.length < 4) return toast("Informe a CI.", "err");
+    if (!f.posto.value.trim() || !f.nome.value.trim()) return toast("Informe posto e nome de guerra.", "err");
+    const bt = $("#caOk", sh); bt.disabled = true;
+    try {
+      const c = await S.api.saveConvAcesso({ ci, posto: up(f.posto.value), nome: up(f.nome.value), telefone: digits(f.tel.value), papel: "comando", expira_em: new Date(Date.now() + (+f.val.value) * 3600000).toISOString(), criado_por: autorAtual() });
+      whats(textoConvAcesso(c), c.telefone); toast("Convite gerado.", "ok"); f.reset(); lista();
+    } catch (x) { toast(errMsg(x), "err"); }
+    bt.disabled = false;
+  };
+}
+/* tela do convidado: confirma a CI, cria a conta e já entra autorizado */
+async function telaAceiteAcesso(app, token, modo = "nova") {
+  app.innerHTML = `<div class="spin"></div>`;
+  let c; try { c = await S.api.pubConvAcesso(token); }
+  catch (e) { app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("lock")} Convite indisponível</h3><p>${esc(errMsg(e))}</p><a class="btn" href="#/cmd">Entrar</a></div></div>`; return; }
+  const nomeC = [c.posto, c.nome].filter(Boolean).join(" ");
+  app.innerHTML = `<div class="wrap narrow"><div class="card mt2">
+    <div class="obsBan" style="margin-top:0">${ic("shield", 16)}<span class="sp">Convite de acesso ao Mapa da Força para <b>${esc(nomeC)}</b><span class="tiny" style="display:block">Função: COMANDO (acompanhar e editar os serviços) • válido até ${esc(fmtValidade(c.expira_em))}</span></span></div>
+    <div class="seg mt2" id="acM"><button data-m="nova" class="${modo === "nova" ? "on" : ""}">Criar minha senha</button><button data-m="tenho" class="${modo === "tenho" ? "on" : ""}">Já tenho conta</button></div>
+    <form id="acF" class="grid mt2" autocomplete="on">
+      <div><label class="f">Sua CI (confirmação)</label><input name="ci" data-num="ci" inputmode="numeric" maxlength="8" required></div>
+      ${modo === "nova" ? `<div><label class="f">Telefone</label><input name="tel" type="tel" inputmode="tel" value="${esc(c.telefone ? fmtTel(c.telefone) : "")}" placeholder="(92) 99999-9999"></div>` : ""}
+      <div><label class="f">E-mail</label><input name="email" type="email" autocomplete="username" required></div>
+      <div><label class="f">${modo === "nova" ? "Crie uma senha (mínimo 8 caracteres)" : "Senha"}</label><input name="senha" type="password" minlength="${modo === "nova" ? 8 : 6}" autocomplete="${modo === "nova" ? "new-password" : "current-password"}" required></div>
+      ${modo === "nova" ? `<div><label class="f">Repita a senha</label><input name="senha2" type="password" minlength="8" autocomplete="new-password" required></div>` : ""}
+      <button class="btn gold blk">${modo === "nova" ? `${ic("check")} Aceitar convite e criar conta` : `${ic("unlock")} Entrar e aceitar convite`}</button>
+    </form></div></div>`;
+  $("#acM").onclick = e => { const b = e.target.closest("[data-m]"); if (b) telaAceiteAcesso(app, token, b.dataset.m); };
+  const tl = $('#acF [name="tel"]'); if (tl) tl.oninput = () => maskTel(tl);
+  $("#acF").onsubmit = async e => {
+    e.preventDefault(); const f = e.target, bt = $("button.gold", f); const ci = digits(f.ci.value);
+    if (ci.length < 4) return toast("Informe a sua CI.", "err");
+    if (modo === "nova" && f.senha.value !== f.senha2.value) return toast("As senhas não conferem.", "err");
+    bt.disabled = true;
+    try {
+      if (modo === "nova") {
+        const r = await S.api.signUp({ email: f.email.value.trim(), senha: f.senha.value, nome: up(c.nome || ""), posto: up(c.posto || ""), matricula: ci, telefone: digits(f.tel ? f.tel.value : ""), convite: token });
+        if (r.confirmar) { app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("check")} Conta criada</h3><p>Enviamos um e-mail de confirmação para <b>${esc(f.email.value.trim())}</b>. Confirme e depois entre com o e-mail e a senha: o acesso de comando já estará liberado.</p><a class="btn pri" href="#/cmd">Ir para o login</a></div></div>`; return; }
+      } else {
+        await S.api.signIn(f.email.value.trim(), f.senha.value);
+        await S.api.aceitaConvAcesso(token, ci);
+      }
+      S.sess = await S.api.session(); S.perfil = await S.api.meuPerfil();
+      if (S.perfil && !["comando", "admin"].includes(S.perfil.papel)) { toast("A CI não confere com a do convite. Fale com o administrador.", "err"); }
+      else toast(`Bem-vindo, ${nomeC}. Acesso de comando liberado.`, "ok");
+      ir("cmd");
+    } catch (x) { toast(errMsg(x), "err"); bt.disabled = false; }
   };
 }
 
@@ -6440,8 +6545,8 @@ setInterval(() => { $$("[data-since]").forEach(e => { const ts = e.dataset.since
   S.api.onAuth(async () => { S.sess = await S.api.session(); S.perfil = S.sess ? await S.api.meuPerfil() : null; atualizaUserBtn(); });
   // links curtos: ?c=CODIGO (guarnição) e ?t=TOKEN (minha VTR)
   const q = new URLSearchParams(location.search);
-  if (q.get("c") || q.get("t") || q.get("o")) {
-    const h = q.get("o") ? "#/o/" + q.get("o") : q.get("t") ? "#/v/" + q.get("t") : "#/gu/" + up(q.get("c"));
+  if (q.get("c") || q.get("t") || q.get("o") || q.get("ac")) {
+    const h = q.get("ac") ? "#/ac/" + q.get("ac") : q.get("o") ? "#/o/" + q.get("o") : q.get("t") ? "#/v/" + q.get("t") : "#/gu/" + up(q.get("c"));
     history.replaceState(null, "", location.pathname + h);
   }
   render();

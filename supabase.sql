@@ -738,3 +738,88 @@ begin
 end $$;
 revoke all on function public.pub_gps_off(uuid) from public;
 grant execute on function public.pub_gps_off(uuid) to anon, authenticated;
+
+
+-- ===================== convite de acesso: conta de COMANDO já autorizada =====================
+create table if not exists public.convites_acesso (
+  id          uuid primary key default gen_random_uuid(),
+  token       uuid not null unique default gen_random_uuid(),
+  ci          text not null,
+  posto       text,
+  nome        text,
+  telefone    text,
+  papel       text not null default 'comando' check (papel in ('comando')),
+  expira_em   timestamptz not null,
+  revogado    boolean not null default false,
+  usado_em    timestamptz,
+  usado_por   uuid,
+  usado_email text,
+  criado_por  text,
+  criado_em   timestamptz not null default now()
+);
+alter table public.convites_acesso enable row level security;
+drop policy if exists convites_acesso_adm on public.convites_acesso;
+create policy convites_acesso_adm on public.convites_acesso for all using (public.is_admin()) with check (public.is_admin());
+
+-- dados mínimos do convite para a tela de aceite (sem expor a CI)
+create or replace function public.pub_convite_acesso(p_token uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare c public.convites_acesso;
+begin
+  select * into c from public.convites_acesso where token = p_token;
+  if not found then raise exception 'Convite inválido.'; end if;
+  if c.revogado then raise exception 'Convite revogado pelo administrador.'; end if;
+  if c.usado_em is not null then raise exception 'Este convite já foi utilizado. Entre com o e-mail e a senha cadastrados.'; end if;
+  if c.expira_em < now() then raise exception 'Convite expirado. Peça um novo ao administrador.'; end if;
+  return jsonb_build_object('posto', c.posto, 'nome', c.nome, 'papel', c.papel, 'expira_em', c.expira_em, 'telefone', c.telefone);
+end $$;
+revoke all on function public.pub_convite_acesso(uuid) from public;
+grant execute on function public.pub_convite_acesso(uuid) to anon, authenticated;
+
+-- novo usuário: se veio com convite válido e a CI confere, já entra com a função do convite
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_papel text; cv public.convites_acesso; tk uuid;
+begin
+  v_papel := case when exists (select 1 from public.admin_autorizado a where lower(a.email) = lower(new.email)) then 'admin' else 'pendente' end;
+  if v_papel = 'pendente' and (new.raw_user_meta_data ? 'convite') then
+    begin tk := (new.raw_user_meta_data->>'convite')::uuid; exception when others then tk := null; end;
+    if tk is not null then
+      select * into cv from public.convites_acesso where token = tk and not revogado and usado_em is null and expira_em > now() for update;
+      if found and regexp_replace(coalesce(new.raw_user_meta_data->>'matricula', ''), '\D', '', 'g') = regexp_replace(cv.ci, '\D', '', 'g') then
+        v_papel := cv.papel;
+        update public.convites_acesso set usado_em = now(), usado_por = new.id, usado_email = new.email where id = cv.id;
+      end if;
+    end if;
+  end if;
+  insert into public.perfis (id, nome, posto, matricula, telefone, papel)
+  values (
+    new.id,
+    left(coalesce(new.raw_user_meta_data->>'nome', ''), 80),
+    left(coalesce(new.raw_user_meta_data->>'posto', ''), 20),
+    left(coalesce(new.raw_user_meta_data->>'matricula', ''), 20),
+    left(coalesce(new.raw_user_meta_data->>'telefone', ''), 20),
+    v_papel
+  )
+  on conflict (id) do nothing;
+  return new;
+end $$;
+
+-- quem já tem conta (pendente) aceita o convite depois de entrar
+create or replace function public.aceita_convite_acesso(p_token uuid, p_ci text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare cv public.convites_acesso; pf public.perfis;
+begin
+  if auth.uid() is null then raise exception 'Entre com a sua conta primeiro.'; end if;
+  select * into cv from public.convites_acesso where token = p_token for update;
+  if not found or cv.revogado or cv.usado_em is not null or cv.expira_em < now() then raise exception 'Convite inválido, usado ou expirado.'; end if;
+  if regexp_replace(coalesce(p_ci, ''), '\D', '', 'g') <> regexp_replace(cv.ci, '\D', '', 'g') then raise exception 'A CI não confere com a do convite.'; end if;
+  select * into pf from public.perfis where id = auth.uid();
+  if pf.papel in ('admin', 'bloqueado') then raise exception 'Esta conta não pode usar o convite.'; end if;
+  update public.perfis set papel = cv.papel, matricula = coalesce(nullif(matricula, ''), regexp_replace(p_ci, '\D', '', 'g')),
+    posto = coalesce(nullif(posto, ''), cv.posto), nome = coalesce(nullif(nome, ''), cv.nome) where id = auth.uid();
+  update public.convites_acesso set usado_em = now(), usado_por = auth.uid(), usado_email = (select email from auth.users where id = auth.uid()) where id = cv.id;
+  return jsonb_build_object('ok', true, 'papel', cv.papel);
+end $$;
+revoke all on function public.aceita_convite_acesso(uuid, text) from public;
+grant execute on function public.aceita_convite_acesso(uuid, text) to authenticated;
