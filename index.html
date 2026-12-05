@@ -2648,8 +2648,12 @@ function autoRascunho(form, id, ler, meta) {
   const ocultou = () => { if (document.visibilityState === "hidden") salva(); };
   document.addEventListener("visibilitychange", ocultou); window.addEventListener("pagehide", salva);
   try { ultimo = JSON.stringify(ler(form)); } catch {}
-  return { salva, limpa() { clearTimeout(t); RASC.del(id); document.removeEventListener("visibilitychange", ocultou); window.removeEventListener("pagehide", salva); } };
+  const iv = setInterval(() => { if (!document.body.contains(form)) return clearInterval(iv); salva(); }, 2000);
+  return { salva, limpa() { clearTimeout(t); clearInterval(iv); RASC.del(id); document.removeEventListener("visibilitychange", ocultou); window.removeEventListener("pagehide", salva); } };
 }
+/* formulários genéricos: guarda os campos com name */
+function lerCampos(form) { const o = {}; for (const el of form.elements) { if (!el.name || el.type === "file" || el.type === "submit" || el.type === "button") continue; o[el.name] = el.type === "checkbox" ? el.checked : el.type === "radio" ? (el.checked ? el.value : (o[el.name] ?? null)) : el.value; } return o; }
+function aplicaCampos(form, o) { for (const [k, v] of Object.entries(o || {})) { form.querySelectorAll(`[name="${CSS.escape(k)}"]`).forEach(el => { if (el.type === "checkbox") el.checked = !!v; else if (el.type === "radio") el.checked = el.value === v; else if (v != null) el.value = v; }); } }
 function avisoRascunho(r, onDescartar) {
   return `<div class="rasc">${ic("clock", 15)}<span class="sp">Continuando o preenchimento salvo às <b>${hmin(hhmm(new Date(r.em)))}</b>${fmtData(new Date(r.em).toISOString().slice(0, 10)) !== fmtData(new Date().toISOString().slice(0, 10)) ? " de " + fmtData(new Date(r.em).toISOString().slice(0, 10)) : ""}.</span><button type="button" class="btn sm" data-descarta>Descartar</button></div>`;
 }
@@ -2685,6 +2689,18 @@ function contatoPM(i) {
   return `<span class="ctt"><a href="tel:${esc(d)}">${ic("phone", 13)} ${esc(fmtTel(i.telefone))}</a> <a href="https://wa.me/55${esc(d)}" target="_blank" rel="noopener" class="tiny">WhatsApp</a></span>`;
 }
 function telOk(t) { const d = digits(t); return d.length === 11 && d[2] === "9"; }
+/* campos só numéricos: CI, prefixo (VTR/moto), telefone */
+document.addEventListener("input", e => {
+  const el = e.target; if (!(el instanceof HTMLInputElement)) return;
+  if (el.type === "tel") { if (/[^0-9()\s-]/.test(el.value)) maskTel(el); return; }
+  const k = el.dataset.num; if (!k) return;
+  let v = el.value, n;
+  if (k === "prefixo") {
+    const t = (el.form && el.form.tipo && el.form.tipo.value) || "VTR";
+    n = t === "VTR" ? v.replace(/\D/g, "") : t === "MOTO" ? v.replace(/[^0-9\/,\s]/g, "") : v;
+  } else n = v.replace(/\D/g, "");
+  if (n !== v) { const p = el.selectionStart - (v.length - n.length); el.value = n; try { el.setSelectionRange(p, p); } catch {} }
+}, true);
 function maskTel(el) {
   let d = digits(el.value).slice(0, 11), o = d;
   if (d.length > 2) o = `(${d.slice(0, 2)}) ` + d.slice(2);
@@ -3495,7 +3511,7 @@ function formVtr(v, srv, staff) {
     <input type="hidden" name="tipo" value="${esc(tipo)}">
     <div class="grid g2 mt">
       <div><label class="f" id="lbPf">${tipo === "MOTO" ? "Prefixo(s) das motos" : tipo === "A PÉ" ? "Identificação (ex.: PO 01)" : "Prefixo da viatura"} *</label>
-        <input name="prefixo" class="up" required autocomplete="off" placeholder="${tipo === "MOTO" ? "119 / 168 / 187" : "Ex.: 1318"}" value="${esc(v.prefixo || "")}"></div>
+        <input name="prefixo" class="up" data-num="prefixo" inputmode="${tipo === "VTR" || tipo === "MOTO" ? "numeric" : "text"}" required autocomplete="off" placeholder="${tipo === "MOTO" ? "119 / 168 / 187" : "Ex.: 1318"}" value="${esc(v.prefixo || "")}"></div>
       <div id="qtdBox" class="${tipo === "MOTO" || tipo === "OUTRO" ? "" : "hide"}"><label class="f">Quantidade de veículos</label><input name="qtd" type="number" min="1" max="50" inputmode="numeric" value="${esc(v.qtd || 1)}"></div>
       <div><label class="f">OPM de origem *</label><input name="opm" class="up" list="dlOpm" autocomplete="off" placeholder="Ex.: 24ª CICOM" value="${esc(N(v.opm || ""))}"></div>
       <div><label class="f">Grande comando</label><select name="comando"><option value="">— selecione —</option>${COMANDOS.map(c => `<option ${c === up(v.comando) ? "selected" : ""}>${c}</option>`).join("")}${v.comando && !COMANDOS.includes(up(v.comando)) ? `<option selected>${esc(N(up(v.comando)))}</option>` : ""}</select></div>
@@ -3521,7 +3537,7 @@ function formVtr(v, srv, staff) {
 function memRow(i = {}) {
   return `<div class="mem">
     <button type="button" class="rm" title="Remover">${ic("x")}</button>
-    <div><label class="f">CI</label><input data-k="matricula" data-prev="${esc(i.matricula || "")}" inputmode="numeric" autocomplete="off" value="${esc(i.matricula || "")}"></div>
+    <div><label class="f">CI</label><input data-k="matricula" data-num="ci" maxlength="8" data-prev="${esc(i.matricula || "")}" inputmode="numeric" autocomplete="off" value="${esc(i.matricula || "")}"></div>
     <div><label class="f">Posto/Grad.</label><input data-k="posto" class="up" list="dlPosto" autocomplete="off" value="${esc(N(i.posto || ""))}"></div>
     <div class="nm"><label class="f">Nome de guerra *</label><input data-k="nome" class="up" autocomplete="off" value="${esc(N(i.nome || ""))}"></div>
     <input type="hidden" data-k="nome_completo" value="${esc(N(i.nome_completo || ""))}">
@@ -3540,6 +3556,8 @@ function ligaFormVtr(form, srv, opt) {
     const b = e.target.closest("[data-tipo]"); if (!b) return;
     $$("#tipoSeg button", form).forEach(x => x.classList.toggle("on", x === b));
     const t = b.dataset.tipo; form.tipo.value = t;
+    form.prefixo.setAttribute("inputmode", t === "VTR" || t === "MOTO" ? "numeric" : "text");
+    form.prefixo.dispatchEvent(new Event("input", { bubbles: true }));
     $("#qtdBox", form).classList.toggle("hide", !(t === "MOTO" || t === "OUTRO"));
     $("#lbPf", form).textContent = (t === "MOTO" ? "Prefixo(s) das motos" : t === "A PÉ" ? "Identificação (ex.: PO 01)" : "Prefixo da viatura") + " *";
     form.prefixo.placeholder = t === "MOTO" ? "119 / 168 / 187" : "Ex.: 1318";
@@ -3762,7 +3780,7 @@ function telaLogin(app, modo = "entrar") {
   app.innerHTML = `<div class="wrap narrow"><div class="card mt2">
     <div class="seg" id="lm"><button data-m="entrar" class="${modo === "entrar" ? "on" : ""}">Entrar</button><button data-m="cad" class="${modo === "cad" ? "on" : ""}">Solicitar acesso</button></div>
     <form id="fl" class="grid mt2">
-      ${modo === "cad" ? `<div class="grid g2 keep"><div><label class="f">Posto/Grad.</label><input name="posto" class="up" list="dlP2" required></div><div><label class="f">CI</label><input name="matricula" inputmode="numeric"></div></div>
+      ${modo === "cad" ? `<div class="grid g2 keep"><div><label class="f">Posto/Grad.</label><input name="posto" class="up" list="dlP2" required></div><div><label class="f">CI</label><input name="matricula" data-num="ci" inputmode="numeric" inputmode="numeric"></div></div>
         <div><label class="f">Nome de guerra</label><input name="nome" class="up" required></div>
         <div><label class="f">Telefone</label><input name="telefone" type="tel" inputmode="tel" placeholder="(92) 99999-9999"></div>
         <datalist id="dlP2">${POSTOS.map(p => `<option value="${p}">`).join("")}</datalist>` : ""}
@@ -3912,6 +3930,11 @@ async function formServico(s, base) {
     if (dia) f.data.value = dia;
   };
   if (novo) { if (f.fonte) f.fonte.onchange = () => { aplicaFonte(); proximoDia(); aplicaEscala(); }; f.data.onchange = aplicaEscala; aplicaFonte(); proximoDia(); aplicaEscala(); }
+  const rids = novo ? "srv_novo" : "srv_" + s.id, rrs = RASC.get(rids);
+  if (rrs) { f.insertAdjacentHTML("afterbegin", avisoRascunho(rrs)); aplicaCampos(f, rrs.d); }
+  f.insertAdjacentHTML("beforeend", `<div class="rascSt"></div>`);
+  const ras = autoRascunho(f, rids, lerCampos);
+  { const dsc = $("[data-descarta]", f); if (dsc) dsc.onclick = () => { ras.limpa(); closeModal(); formServico(s, base); }; }
   f.onsubmit = async e => {
     e.preventDefault();
     const d = { operacao: up(f.operacao.value), data: f.data.value, turno: up(f.turno.value), horario: f.horario.value.trim(), pr: up(f.pr.value), cpa_resp: up(f.cpa_resp.value), coord: up(f.coord.value), cmt_operacao: up(f.cmt_operacao.value), cpo: up(f.cpo.value), setores: [...new Set(f.setores.value.split("\n").map(up).filter(Boolean))] };
@@ -3924,7 +3947,7 @@ async function formServico(s, base) {
       d.previsto = x.previsto || []; d.pontos = x.pontos || []; d.contatos = x.contatos || [];
       d.roteiro = (x.roteiro && x.roteiro.length ? x.roteiro : ROTEIRO_PADRAO).map(i => ({ ...i, feito: false, em: null, por: "" }));
     }
-    try { const r = await S.api.saveServico(d); closeModal(); toast(novo ? "Serviço criado." : "Salvo.", "ok"); if (novo) ir("cmd/s/" + r.id); else carregaServico(); } catch (x) { toast(errMsg(x), "err"); }
+    try { const r = await S.api.saveServico(d); ras.limpa(); closeModal(); toast(novo ? "Serviço criado." : "Salvo.", "ok"); if (novo) ir("cmd/s/" + r.id); else carregaServico(); } catch (x) { toast(errMsg(x), "err"); }
   };
 }
 
@@ -4012,7 +4035,8 @@ function atualizaCabecalho(t, pc, nAlert) {
 function abaVtr(el) {
   const s = S.srv, f = S.filtro;
   const grupos = [...new Set(S.vtrs.map(v => v.comando || "SEM GRANDE COMANDO"))].sort();
-  el.innerHTML = `${cardPrevisto()}${cardFaltas()}${cardFuncoes()}<div class="row noprint mt">
+  const rascV = RASC.lista().filter(r => r.id === "st_novo_" + S.srv.id || S.vtrs.some(v => r.id === "st_" + v.id));
+  el.innerHTML = `${rascV.map(r => { const v = S.vtrs.find(x => r.id === "st_" + x.id); return `<div class="rasc">${ic("clock", 15)}<span class="sp">${v ? "Edição da " + esc(nomeVtr(v)) : "Cadastro de viatura"} em andamento, salvo às <b>${hmin(hhmm(new Date(r.em)))}</b>.</span><button class="btn sm gold" data-cont="${esc(v ? v.id : "")}">Continuar</button></div>`; }).join("")}${cardPrevisto()}${cardFaltas()}${cardFuncoes()}<div class="row noprint mt">
       ${S.vtrs.length ? `<button class="btn" id="distSet">${ic("pin")} Distribuir setores</button>` : ""}
       <input id="fq" placeholder="Buscar VTR, nome, CI, setor..." value="${esc(f.q)}" style="flex:2;min-width:180px">
       <select id="fg" style="flex:1;min-width:140px"><option value="">Todos os comandos</option>${grupos.map(g => `<option value="${esc(g)}" ${g === f.grupo ? "selected" : ""}>${esc(N(g))}</option>`).join("")}</select>
@@ -4054,6 +4078,7 @@ function abaVtr(el) {
     if (b.dataset.a === "gps") (async () => { try { await S.api.saveViatura({ ...v, gps_off: !v.gps_off, id: v.id, servico_id: S.srv.id }); toast(v.gps_off ? `Localização da ${nomeVtr(v)} reativada.` : `Localização da ${nomeVtr(v)} encerrada.`, "ok"); carregaServico(true); } catch (er) { toast(errMsg(er), "err"); } })();
   };
   const ds = $("#distSet", el); if (ds) ds.onclick = () => definirSetor(S.vtrs);
+  $$("[data-cont]", el).forEach(b => b.onclick = () => editarVtrStaff(b.dataset.cont ? S.vtrs.find(v => v.id === b.dataset.cont) : null));
 }
 /* ---- substituição de viatura: mantém o registro (guarnição, status, produtividade) e não altera o quantitativo ---- */
 function textoSubst(v) {
@@ -4063,7 +4088,7 @@ function substituirVtr(v) {
   const sh = openModal(`<div class="sh"><h2>Substituir ${esc(nomeVtr(v))}</h2><button class="ib" data-x>${ic("x")}</button></div>
     <p class="tiny">A guarnição, o setor, o status e a produtividade continuam no mesmo registro. A viatura substituída fica registrada no turno e não é somada no quantitativo.</p>
     <form id="fsb"><div class="grid g2">
-      <div><label class="f">Nova viatura (prefixo) *</label><input name="para" class="up" required autocomplete="off" placeholder="Ex.: 1322"></div>
+      <div><label class="f">Nova viatura (prefixo) *</label><input name="para" class="up" data-num="digitos" inputmode="numeric" required autocomplete="off" placeholder="Ex.: 1322"></div>
       <div><label class="f">Horário da troca</label><input name="hora" type="time" value="${hhmm(new Date())}"></div>
       <div style="grid-column:1/-1"><label class="f">Motivo</label><input name="motivo" list="dlMotSub" autocomplete="off" placeholder="Ex.: pane mecânica"></div>
     </div>
@@ -4467,7 +4492,7 @@ function formFalta(tipo) {
   const s = S.srv;
   const sh = openModal(`<div class="sh"><h2>Registrar ${tipo === "funcao" ? "função (fora de VTR)" : tipo}</h2><button class="ib" data-x>${ic("x")}</button></div>
     <form id="ff" class="grid">
-      <div class="grid g2 keep"><div><label class="f">CI</label><input name="ci" inputmode="numeric"></div><div><label class="f">Posto/Grad.</label><input name="posto" class="up" list="dlPF"></div></div>
+      <div class="grid g2 keep"><div><label class="f">CI</label><input name="ci" data-num="ci" maxlength="8" inputmode="numeric"></div><div><label class="f">Posto/Grad.</label><input name="posto" class="up" list="dlPF"></div></div>
       <div><label class="f">Nome</label><input name="nome" class="up" required></div>
       <div><label class="f">OPM</label><input name="opm" class="up" list="dlOpmF"></div>
       ${tipo === "atraso" ? `<div><label class="f">Horário de chegada</label><input name="chegada" type="time" required></div>` : ""}
@@ -4705,7 +4730,8 @@ function editaPonto(p) {
 function abaOco(el) {
   const regs = S.regs.filter(r => r.tipo === "ocorrencia");
   const { t, detidos } = prodOcorr(S.regs);
-  el.innerHTML = `<div class="row noprint"><button class="btn gold" id="ocNova">${ic("plus")} Nova ocorrência</button><button class="btn" id="ocRes">${ic("wa")} Resumo</button><span class="sp"></span><span class="bd neu">${regs.length} registro(s)</span><span class="bd ${detidos.length ? "warn" : "neu"}">${detidos.length} detido(s)</span></div>
+  const rascO = RASC.lista().filter(r => r.id === "oc_novo_" + S.srv.id || S.regs.some(x => r.id === "oc_" + x.id));
+  el.innerHTML = `${rascO.map(r => `<div class="rasc">${ic("clock", 15)}<span class="sp">${r.id.startsWith("oc_novo_") ? "Ocorrência nova" : "Edição de ocorrência"} em andamento, salva às <b>${hmin(hhmm(new Date(r.em)))}</b>${r.d && r.d.natureza ? ": " + esc(natTxt(r.d.natureza)) : ""}.</span><button class="btn sm gold" data-oc="${esc(r.id.startsWith("oc_novo_") ? "" : r.id.slice(3))}">Continuar</button></div>`).join("")}<div class="row noprint"><button class="btn gold" id="ocNova">${ic("plus")} Nova ocorrência</button><button class="btn" id="ocRes">${ic("wa")} Resumo</button><span class="sp"></span><span class="bd neu">${regs.length} registro(s)</span><span class="bd ${detidos.length ? "warn" : "neu"}">${detidos.length} detido(s)</span></div>
     ${Object.keys(t).length ? `<div class="chips mt">${[...OCORR_CONTA, ["detidos_adultos", "Detidos adultos"], ["detidos_menores", "Menores apreendidos"]].filter(([k]) => t[k]).map(([k, l]) => `<span class="chip">${l}: <b>${t[k]}</b></span>`).join("")}</div>` : ""}
     <div class="mt">${regs.map(r => { const d = r.dados; return `<div class="card"><div class="row"><b class="sp">${esc(d.hora || hhmm(r.criado_em))} • ${esc(natTxt(d.natureza))}</b><button class="ib" data-sh="${esc(r.id)}" title="Enviar relatório">${ic("wa")}</button><button class="ib" data-ed="${esc(r.id)}">${ic("edit")}</button></div>
       ${d.ciops || d.bo || d.ciops_and || d.bo_and ? `<div class="tiny">CIOPS: ${esc(d.ciops_and ? "em andamento" : d.ciops || "-")} • BO: ${esc(d.bo_and ? "em andamento" : d.bo || "-")}</div>` : ""}
@@ -4715,6 +4741,7 @@ function abaOco(el) {
       ${(d.detidos || []).length ? `<div class="tiny mt">Detidos: ${d.detidos.map(x => esc(`${x.nome}${x.idade ? " (" + x.idade + ")" : ""} → ${x.destino || "?"}`)).join("; ")}</div>` : ""}
       <div class="tiny">${esc(r.autor || "")}</div></div>`; }).join("") || `<div class="empty card">${ic("alert")}<p>Nenhuma ocorrência registrada neste serviço.</p></div>`}</div>`;
   $("#ocNova", el).onclick = () => formOcorr(null);
+  $$("[data-oc]", el).forEach(x => x.onclick = () => formOcorr(x.dataset.oc ? S.regs.find(r => String(r.id) === x.dataset.oc) : null));
   $("#ocRes", el).onclick = () => whats(resumoOcorrencias());
   el.onclick = e => { const b = e.target.closest("[data-ed]"); if (b) return formOcorr(S.regs.find(r => String(r.id) === b.dataset.ed)); const c = e.target.closest("[data-sh]"); if (c) compartilhaOcorr(S.regs.find(r => String(r.id) === c.dataset.sh)); };
 }
@@ -4923,7 +4950,7 @@ function cardFuncoes() {
 }
 function formNaoMontada() {
   const sh = openModal(`<div class="sh"><h2>VTR não montada</h2><button class="ib" data-x>${ic("x")}</button></div>
-    <form id="fn" class="grid"><div><label class="f">Prefixo</label><input name="prefixo" class="up" required></div>
+    <form id="fn" class="grid"><div><label class="f">Prefixo</label><input name="prefixo" class="up" data-num="digitos" inputmode="numeric" required></div>
     <div><label class="f">Motivo</label><input name="motivo" class="up" list="dlMot" required></div><div><label class="f">Observação</label><input name="obs" class="up"></div>
     <datalist id="dlMot">${MOTIVOS_NM.map(m => `<option value="${m}">`).join("")}</datalist><button class="btn pri blk">${ic("check")} Salvar</button></form>`);
   $("#fn", sh).onsubmit = async e => { e.preventDefault(); const f = e.target;
