@@ -545,6 +545,7 @@ alter table public.viaturas add column if not exists parado_desde timestamptz;
 alter table public.viaturas add column if not exists setor_fixo boolean not null default false;
 alter table public.viaturas add column if not exists gps_off boolean not null default false;
 alter table public.viaturas add column if not exists substituicoes jsonb not null default '[]'::jsonb;
+alter table public.viaturas add column if not exists gps_gu_off boolean not null default false;
 
 create table if not exists public.registros (
   id          bigint generated always as identity primary key,
@@ -597,7 +598,7 @@ begin
   if v.gps_off then raise exception 'Localização encerrada pelo comando.'; end if;
   if p_lat is null or p_lng is null or abs(p_lat) > 90 or abs(p_lng) > 180 then raise exception 'Posição inválida.'; end if;
   if v.pos_em is not null and v.pos_em > now() - interval '20 seconds' then return jsonb_build_object('ok', true, 'ignorado', true); end if;
-  update public.viaturas set lat = p_lat, lng = p_lng, pos_prec = p_prec, pos_em = now(),
+  update public.viaturas set lat = p_lat, lng = p_lng, pos_prec = p_prec, pos_em = now(), gps_gu_off = false,
     parado_desde = case when v.lat is null or v.parado_desde is null
       or sqrt(power((p_lat - v.lat) * 111320, 2) + power((p_lng - v.lng) * 111320 * cos(radians(p_lat)), 2)) > 50
       then now() else v.parado_desde end
@@ -723,3 +724,15 @@ begin
 end $$;
 revoke all on function public.pub_convite(uuid, text) from public;
 grant execute on function public.pub_convite(uuid, text) to anon, authenticated;
+
+
+-- a guarnição desligou o compartilhamento: o comando vê na hora (não fica "online" até vencer)
+create or replace function public.pub_gps_off(p_token uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  update public.viaturas set gps_gu_off = true where token = p_token;
+  if not found then raise exception 'Viatura não encontrada.'; end if;
+  return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.pub_gps_off(uuid) from public;
+grant execute on function public.pub_gps_off(uuid) to anon, authenticated;

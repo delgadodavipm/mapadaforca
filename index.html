@@ -3208,6 +3208,7 @@ function apiSupabase(url, key) {
     async pubUpdate(t, d) { const n = normVtr(d); delete n.setor_fixo; delete n.substituicoes; delete n.gps_off; return chk(await sb.rpc("pub_update", { p_token: t, p_dados: n })); },
     async pubProd(t, d) { return chk(await sb.rpc("pub_prod", { p_token: t, p_dados: d })); },
     async saveProdVtr(id, d) { return chk(await sb.from("viaturas").update({ produtividade: d }).eq("id", id).select().single()); },
+    async pubGpsOff(t) { return chk(await sb.rpc("pub_gps_off", { p_token: t })); },
     async pubPosicao(t, lat, lng, prec) { return chk(await sb.rpc("pub_posicao", { p_token: t, p_lat: lat, p_lng: lng, p_prec: prec })); },
     async listRegistros(sid) { return chk(await sb.from("registros").select("*").eq("servico_id", sid).order("criado_em", { ascending: false })); },
     async saveRegistro(o) {
@@ -3380,7 +3381,8 @@ function apiDemo() {
     },
     async pubProd(t, p) { const d = D(); const v = d.viaturas.find(x => x.token === t); if (!v) err("Viatura não encontrada."); v.produtividade = p; save(d); return { ok: true }; },
     async saveProdVtr(id, p) { const d = D(); const v = d.viaturas.find(x => x.id === id); v.produtividade = p; save(d); return v; },
-    async pubPosicao(t, lat, lng, prec) { const d = D(); const v = d.viaturas.find(x => x.token === t); if (!v) err("Viatura não encontrada."); if (v.gps_off) throw new Error("Localização encerrada pelo comando."); const mov = !v.lat || distM([v.lat, v.lng], [lat, lng]) > 50; Object.assign(v, { lat, lng, pos_prec: prec, pos_em: now(), parado_desde: mov || !v.parado_desde ? now() : v.parado_desde }); save(d); return { ok: true }; },
+    async pubGpsOff(t) { const d = D(); const v = d.viaturas.find(x => x.token === t); if (v) { v.gps_gu_off = true; save(d); } return { ok: true }; },
+    async pubPosicao(t, lat, lng, prec) { const d = D(); const v = d.viaturas.find(x => x.token === t); if (!v) err("Viatura não encontrada."); if (v.gps_off) throw new Error("Localização encerrada pelo comando."); const mov = !v.lat || distM([v.lat, v.lng], [lat, lng]) > 50; Object.assign(v, { lat, lng, pos_prec: prec, pos_em: now(), gps_gu_off: false, parado_desde: mov || !v.parado_desde ? now() : v.parado_desde }); save(d); return { ok: true }; },
     async listRegistros(sid) { return (D().registros || []).filter(r => r.servico_id === sid).sort((a, b) => b.criado_em.localeCompare(a.criado_em)); },
     async saveRegistro(o) {
       const d = D(); d.registros = d.registros || [];
@@ -3829,12 +3831,12 @@ async function telaMinhaVtr(app, token) {
   </div>`;
   $("#stAt").onclick = () => sheetStatus(s, v, { token }, () => telaMinhaVtr(app, token));
   const gi = t => { const e = $("#gpsInfo"); if (e) e.textContent = t; };
-  GPS.srv = s; GPS.vtr = v;
+  GPS.srv = s; GPS.vtr = v; if (GPS.watch == null) GPS.token = token;
   const bb = $("#btBolso"); if (bb) bb.onclick = () => { const c = $("#gpsOn"); if (c && !c.checked) { c.checked = true; c.onchange({ target: c }); } modoBolso(); };
   GPS.aoParar = msg => { const c = $("#gpsOn"); if (c) { c.checked = false; c.disabled = true; } gi(msg); };
   if (gpsBloqueio(s, v)) { if (GPS.watch != null || LS.get("mf_gps_" + token, false)) gpsDesligar(); }
   else {
-    $("#gpsOn").onchange = e => { if (e.target.checked) { if (!gpsLigar(token, gi)) e.target.checked = false; else gi("Obtendo localização..."); } else { gpsDesligar(); gi("Compartilhamento desligado."); } };
+    $("#gpsOn").onchange = e => { if (e.target.checked) { if (!gpsLigar(token, gi)) e.target.checked = false; else gi("Obtendo localização..."); } else { gpsDesligar("sempre"); gi("Compartilhamento desligado. O comando foi avisado e a sua posição não é mais enviada."); } };
     if (LS.get("mf_gps_" + token, false) && GPS.watch == null) gpsLigar(token, gi);
   }
   mapaGuarnicao(s, v);
@@ -4682,7 +4684,7 @@ const RAIO_SETOR = 100;
 /* cor da viatura no mapa (padrão definido pelo comando):
    preto = deixou de comunicar antes do término; vermelho = em ocorrência; azul-escuro = SV que tira a VTR do patrulhamento (refeição, abastecimento etc.);
    laranja = parada há muito tempo no mesmo lugar; verde = online */
-const CORES_VTR = { on: ["#16a34a", "Disponível, online"], parada: ["#ea7a0c", "Parada há mais de 15 min no mesmo lugar"], pausa: ["#1e3a8a", "Indisponível: sem condições de atender ocorrência"], ocorr: ["#dc2626", "Empenhada: ocorrência, incursão, barreira, PRCV etc."], off: ["#111827", "Sem comunicar a localização há mais de 10 min"], fim: ["#94a3b8", "Serviço encerrado"] };
+const CORES_VTR = { on: ["#16a34a", "Disponível, online"], parada: ["#ea7a0c", "Parada há mais de 15 min no mesmo lugar"], pausa: ["#1e3a8a", "Indisponível: sem condições de atender ocorrência"], ocorr: ["#dc2626", "Empenhada: ocorrência, incursão, barreira, PRCV etc."], off: ["#111827", "Sem comunicar a localização há mais de 10 min"], fim: ["#94a3b8", "Serviço encerrado"], desl: ["#6b7280", "Localização desligada pela guarnição"] };
 function fimServico(s) {
   const m = String(s.horario || "").match(/(\d{1,2})\s*h?\s*(\d{0,2}).*?(?:às|as|a|-)\s*(\d{1,2})\s*h?\s*(\d{0,2})/i);
   if (!m || !s.data) return null;
@@ -4694,6 +4696,7 @@ function fimServico(s) {
 function estadoVtrMapa(s, v, regs) {
   const fim = fimServico(s);
   if (s.estado === "encerrado" || (fim && Date.now() > fim.getTime())) return "fim";
+  if (v.gps_gu_off || v.gps_off) return "desl";
   if (!v.pos_em || minDesde(v.pos_em) > 10) return "off";
   const pf = limpaPrefixo(v.prefixo);
   const emOc = (regs || []).some(r => r.tipo === "ocorrencia" && (r.dados.vtrs || []).some(x => limpaPrefixo(x) === pf) && (r.dados.ciops_and || r.dados.bo_and || r.dados.andamento) && minDesde(r.criado_em || r.dados.em) < 240);
@@ -4708,7 +4711,7 @@ function iconeVtr(v, est, fora, eu) {
   return L.divIcon({ className: "", iconSize: null, html: `<div class="car${fora ? " fora" : ""}" style="--c:${c}" title="${esc(CORES_VTR[est][1])}">
     <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="#fff"/><circle cx="24" cy="24" r="18" fill="${c}"/>
     <path fill="#fff" d="M14.5 27.5v-4.2l2.4-5.6c.4-.9 1.2-1.4 2.2-1.4h9.8c1 0 1.8.5 2.2 1.4l2.4 5.6v4.2c0 .7-.5 1.2-1.2 1.2h-.9v1.4c0 .7-.5 1.2-1.2 1.2s-1.2-.5-1.2-1.2v-1.4h-9.8v1.4c0 .7-.5 1.2-1.2 1.2s-1.2-.5-1.2-1.2v-1.4h-.9c-.7 0-1.2-.5-1.2-1.2zm3.6-4.6h11.8l-1.6-3.9c-.1-.3-.4-.4-.7-.4h-7.2c-.3 0-.6.1-.7.4zm.9 4.1a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6zm10 0a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6z"/></svg>
-    <b>${esc(eu ? "Você" : limpaPrefixo(v.prefixo))}</b></div>` });
+    <b>${esc(eu ? (est === "desl" ? "Última posição" : "Você") : limpaPrefixo(v.prefixo))}</b></div>` });
 }
 /* marcadores compactos: ponto colorido; nome ao tocar, ao passar o mouse ou ao aproximar */
 const ZOOM_NOMES = 18;
@@ -4837,7 +4840,7 @@ function desenhaCamadas(ajustar) {
   for (const v of S.vtrs) {
     const ci = codInfo(s, v.status);
     const est = estadoVtrMapa(s, v, S.regs), cor = CORES_VTR[est][0];
-    const velho = est === "off" || est === "fim";
+    const velho = est === "off" || est === "fim" || est === "desl";
     const sa = v.lat ? situacaoArea(s, v.lat, v.lng) : null;
     lista.push({ v, velho, cor, sa, est });
     if (!v.lat) continue;
@@ -4846,7 +4849,7 @@ function desenhaCamadas(ajustar) {
       .bindTooltip(`${esc(nomeVtr(v))} • ${esc(N(v.opm))}<br><b style="color:${cor}">${esc(CORES_VTR[est][1])}</b><br>${esc(v.status || "sem status")} ${esc(F(v.status_obs || ""))}<br>Posição: ${esc(hhmm(v.pos_em))} (${esc(desde(v.pos_em))})${sa ? `<br>${sa.dentro ? "Dentro da área (" + esc(sa.bairro) + ")" : "<b>Fora da área do serviço</b>"}` : ""}`);
   }
   const gl = $("#geLista");
-  if (gl) gl.innerHTML = `<div class="card"><h3>${ic("car")} Localização das viaturas</h3>${lista.map(({ v, velho, cor, sa }) => `<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span class="dot" style="color:${cor}"></span><b style="min-width:90px">${esc(nomeVtr(v))}</b><span class="sp tiny">${esc(v.status || "—")} ${esc(F(v.status_obs || ""))}${sa && !sa.dentro && !velho ? ` <span class="bd bad">fora da área</span>` : ""}</span><span class="tiny ${v.lat && !velho ? "" : "late"}">${v.lat ? (velho ? "posição antiga " : "") + esc(hhmm(v.pos_em)) : "sem posição"}</span></div>`).join("") || `<p class="tiny">Sem viaturas.</p>`}</div>`;
+  if (gl) gl.innerHTML = `<div class="card"><h3>${ic("car")} Localização das viaturas</h3>${lista.map(({ v, velho, cor, sa }) => `<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span class="dot" style="color:${cor}"></span><b style="min-width:90px">${esc(nomeVtr(v))}</b><span class="sp tiny">${esc(v.status || "—")} ${esc(F(v.status_obs || ""))}${sa && !sa.dentro && !velho ? ` <span class="bd bad">fora da área</span>` : ""}</span><span class="tiny ${v.lat && !velho ? "" : "late"}">${v.gps_off ? "localização encerrada pelo comando" : v.gps_gu_off ? "guarnição desligou a localização" + (v.pos_em ? " (última " + esc(hhmm(v.pos_em)) + ")" : "") : v.lat ? (velho ? "posição antiga " : "") + esc(hhmm(v.pos_em)) : "sem posição"}</span></div>`).join("") || `<p class="tiny">Sem viaturas.</p>`}</div>`;
   if (ajustar) { const pts = [...(s.pontos || []).filter(p => p.tipo !== "base").map(p => [p.lat, p.lng]), ...S.vtrs.filter(v => v.lat).map(v => [v.lat, v.lng]), ...(areaPts || [])]; if (pts.length) m.fitBounds(pts, { padding: [30, 30], maxZoom: 17, animate: false }); }
 }
 function novoPonto(ll) { editaPonto({ id: "n" + Date.now(), tipo: "setor", nome: "", lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6), novo: true }); }
@@ -4939,12 +4942,14 @@ function gpsLigar(token, onInfo) {
   if (!navigator.geolocation) { toast("Este aparelho não fornece localização.", "err"); return false; }
   gpsDesligar(); GPS.token = token;
   if (GPS.srv && gpsBloqueio(GPS.srv, GPS.vtr || {})) { onInfo && onInfo(gpsBloqueio(GPS.srv, GPS.vtr || {})); return false; }
+  const ger = GPS.ger = (GPS.ger || 0) + 1;
   GPS.watch = navigator.geolocation.watchPosition(async p => {
+    if (GPS.ger !== ger || GPS.watch == null) return;
     if (GPS.srv && gpsBloqueio(GPS.srv, GPS.vtr || {})) return gpsParar(gpsBloqueio(GPS.srv, GPS.vtr || {}));
     GPS.pos = p; try { GPS.onPos && GPS.onPos(p); } catch (_) { }
     if (Date.now() - GPS.ultimo < 45000) return;
     GPS.ultimo = Date.now();
-    try { await S.api.pubPosicao(token, p.coords.latitude, p.coords.longitude, Math.round(p.coords.accuracy)); onInfo && onInfo("Localização enviada às " + hmin(hhmm(new Date())) + ` (±${Math.round(p.coords.accuracy)} m)`); }
+    try { if (GPS.ger !== ger) return; await S.api.pubPosicao(token, p.coords.latitude, p.coords.longitude, Math.round(p.coords.accuracy)); onInfo && onInfo("Localização enviada às " + hmin(hhmm(new Date())) + ` (±${Math.round(p.coords.accuracy)} m)`); }
     catch (e) {
       const m = errMsg(e);
       if (/encerrad/i.test(m)) return gpsParar(/comando/i.test(m) ? "O comando encerrou a localização desta viatura. Compartilhamento desligado." : "Serviço encerrado. Compartilhamento desligado.");
@@ -4974,14 +4979,17 @@ function mapaGuarnicao(s, v) {
     m.on("dragstart", () => { segue = false; });
     const mostra = (lat, lng, acc, quando) => {
       if (!$("#mvMapa")) return;
+      const ativo = GPS.watch != null;
       const sa = situacaoArea(s, lat, lng), box = $("#mvSit");
       if (parado && distM(parado.ll, [lat, lng]) <= 50) { } else parado = { ll: [lat, lng], desde: new Date().toISOString() };
-      const est = estadoVtrMapa(s, { ...v, pos_em: new Date().toISOString(), parado_desde: parado.desde, status: (S.minhaVtr && S.minhaVtr.status) || v.status }, []);
+      const est = ativo ? estadoVtrMapa(s, { ...v, gps_gu_off: false, gps_off: false, pos_em: new Date().toISOString(), parado_desde: parado.desde, status: (S.minhaVtr && S.minhaVtr.status) || v.status }, []) : "desl";
       const icon = iconeVtr(v, est, sa && !sa.dentro, true);
       if (!eu) { eu = L.marker([lat, lng], { icon, zIndexOffset: 2000 }).addTo(m).bindTooltip(esc(nomeVtr(v)) + " – " + esc(CORES_VTR[est][1])); prec = L.circle([lat, lng], { radius: acc || 30, color: "#16a34a", weight: 1, fillOpacity: .08, interactive: false }).addTo(m); }
       else { eu.setLatLng([lat, lng]).setIcon(icon); eu.setTooltipContent(esc(nomeVtr(v)) + " – " + esc(CORES_VTR[est][1])); prec.setLatLng([lat, lng]).setRadius(acc || 30); }
       if (segue) { if (sa && !sa.dentro && pts.length) m.fitBounds([...pts, [lat, lng]], { padding: [20, 20] }); else m.setView([lat, lng], Math.max(m.getZoom(), 16)); }
+      if (prec) prec.setStyle({ opacity: ativo ? 1 : 0, fillOpacity: ativo ? .08 : 0 });
       if (!box) return;
+      if (!ativo) { box.className = "sitArea"; box.textContent = `Compartilhamento desligado: a posição não está sendo enviada. No mapa, a última posição enviada${quando ? " às " + hmin(quando) : ""}.`; return; }
       if (!sa) { box.className = "sitArea"; box.textContent = `Posição às ${hmin(quando)}.`; return; }
       box.className = "sitArea" + (sa.dentro ? "" : " fora");
       box.textContent = sa.dentro
@@ -4999,6 +5007,9 @@ function mapaGuarnicao(s, v) {
     if (v.lat) mostra(v.lat, v.lng, v.pos_prec, hhmm(v.pos_em));
     if (GPS.pos) mostra(GPS.pos.coords.latitude, GPS.pos.coords.longitude, GPS.pos.coords.accuracy, hhmm(new Date(GPS.pos.timestamp)));
     GPS.onPos = p => mostra(p.coords.latitude, p.coords.longitude, p.coords.accuracy, hhmm(new Date(p.timestamp)));
+    let ultimaPos = v.lat ? [v.lat, v.lng, v.pos_prec, hhmm(v.pos_em)] : null;
+    const onPos0 = GPS.onPos; GPS.onPos = p => { ultimaPos = [p.coords.latitude, p.coords.longitude, p.coords.accuracy, hhmm(new Date(p.timestamp))]; onPos0(p); };
+    GPS.onOff = () => { if (ultimaPos && $("#mvMapa")) mostra(...ultimaPos); };
     const c = L.control({ position: "bottomleft" }); c.onAdd = () => { const b = L.DomUtil.create("button", "btn sm"); b.textContent = "Minha posição"; b.onclick = ev => { L.DomEvent.stop(ev); segue = true; if (eu) m.setView(eu.getLatLng(), 17); }; return b; }; c.addTo(m);
     setTimeout(() => m.invalidateSize(), 200);
   }).catch(e => { const el = $("#mvMapa"); if (el) el.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; });
@@ -5030,7 +5041,16 @@ function modoBolso() {
 }
 function gpsParar(msg) { gpsDesligar(); try { GPS.aoParar && GPS.aoParar(msg); } catch (_) { } }
 setInterval(() => { if (GPS.watch != null && GPS.srv && gpsBloqueio(GPS.srv, GPS.vtr || {})) gpsParar(gpsBloqueio(GPS.srv, GPS.vtr || {})); }, 60000);
-function gpsDesligar() { telaAtiva(false); const b = $("#bolso"); if (b) b.remove(); if (GPS.watch != null) navigator.geolocation.clearWatch(GPS.watch); GPS.watch = null; if (GPS.token) LS.set("mf_gps_" + GPS.token, false); }
+function gpsDesligar(avisar) {
+  telaAtiva(false); const b = $("#bolso"); if (b) b.remove();
+  const ativo = GPS.watch != null;
+  GPS.ger = (GPS.ger || 0) + 1;
+  if (GPS.watch != null) navigator.geolocation.clearWatch(GPS.watch);
+  GPS.watch = null; GPS.pos = null; GPS.ultimo = 0;
+  if (GPS.token) LS.set("mf_gps_" + GPS.token, false);
+  try { GPS.onOff && GPS.onOff(); } catch (_) { }
+  if (avisar && GPS.token && (ativo || avisar === "sempre")) S.api.pubGpsOff(GPS.token).catch(() => { });
+}
 
 /* ============================== SERVIÇO GERAL: produtividade, funções, textos ============================== */
 const MODELOS_PADRAO = [
