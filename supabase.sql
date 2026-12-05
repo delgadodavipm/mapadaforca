@@ -522,7 +522,7 @@ language sql stable as $$
     'horario', s.horario, 'pr', s.pr, 'setores', to_jsonb(s.setores),
     'codigos', s.codigos, 'estado', s.estado, 'codigo', s.codigo,
     'pontos', coalesce((select jsonb_agg(p) from jsonb_array_elements(s.pontos) p where p->>'tipo' <> 'alvo'), '[]'::jsonb),
-    'extras', jsonb_build_object('area', coalesce(s.extras->>'area', '')))
+    'extras', jsonb_build_object('area', coalesce(s.extras->>'area', ''), 'gps_tol', coalesce(s.extras->>'gps_tol', '')))
 $$;
 
 alter table public.viaturas add column if not exists lat      double precision;
@@ -531,6 +531,7 @@ alter table public.viaturas add column if not exists pos_prec real;
 alter table public.viaturas add column if not exists pos_em   timestamptz;
 alter table public.viaturas add column if not exists parado_desde timestamptz;
 alter table public.viaturas add column if not exists setor_fixo boolean not null default false;
+alter table public.viaturas add column if not exists gps_off boolean not null default false;
 alter table public.viaturas add column if not exists substituicoes jsonb not null default '[]'::jsonb;
 
 create table if not exists public.registros (
@@ -581,6 +582,7 @@ begin
   if not found then raise exception 'Viatura não encontrada.'; end if;
   select * into s from public.servicos where id = v.servico_id;
   if s.estado = 'encerrado' then raise exception 'Serviço encerrado.'; end if;
+  if v.gps_off then raise exception 'Localização encerrada pelo comando.'; end if;
   if p_lat is null or p_lng is null or abs(p_lat) > 90 or abs(p_lng) > 180 then raise exception 'Posição inválida.'; end if;
   if v.pos_em is not null and v.pos_em > now() - interval '20 seconds' then return jsonb_build_object('ok', true, 'ignorado', true); end if;
   update public.viaturas set lat = p_lat, lng = p_lng, pos_prec = p_prec, pos_em = now(),

@@ -2496,6 +2496,8 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .vpin.old{opacity:.45;filter:grayscale(.6)}
 .vpin.fora{box-shadow:0 0 0 3px #dc2626}
 .leaflet-container{z-index:0;isolation:isolate}
+#bolso{position:fixed;inset:0;background:#000;color:#555;z-index:9999;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:15px;line-height:1.5}
+#bolso b{color:#888}
 #mapa,#mvMapa{position:relative;z-index:0;isolation:isolate}
 .seg.fn button{padding:7px 8px;font-size:13px}
 .car{transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;cursor:pointer}
@@ -2903,7 +2905,7 @@ function normVtr(d) {
     prefixo: limpaPrefixo(d.prefixo).slice(0, 40), tipo: up(d.tipo || "VTR"), qtd: Math.max(1, Math.min(50, +d.qtd || 1)),
     opm: up(d.opm).slice(0, 40), comando: up(d.comando).slice(0, 40), setor: up(d.setor).slice(0, 80),
     missao: up(d.missao).slice(0, 80), integrantes: limpaIntegrantes(d.integrantes), obs: String(d.obs || "").trim().slice(0, 300), horario: String(d.horario || "").trim().slice(0, 30), modalidade: up(d.modalidade).slice(0, 30),
-    ...(d.setor_fixo !== undefined ? { setor_fixo: !!d.setor_fixo } : {}), ...(d.substituicoes ? { substituicoes: d.substituicoes } : {})
+    ...(d.setor_fixo !== undefined ? { setor_fixo: !!d.setor_fixo } : {}), ...(d.gps_off !== undefined ? { gps_off: !!d.gps_off } : {}), ...(d.substituicoes ? { substituicoes: d.substituicoes } : {})
   };
 }
 const CODIGOS_PADRAO = ["1/0", "1/1", "1/2", "1/3", "1/4", "1/5", "1/6", "1/7", "1/8", "1/9"].map(c => ({ c, d: "", t: "neutro" }));
@@ -3036,7 +3038,7 @@ function apiSupabase(url, key) {
     async buscaNome(c, q) { return chk(await sb.rpc("pub_busca_nome", { p_codigo: c || "", p_q: q })); },
     async pubSubmit(c, d) { return chk(await sb.rpc("pub_submit", { p_codigo: c, p_dados: normVtr(d) })); },
     async pubGet(t) { return chk(await sb.rpc("pub_get", { p_token: t })); },
-    async pubUpdate(t, d) { const n = normVtr(d); delete n.setor_fixo; delete n.substituicoes; return chk(await sb.rpc("pub_update", { p_token: t, p_dados: n })); },
+    async pubUpdate(t, d) { const n = normVtr(d); delete n.setor_fixo; delete n.substituicoes; delete n.gps_off; return chk(await sb.rpc("pub_update", { p_token: t, p_dados: n })); },
     async pubProd(t, d) { return chk(await sb.rpc("pub_prod", { p_token: t, p_dados: d })); },
     async saveProdVtr(id, d) { return chk(await sb.from("viaturas").update({ produtividade: d }).eq("id", id).select().single()); },
     async pubPosicao(t, lat, lng, prec) { return chk(await sb.rpc("pub_posicao", { p_token: t, p_lat: lat, p_lng: lng, p_prec: prec })); },
@@ -3125,7 +3127,7 @@ function apiDemo() {
     if (LOCAL.modelos && (!db.modelos || !db.modelos.length)) { db.modelos = LOCAL.modelos.map(m => ({ ...m, id: uid() })); LS.set(K, db); }
   }
   const D = () => (db = load() || db);
-  const srvPub = s => ({ id: s.id, operacao: s.operacao, data: s.data, turno: s.turno, horario: s.horario, pr: s.pr, setores: s.setores, codigos: s.codigos, estado: s.estado, codigo: s.codigo, pontos: (s.pontos || []).filter(p => p.tipo !== "alvo"), extras: { area: ex(s).area || "" } });
+  const srvPub = s => ({ id: s.id, operacao: s.operacao, data: s.data, turno: s.turno, horario: s.horario, pr: s.pr, setores: s.setores, codigos: s.codigos, estado: s.estado, codigo: s.codigo, pontos: (s.pontos || []).filter(p => p.tipo !== "alvo"), extras: { area: ex(s).area || "", gps_tol: ex(s).gps_tol || "" } });
   const conflito = (sid, excl, integ) => {
     for (const o of D().viaturas) if (o.servico_id === sid && o.id !== excl) for (const i of o.integrantes) for (const n of integ) if (n.matricula && n.matricula === i.matricula) return `${n.matricula} (${n.posto} ${n.nome}) já está na VTR ${o.prefixo}`;
     return null;
@@ -3199,11 +3201,11 @@ function apiDemo() {
       const n = normVtr(raw); if (!n.prefixo) err("Informe o prefixo da viatura."); if (!n.integrantes.length) err("Informe ao menos um integrante.");
       if (d.viaturas.some(o => o.servico_id === s.id && o.id !== v.id && nPf(o.prefixo) === nPf(n.prefixo))) err(`Já existe outra VTR ${n.prefixo} neste serviço.`);
       const cf = conflito(s.id, v.id, n.integrantes); if (cf) err("CI " + cf);
-      aprende(n.integrantes); if (v.setor_fixo) n.setor = v.setor; delete n.setor_fixo; delete n.substituicoes; Object.assign(v, n, { atualizado_em: now() }); save(d); return { ok: true };
+      aprende(n.integrantes); if (v.setor_fixo) n.setor = v.setor; delete n.setor_fixo; delete n.substituicoes; delete n.gps_off; Object.assign(v, n, { atualizado_em: now() }); save(d); return { ok: true };
     },
     async pubProd(t, p) { const d = D(); const v = d.viaturas.find(x => x.token === t); if (!v) err("Viatura não encontrada."); v.produtividade = p; save(d); return { ok: true }; },
     async saveProdVtr(id, p) { const d = D(); const v = d.viaturas.find(x => x.id === id); v.produtividade = p; save(d); return v; },
-    async pubPosicao(t, lat, lng, prec) { const d = D(); const v = d.viaturas.find(x => x.token === t); if (!v) err("Viatura não encontrada."); const mov = !v.lat || distM([v.lat, v.lng], [lat, lng]) > 50; Object.assign(v, { lat, lng, pos_prec: prec, pos_em: now(), parado_desde: mov || !v.parado_desde ? now() : v.parado_desde }); save(d); return { ok: true }; },
+    async pubPosicao(t, lat, lng, prec) { const d = D(); const v = d.viaturas.find(x => x.token === t); if (!v) err("Viatura não encontrada."); if (v.gps_off) throw new Error("Localização encerrada pelo comando."); const mov = !v.lat || distM([v.lat, v.lng], [lat, lng]) > 50; Object.assign(v, { lat, lng, pos_prec: prec, pos_em: now(), parado_desde: mov || !v.parado_desde ? now() : v.parado_desde }); save(d); return { ok: true }; },
     async listRegistros(sid) { return (D().registros || []).filter(r => r.servico_id === sid).sort((a, b) => b.criado_em.localeCompare(a.criado_em)); },
     async saveRegistro(o) {
       const d = D(); d.registros = d.registros || [];
@@ -3575,8 +3577,9 @@ async function telaMinhaVtr(app, token) {
       <p class="tiny">Atualize sempre que mudar de situação. O comando vê na hora.</p>
     </div>
     <div class="card"><h3>${ic("pin")} Localização para o comando</h3>
-      <label class="chk"><input type="checkbox" id="gpsOn" ${LS.get("mf_gps_" + token, false) ? "checked" : ""}> Compartilhar a localização da VTR</label>
-      <div class="tiny" id="gpsInfo">Envia a posição a cada ~1 minuto enquanto esta tela estiver aberta. Só o comando da operação vê.</div>
+      ${(() => { const b = gpsBloqueio(s, v); return b ? `<div class="alert">${ic("alert")} ${esc(b)}</div>` : `<label class="chk"><input type="checkbox" id="gpsOn" ${LS.get("mf_gps_" + token, false) ? "checked" : ""}> Compartilhar a localização da VTR</label>
+      <button class="btn blk mt" id="btBolso" type="button">${ic("pin")} Modo bolso (tela preta, localização ativa)</button>
+      <div class="tiny" id="gpsInfo">Envia a posição a cada ~1 minuto. Com o compartilhamento ligado, a tela não apaga sozinha; não bloqueie o celular nem troque de aplicativo, senão o navegador interrompe o envio. Só o comando da operação vê. Desliga sozinho ${(() => { const f = fimGps(s); return f ? "às " + hmin(hhmm(f)) : "no término do serviço"; })()}, ou quando o comando encerrar.</div>`; })()}
     </div>
     <div class="card"><h3>${ic("pin")} Mapa da área do serviço</h3>
       <div id="mvMapa" style="height:46vh;min-height:300px;border-radius:12px;border:1px solid var(--line);overflow:hidden;background:var(--bg2)"></div>
@@ -3589,8 +3592,14 @@ async function telaMinhaVtr(app, token) {
   </div>`;
   $("#stAt").onclick = () => sheetStatus(s, v, { token }, () => telaMinhaVtr(app, token));
   const gi = t => { const e = $("#gpsInfo"); if (e) e.textContent = t; };
-  $("#gpsOn").onchange = e => { if (e.target.checked) { if (!gpsLigar(token, gi)) e.target.checked = false; else gi("Obtendo localização..."); } else { gpsDesligar(); gi("Compartilhamento desligado."); } };
-  if (LS.get("mf_gps_" + token, false) && GPS.watch == null) gpsLigar(token, gi);
+  GPS.srv = s; GPS.vtr = v;
+  const bb = $("#btBolso"); if (bb) bb.onclick = () => { const c = $("#gpsOn"); if (c && !c.checked) { c.checked = true; c.onchange({ target: c }); } modoBolso(); };
+  GPS.aoParar = msg => { const c = $("#gpsOn"); if (c) { c.checked = false; c.disabled = true; } gi(msg); };
+  if (gpsBloqueio(s, v)) { if (GPS.watch != null || LS.get("mf_gps_" + token, false)) gpsDesligar(); }
+  else {
+    $("#gpsOn").onchange = e => { if (e.target.checked) { if (!gpsLigar(token, gi)) e.target.checked = false; else gi("Obtendo localização..."); } else { gpsDesligar(); gi("Compartilhamento desligado."); } };
+    if (LS.get("mf_gps_" + token, false) && GPS.watch == null) gpsLigar(token, gi);
+  }
   mapaGuarnicao(s, v);
   $("#cpL").onclick = () => copiar(baseUrl() + "?t=" + token);
   $("#gpBtn").onclick = () => { const sh = openModal(`<div class="sh"><h2>Produtividade – ${esc(nomeVtr(v))}</h2><button class="ib" data-x>${ic("x")}</button></div><p class="tiny">Informe o total acumulado da VTR no serviço (não só o novo).</p>${gridProd(v.produtividade || {}, "data-gp")}<button class="btn gold blk mt" id="gpOk">${ic("check")} Salvar</button>`);
@@ -3749,6 +3758,7 @@ async function formServico(s, base) {
         <div class="grid g2"><div><label class="f">Rótulo grande comando</label><input name="x_cmt_grande_rot" class="up" value="${xv("cmt_grande_rot")}" placeholder="CMT DO CPA"></div><div><label class="f">Nome</label><input name="x_cmt_grande" class="up" value="${xv("cmt_grande")}"></div>
           <div><label class="f">Rótulo cmt da OPM</label><input name="x_cmt_opm_rot" class="up" value="${xv("cmt_opm_rot")}" placeholder="CMT DA 4ª CICOM"></div><div><label class="f">Nome</label><input name="x_cmt_opm" class="up" value="${xv("cmt_opm")}"></div>
           <div><label class="f">SSA</label><input name="x_ssa" class="up" value="${xv("ssa")}"></div><div><label class="f">Telefone funcional</label><input name="x_tel_func" value="${xv("tel_func")}"></div></div>
+          <div><label class="f">Localização: tolerância após o término (min)</label><input name="x_gps_tol" type="number" min="0" max="240" step="5" placeholder="30" value="${xv("gps_tol")}"></div>
           <div><label class="f">Área do serviço (delimitação no mapa)</label><select name="x_area"><option value="">Automática pelo nome/setores</option>${Object.keys(AREAS).map(k => `<option ${xv("area") === k ? "selected" : ""}>${k}</option>`).join("")}</select></div>
         <div><label class="f">Frase final</label><input name="x_rodape" value="${xv("rodape")}" placeholder="Um bom serviço a todos"></div></div></details>
       <datalist id="dlTurno"><option value="1º TURNO"><option value="2º TURNO"><option value="TURNO ÚNICO"></datalist>
@@ -3770,7 +3780,7 @@ async function formServico(s, base) {
     fonte = fontes.find(x => x.id === (f.fonte ? f.fonte.value : "")) || fonte; const d = fonte.dados || {};
     for (const k of ["operacao", "turno", "horario", "pr", "cpa_resp", "cpo"]) f[k].value = d[k] != null ? d[k] : (k === "turno" || k === "horario" ? f[k].value : "");
     const xe = d.extras || {}; for (const k of ["tipo", "estilo"]) { const v = xe[k] || d[k]; if (v) f["x_" + k].value = v; }
-    for (const k of ["cabecalho", "cmt_grande_rot", "cmt_grande", "cmt_opm_rot", "cmt_opm", "ssa", "tel_func", "rodape", "area"]) f["x_" + k].value = xe[k] || "";
+    for (const k of ["cabecalho", "cmt_grande_rot", "cmt_grande", "cmt_opm_rot", "cmt_opm", "ssa", "tel_func", "rodape", "area", "gps_tol"]) f["x_" + k].value = xe[k] || "";
     f.cmt_operacao.value = ((S.perfil.posto || "") + " " + (S.perfil.nome || "") + (S.perfil.matricula ? ` (${S.perfil.matricula})` : "")).trim(); f.coord.value = d.coord || "";
     f.setores.value = (d.setores || []).join("\n"); aplicaEscala();
   };
@@ -3786,7 +3796,7 @@ async function formServico(s, base) {
     e.preventDefault();
     const d = { operacao: up(f.operacao.value), data: f.data.value, turno: up(f.turno.value), horario: f.horario.value.trim(), pr: up(f.pr.value), cpa_resp: up(f.cpa_resp.value), coord: up(f.coord.value), cmt_operacao: up(f.cmt_operacao.value), cpo: up(f.cpo.value), setores: [...new Set(f.setores.value.split("\n").map(up).filter(Boolean))] };
     d.extras = { ...((s && s.extras) || (fonte.dados && fonte.dados.extras) || {}) };
-    for (const k of ["tipo", "estilo", "cabecalho", "cmt_grande_rot", "cmt_grande", "cmt_opm_rot", "cmt_opm", "ssa", "tel_func", "rodape", "area"]) { const v = f["x_" + k].value.trim(); if (v) d.extras[k] = ["cabecalho"].includes(k) ? up(v) : v; else delete d.extras[k]; }
+    for (const k of ["tipo", "estilo", "cabecalho", "cmt_grande_rot", "cmt_grande", "cmt_opm_rot", "cmt_opm", "ssa", "tel_func", "rodape", "area", "gps_tol"]) { const v = f["x_" + k].value.trim(); if (v) d.extras[k] = ["cabecalho"].includes(k) ? up(v) : v; else delete d.extras[k]; }
     if (s) d.id = s.id;
     else {
       const x = fonte.dados || {};
@@ -3921,6 +3931,7 @@ function abaVtr(el) {
     if (b.dataset.a === "ed") editarVtrStaff(v);
     if (b.dataset.a === "setor") definirSetor([v]);
     if (b.dataset.a === "subst") substituirVtr(v);
+    if (b.dataset.a === "gps") (async () => { try { await S.api.saveViatura({ ...v, gps_off: !v.gps_off, id: v.id, servico_id: S.srv.id }); toast(v.gps_off ? `Localização da ${nomeVtr(v)} reativada.` : `Localização da ${nomeVtr(v)} encerrada.`, "ok"); carregaServico(true); } catch (er) { toast(errMsg(er), "err"); } })();
   };
   const ds = $("#distSet", el); if (ds) ds.onclick = () => definirSetor(S.vtrs);
 }
@@ -3982,14 +3993,14 @@ function cardVtr(v) {
   return `<div class="vtr ${v.status ? ci.t : ""}">
     <div class="hd"><span class="sp"><div class="pf">${esc(nomeVtr(v))}${v.qtd > 1 ? ` <span class="bd neu">${v.qtd}x</span>` : ""}</div><div class="opm">${esc(N(v.opm))}</div></span>
       <button class="ib" data-a="ed" data-id="${esc(v.id)}" title="Editar">${ic("edit")}</button></div>
-    <div class="meta"><span class="bd ${ehSeg(v) ? "warn" : "neu"}">${modRot(v)}</span>${v.setor ? `<span class="bd acc">${ic("pin", 12)} ${esc(N(v.setor))}${v.setor_fixo ? " (fixo)" : ""}</span>` : ""}${v.missao ? `<span class="bd neu">${esc(N(v.missao))}</span>` : ""}${v.horario ? `<span class="bd neu">${ic("clock", 12)} ${esc(v.horario)}</span>` : ""}<span class="bd neu">${ic("users", 12)} ${(v.integrantes || []).length} PM</span>${v.origem === "publico" ? `<span class="bd neu" title="Cadastrada pela guarnição">GU</span>` : ""}</div>
+    <div class="meta"><span class="bd ${ehSeg(v) ? "warn" : "neu"}">${modRot(v)}</span>${v.setor ? `<span class="bd acc">${ic("pin", 12)} ${esc(N(v.setor))}${v.setor_fixo ? " (fixo)" : ""}</span>` : ""}${v.gps_off ? `<span class="bd neu">Localização encerrada</span>` : ""}${v.missao ? `<span class="bd neu">${esc(N(v.missao))}</span>` : ""}${v.horario ? `<span class="bd neu">${ic("clock", 12)} ${esc(v.horario)}</span>` : ""}<span class="bd neu">${ic("users", 12)} ${(v.integrantes || []).length} PM</span>${v.origem === "publico" ? `<span class="bd neu" title="Cadastrada pela guarnição">GU</span>` : ""}</div>
     <div class="gu">
       ${c ? `<div><span><span class="tiny">Cmt</span> ${idPM(c.posto, c.nome, "", { fmt: "html" })}${c.matricula ? ` <span class="tiny">CI ${esc(c.matricula)}</span>` : ""}</span>${contatoPM(c)}</div>` : ""}
       ${outros.map(i => `<div><span><span class="tiny">${rotFuncao(i)}</span> ${idPM(i.posto, i.nome, "", { fmt: "html" })}${i.matricula ? ` <span class="tiny">CI ${esc(i.matricula)}</span>` : ""}</span>${contatoPM(i)}</div>`).join("")}
     </div>
     ${v.substituicoes && v.substituicoes.length ? `<div class="tiny">${ic("refresh", 12)} ${esc(textoSubst(v))}</div>` : ""}
     ${v.obs ? `<div class="tiny">📝 ${esc(F(v.obs))}</div>` : ""}
-    <div class="row" style="gap:6px;margin:6px 0 2px"><button class="chip" data-a="setor" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.setor ? "Trocar setor" : "Definir setor"}</button><button class="chip" data-a="subst" data-id="${esc(v.id)}">${ic("car", 13)} Substituir VTR</button></div>
+    <div class="row" style="gap:6px;margin:6px 0 2px"><button class="chip" data-a="setor" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.setor ? "Trocar setor" : "Definir setor"}</button><button class="chip" data-a="subst" data-id="${esc(v.id)}">${ic("car", 13)} Substituir VTR</button><button class="chip" data-a="gps" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.gps_off ? "Reativar localização" : "Encerrar localização"}</button></div>
     ${al.map(([k, m]) => `<div class="alert ${k === "bad" ? "bad" : ""}">${ic("alert")} ${esc(m)}</div>`).join("")}
     <button class="stbtn ${v.status ? ci.t : ""}" data-a="st" data-id="${esc(v.id)}">
       <span class="cd">${esc(v.status || "—")}</span>
@@ -4629,14 +4640,20 @@ const GPS = { watch: null, ultimo: 0, token: null };
 function gpsLigar(token, onInfo) {
   if (!navigator.geolocation) { toast("Este aparelho não fornece localização.", "err"); return false; }
   gpsDesligar(); GPS.token = token;
+  if (GPS.srv && gpsBloqueio(GPS.srv, GPS.vtr || {})) { onInfo && onInfo(gpsBloqueio(GPS.srv, GPS.vtr || {})); return false; }
   GPS.watch = navigator.geolocation.watchPosition(async p => {
+    if (GPS.srv && gpsBloqueio(GPS.srv, GPS.vtr || {})) return gpsParar(gpsBloqueio(GPS.srv, GPS.vtr || {}));
     GPS.pos = p; try { GPS.onPos && GPS.onPos(p); } catch (_) { }
     if (Date.now() - GPS.ultimo < 45000) return;
     GPS.ultimo = Date.now();
     try { await S.api.pubPosicao(token, p.coords.latitude, p.coords.longitude, Math.round(p.coords.accuracy)); onInfo && onInfo("Localização enviada às " + hmin(hhmm(new Date())) + ` (±${Math.round(p.coords.accuracy)} m)`); }
-    catch (e) { onInfo && onInfo("Falha ao enviar: " + errMsg(e)); }
+    catch (e) {
+      const m = errMsg(e);
+      if (/encerrad/i.test(m)) return gpsParar(/comando/i.test(m) ? "O comando encerrou a localização desta viatura. Compartilhamento desligado." : "Serviço encerrado. Compartilhamento desligado.");
+      onInfo && onInfo("Falha ao enviar: " + m);
+    }
   }, e => { if (e.code !== 1 && GPS.pos && Date.now() - GPS.pos.timestamp < 120000) return; onInfo && onInfo(e.code === 1 ? "Permissão de localização negada. Libere nas configurações do navegador." : "Não foi possível obter a localização."); }, { enableHighAccuracy: true, maximumAge: 20000, timeout: 30000 });
-  LS.set("mf_gps_" + token, true);
+  LS.set("mf_gps_" + token, true); telaAtiva(true);
   return true;
 }
 /* mapa da guarnição: área, setores, PR e a posição da própria VTR */
@@ -4676,7 +4693,34 @@ function mapaGuarnicao(s, v) {
     setTimeout(() => m.invalidateSize(), 200);
   }).catch(e => { const el = $("#mvMapa"); if (el) el.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; });
 }
-function gpsDesligar() { if (GPS.watch != null) navigator.geolocation.clearWatch(GPS.watch); GPS.watch = null; if (GPS.token) LS.set("mf_gps_" + GPS.token, false); }
+/* fim automático: término do serviço + tolerância (padrão 30 min) */
+function fimGps(s) { const f = fimServico(s); if (!f) return null; const tol = parseInt(ex(s).gps_tol, 10); return new Date(f.getTime() + (isNaN(tol) ? 30 : Math.max(0, Math.min(240, tol))) * 60000); }
+function gpsBloqueio(s, v) {
+  if (s.estado === "encerrado") return "Serviço encerrado. O compartilhamento da localização está desligado.";
+  if (v && v.gps_off) return "O comando encerrou a localização desta viatura.";
+  const f = fimGps(s); if (f && Date.now() > f.getTime()) return `Término do serviço (${hmin(hhmm(f))}): o compartilhamento da localização foi desligado.`;
+  return "";
+}
+/* mantém a tela ativa enquanto compartilha (o navegador corta o GPS com a tela apagada) */
+const WL = { lock: null, quer: false };
+async function telaAtiva(on) {
+  WL.quer = on;
+  try {
+    if (on && "wakeLock" in navigator && !WL.lock) { WL.lock = await navigator.wakeLock.request("screen"); WL.lock.addEventListener("release", () => { WL.lock = null; }); }
+    if (!on && WL.lock) { await WL.lock.release(); WL.lock = null; }
+  } catch (_) { }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && WL.quer) telaAtiva(true); });
+function modoBolso() {
+  const d = document.createElement("div"); d.id = "bolso";
+  d.innerHTML = `<div><b>Modo bolso</b><br>Localização ativa. A tela fica preta para economizar bateria, mas não pode ser bloqueada.<br><br>Toque duas vezes para voltar.<br><span id="bolsoInfo"></span></div>`;
+  document.body.appendChild(d); try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); } catch (_) { }
+  const at = () => { const e = $("#bolsoInfo"); if (e) e.textContent = GPS.ultimo ? "Último envio: " + hmin(hhmm(new Date(GPS.ultimo))) : ""; }; at(); const t = setInterval(at, 15000);
+  d.ondblclick = () => { clearInterval(t); d.remove(); try { document.fullscreenElement && document.exitFullscreen(); } catch (_) { } };
+}
+function gpsParar(msg) { gpsDesligar(); try { GPS.aoParar && GPS.aoParar(msg); } catch (_) { } }
+setInterval(() => { if (GPS.watch != null && GPS.srv && gpsBloqueio(GPS.srv, GPS.vtr || {})) gpsParar(gpsBloqueio(GPS.srv, GPS.vtr || {})); }, 60000);
+function gpsDesligar() { telaAtiva(false); const b = $("#bolso"); if (b) b.remove(); if (GPS.watch != null) navigator.geolocation.clearWatch(GPS.watch); GPS.watch = null; if (GPS.token) LS.set("mf_gps_" + GPS.token, false); }
 
 /* ============================== SERVIÇO GERAL: produtividade, funções, textos ============================== */
 const MODELOS_PADRAO = [
