@@ -2886,7 +2886,11 @@ function sugereComando(opm) {
   return "";
 }
 // antiguidade (menor = mais antigo) – postos e graduações do M-1
-function antig(p) { const { p: x } = partesPM(p, ""); const k = postoAbrev(x || up(p), true); const o = ["CEL", "TC", "MAJ", "CAP", "1º TEN", "2º TEN", "ASP", "CAD", "S TEN", "1º SGT", "2º SGT", "3º SGT", "CB", "SD"]; const i = o.indexOf(k); return i < 0 ? 99 : i; }
+function antig(p) {
+  const s = up(p).replace(/\s+/g, " ").replace(/[°O](?=\s*(TEN|SGT))/g, "º");
+  const r = [[/^CEL\b(?!.*TEN)/, 0], [/^(TC|TEN\s*CEL)\b/, 1], [/^MAJ\b/, 2], [/^CAP\b/, 3], [/^1\s*º?\s*TEN\b/, 4], [/^2\s*º?\s*TEN\b/, 5], [/^ASP\b/, 6], [/^(AL\s*OF|CAD)\b/, 7], [/^(S\s*TEN|SUB\s*TEN|ST)\b/, 8], [/^1\s*º?\s*SGT\b/, 9], [/^2\s*º?\s*SGT\b/, 10], [/^3\s*º?\s*SGT\b/, 11], [/^CB\b/, 12], [/^SD\b/, 13], [/^AL\s*SD\b/, 14]];
+  for (const [rx, n] of r) if (rx.test(s)) return n; return 99;
+}
 function catPosto(p) {
   const s = up(p);
   if (/^AL/.test(s)) return "AL OF";
@@ -3049,7 +3053,7 @@ function alertasVtr(v, todas) {
   if (!it.length) a.push(["bad", "Sem integrantes"]);
   if (it.length && !it.some(i => i.cmt)) a.push(["warn", "Comandante não marcado"]);
   const c = cmtDe(v);
-  if (c && !telOk(c.telefone) && !(S.obs && !S.obs.ver_telefones)) a.push(["bad", "Telefone do comandante ausente ou incompleto"]);
+  if (c && !telOk(c.telefone) && !(S.obs && !S.obs.ver_telefones)) a.push(["bad", !digits(c.telefone) ? "Telefone do comandante não informado" : digits(c.telefone).length !== 11 ? "Telefone do comandante incompleto: informe DDD e os 9 dígitos" : "Telefone do comandante não é celular: após o DDD o número deve começar com 9"]);
   const outros = new Map();
   for (const o of todas) if (o.id !== v.id) for (const i of o.integrantes || []) if (i.matricula) outros.set(i.matricula, o);
   for (const i of it) if (i.matricula && outros.has(i.matricula)) a.push(["bad", `${i.posto} ${i.nome} (${i.matricula}) também está em ${nomeVtr(outros.get(i.matricula))}`]);
