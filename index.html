@@ -2467,7 +2467,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 /* editor de integrantes */
 .mem{border:1px solid var(--line);border-radius:var(--r);padding:11px;background:var(--bg2);display:grid;grid-template-columns:110px 120px 1fr;gap:8px;position:relative}
 .mem+.mem{margin-top:8px}
-.mem .tel{grid-column:1/3}.mem .cm{grid-column:3;display:flex;align-items:center;gap:8px}
+.mem .tel{grid-column:1/3}.mem .cm{grid-column:1/-1;display:block}.mem .cm .seg{width:100%}.mem .tel{grid-column:1/-1}
 .mem .rm{position:absolute;top:-9px;right:-9px;width:26px;height:26px;border-radius:50%;border:1px solid var(--line2);background:var(--card);display:grid;place-items:center}
 .mem .rm svg{width:13px;height:13px}
 .mem .lk{grid-column:1/-1;font-size:12.5px;color:var(--ok);display:none}
@@ -2495,6 +2495,13 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .vpin.min span{display:none}
 .vpin.old{opacity:.45;filter:grayscale(.6)}
 .vpin.fora{box-shadow:0 0 0 3px #dc2626}
+.leaflet-container{z-index:0;isolation:isolate}
+#mapa,#mvMapa{position:relative;z-index:0;isolation:isolate}
+.seg.fn button{padding:7px 8px;font-size:13px}
+.car{transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;cursor:pointer}
+.car svg{width:34px;height:34px;filter:drop-shadow(0 1px 2px #0008)}
+.car b{margin-top:-3px;background:#fff;color:#17212b;border:1.5px solid var(--c);border-radius:4px;padding:0 4px;font:700 10.5px/1.3 var(--cond);white-space:nowrap}
+.car.fora b{background:#fde8e8;border-color:#dc2626}
 .mk{transform:translate(-50%,-50%);width:14px;height:14px;border-radius:50%;background:var(--c);border:2px solid #fff;box-shadow:0 1px 4px #0007;display:flex;align-items:center;justify-content:center;font:700 10px/1 var(--cond);color:#111;cursor:pointer}
 .mk.pr{width:22px;height:22px;border-radius:6px;font-size:10px}
 .mk.alvo{width:19px;height:19px;color:#fff}
@@ -2522,7 +2529,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .chk{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:500;cursor:pointer;min-height:44px}
 .chk input{width:20px;height:20px;min-height:0;accent-color:var(--acc)}
 /* janelas */
-.ov{position:fixed;inset:0;background:rgba(10,15,21,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fi .15s}
+.ov{position:fixed;inset:0;background:rgba(10,15,21,.55);z-index:5000;display:flex;align-items:flex-end;justify-content:center;animation:fi .15s}
 @keyframes fi{from{opacity:0}}
 .sheet{background:var(--card);border:1px solid var(--line);border-radius:12px 12px 0 0;width:100%;max-width:720px;max-height:92vh;overflow:auto;padding:18px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:var(--sh2);animation:su .18s ease-out}
 @keyframes su{from{transform:translateY(24px);opacity:.6}}
@@ -2712,7 +2719,13 @@ const ic = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" f
 const POSTOS = ["CEL PM", "TC PM", "MAJ PM", "CAP PM", "1º TEN PM", "2º TEN PM", "ASP OF", "AL OF", "ST PM", "1º SGT", "2º SGT", "3º SGT", "CB PM", "SD PM"];
 const COMANDOS = ["CPA NORTE", "CPA SUL", "CPA CENTRO-SUL", "CPA LESTE", "CPA OESTE", "CPA CENTRO-OESTE", "FORÇA TÁTICA", "CPE", "BPAMB", "BPTRAN", "CPM (SEDE)", "POLITUR", "APM", "UADM", "CFAP", "HPM", "OUTRO"];
 const OPMS = [...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`), "1º BPM / FORÇA TÁTICA", "1º BPCHQ (CHOQUE)", "2º BPCHQ / ROCAM", "BOPE", "CIPCÃES", "MARTE", "GRAER", "RPMON", "BPAMB (AMBIENTAL)", "BPTRAN", "BTL LESTE", "POLITUR"];
-const MISSOES = ["SATURAÇÃO", "BLOQUEIO", "ABORDAGENS", "PATRULHAMENTO", "MOTORIZADO 2X2", "SUPERVISÃO (SSA)", "REFORÇO MOTORIZADO", "PONTO BASE", "INCURSÃO", "APOIO", "ESCOLTA", "COMANDO DA OPERAÇÃO"];
+const MISSOES = ["VTR DE ÁREA", "SUPERVISOR (SSA)", "SA (CPO)", "COORDENADOR", "COMANDANTE DA OPERAÇÃO"];
+const HORARIOS = [["1º turno", "07h às 19h"], ["2º turno", "19h às 07h"], ["SEG 1º turno", "07h às 15h"], ["SEG 2º turno", "15h às 23h"], ["SEG 3º turno", "23h às 07h"], ["Operação", "23h às 06h"]];
+const FUNCOES_GU = [["cmt", "Comandante", "Cmt"], ["mot", "Motorista", "Mot"], ["pat", "Patrulheiro", "Pat"]];
+function funcaoDe(i) { return i.funcao && ["cmt", "mot", "pat"].includes(i.funcao) ? (i.cmt ? "cmt" : i.funcao === "cmt" ? "pat" : i.funcao) : (i.cmt ? "cmt" : "pat"); }
+function rotFuncao(i) { return (FUNCOES_GU.find(f => f[0] === funcaoDe(i)) || FUNCOES_GU[2])[2]; }
+function ehSeg(v) { return /SEG|EXTRA/.test(up(v.modalidade)); }
+function modRot(v) { return ehSeg(v) ? "SEG" : /VISIBILIDADE/.test(up(v.modalidade)) ? "Op. Visibilidade" : "Ordinário"; }
 const TIPOS = [["VTR", "Viatura"], ["MOTO", "Moto(s)"], ["A PÉ", "A pé"], ["OUTRO", "Outro"]];
 const CATS = { livre: "Disponível", ocupado: "Em ocorrência / deslocamento", indisp: "Indisponível", neutro: "Informativo" };
 const CICOM_CPA = { "CPA SUL": [1, 2, 3, 7, 24], "CPA LESTE": [4, 9, 11, 14, 25, 28, 29, 30] };
@@ -2841,7 +2854,7 @@ const PROD_GRUPOS = [
 ];
 const PROD = PROD_GRUPOS.flatMap(([, l]) => l);
 const PROD_LABEL = Object.fromEntries(PROD);
-const MODALIDADES = ["ORDINÁRIO", "SEGURANÇA (EXTRA)", "OPERAÇÃO", "OP. VISIBILIDADE", "REFORÇO"];
+const MODALIDADES = ["ORDINÁRIO", "SEG"];
 const FUNCOES = ["SSA", "S.A / CPO", "COORDENAÇÃO", "RESERVA/GUARDA", "ADM", "GARAGEIRO", "GUARDA DE PRESO", "PERMANÊNCIA", "MOTORISTA", "OUTRA"];
 const MOTIVOS_NM = ["SEM EFETIVO", "BAIXADA / MANUTENÇÃO", "SEM COMBUSTÍVEL", "SEM RÁDIO", "OUTRO"];
 function totais(vs) {
@@ -2860,8 +2873,7 @@ function alertasVtr(v, todas) {
   if (!it.length) a.push(["bad", "Sem integrantes"]);
   if (it.length && !it.some(i => i.cmt)) a.push(["warn", "Comandante não marcado"]);
   const c = cmtDe(v);
-  const semTel = it.filter(i => String(i.nome || "").trim() && !telOk(i.telefone));
-  if (semTel.length) a.push(["warn", `Sem telefone válido: ${semTel.map(i => iPM(i, { fmt: "txt" })).join("; ")}`]);
+  if (c && !telOk(c.telefone)) a.push(["bad", "Telefone do comandante ausente ou incompleto"]);
   const outros = new Map();
   for (const o of todas) if (o.id !== v.id) for (const i of o.integrantes || []) if (i.matricula) outros.set(i.matricula, o);
   for (const i of it) if (i.matricula && outros.has(i.matricula)) a.push(["bad", `${i.posto} ${i.nome} (${i.matricula}) também está em ${nomeVtr(outros.get(i.matricula))}`]);
@@ -2877,14 +2889,15 @@ function limpaIntegrantes(l) {
   return (l || []).filter(i => String(i.nome || "").trim()).slice(0, 15).map(i => ({
     posto: up(i.posto).slice(0, 12), nome: up(i.nome).slice(0, 60), nome_completo: up(i.nome_completo).slice(0, 90),
     matricula: String(i.matricula || "").replace(/[^0-9A-Za-z]/g, "").slice(0, 15),
-    telefone: digits(i.telefone).slice(0, 13), cmt: !!i.cmt
+    telefone: digits(i.telefone).slice(0, 13), cmt: !!i.cmt, funcao: i.cmt ? "cmt" : (i.funcao === "mot" ? "mot" : "pat")
   }));
 }
 function normVtr(d) {
   return {
     prefixo: limpaPrefixo(d.prefixo).slice(0, 40), tipo: up(d.tipo || "VTR"), qtd: Math.max(1, Math.min(50, +d.qtd || 1)),
     opm: up(d.opm).slice(0, 40), comando: up(d.comando).slice(0, 40), setor: up(d.setor).slice(0, 80),
-    missao: up(d.missao).slice(0, 80), integrantes: limpaIntegrantes(d.integrantes), obs: String(d.obs || "").trim().slice(0, 300), horario: String(d.horario || "").trim().slice(0, 30), modalidade: up(d.modalidade).slice(0, 30)
+    missao: up(d.missao).slice(0, 80), integrantes: limpaIntegrantes(d.integrantes), obs: String(d.obs || "").trim().slice(0, 300), horario: String(d.horario || "").trim().slice(0, 30), modalidade: up(d.modalidade).slice(0, 30),
+    ...(d.setor_fixo !== undefined ? { setor_fixo: !!d.setor_fixo } : {}), ...(d.substituicoes ? { substituicoes: d.substituicoes } : {})
   };
 }
 const CODIGOS_PADRAO = ["1/0", "1/1", "1/2", "1/3", "1/4", "1/5", "1/6", "1/7", "1/8", "1/9"].map(c => ({ c, d: "", t: "neutro" }));
@@ -3017,7 +3030,7 @@ function apiSupabase(url, key) {
     async buscaNome(c, q) { return chk(await sb.rpc("pub_busca_nome", { p_codigo: c || "", p_q: q })); },
     async pubSubmit(c, d) { return chk(await sb.rpc("pub_submit", { p_codigo: c, p_dados: normVtr(d) })); },
     async pubGet(t) { return chk(await sb.rpc("pub_get", { p_token: t })); },
-    async pubUpdate(t, d) { return chk(await sb.rpc("pub_update", { p_token: t, p_dados: normVtr(d) })); },
+    async pubUpdate(t, d) { const n = normVtr(d); delete n.setor_fixo; delete n.substituicoes; return chk(await sb.rpc("pub_update", { p_token: t, p_dados: n })); },
     async pubProd(t, d) { return chk(await sb.rpc("pub_prod", { p_token: t, p_dados: d })); },
     async saveProdVtr(id, d) { return chk(await sb.from("viaturas").update({ produtividade: d }).eq("id", id).select().single()); },
     async pubPosicao(t, lat, lng, prec) { return chk(await sb.rpc("pub_posicao", { p_token: t, p_lat: lat, p_lng: lng, p_prec: prec })); },
@@ -3180,11 +3193,11 @@ function apiDemo() {
       const n = normVtr(raw); if (!n.prefixo) err("Informe o prefixo da viatura."); if (!n.integrantes.length) err("Informe ao menos um integrante.");
       if (d.viaturas.some(o => o.servico_id === s.id && o.id !== v.id && nPf(o.prefixo) === nPf(n.prefixo))) err(`Já existe outra VTR ${n.prefixo} neste serviço.`);
       const cf = conflito(s.id, v.id, n.integrantes); if (cf) err("CI " + cf);
-      aprende(n.integrantes); Object.assign(v, n, { atualizado_em: now() }); save(d); return { ok: true };
+      aprende(n.integrantes); if (v.setor_fixo) n.setor = v.setor; delete n.setor_fixo; delete n.substituicoes; Object.assign(v, n, { atualizado_em: now() }); save(d); return { ok: true };
     },
     async pubProd(t, p) { const d = D(); const v = d.viaturas.find(x => x.token === t); if (!v) err("Viatura não encontrada."); v.produtividade = p; save(d); return { ok: true }; },
     async saveProdVtr(id, p) { const d = D(); const v = d.viaturas.find(x => x.id === id); v.produtividade = p; save(d); return v; },
-    async pubPosicao(t, lat, lng, prec) { const d = D(); const v = d.viaturas.find(x => x.token === t); if (!v) err("Viatura não encontrada."); Object.assign(v, { lat, lng, pos_prec: prec, pos_em: now() }); save(d); return { ok: true }; },
+    async pubPosicao(t, lat, lng, prec) { const d = D(); const v = d.viaturas.find(x => x.token === t); if (!v) err("Viatura não encontrada."); const mov = !v.lat || distM([v.lat, v.lng], [lat, lng]) > 50; Object.assign(v, { lat, lng, pos_prec: prec, pos_em: now(), parado_desde: mov || !v.parado_desde ? now() : v.parado_desde }); save(d); return { ok: true }; },
     async listRegistros(sid) { return (D().registros || []).filter(r => r.servico_id === sid).sort((a, b) => b.criado_em.localeCompare(a.criado_em)); },
     async saveRegistro(o) {
       const d = D(); d.registros = d.registros || [];
@@ -3374,9 +3387,9 @@ function telaEnviado(app, token, srv, d) {
 
 /* --------- formulário de viatura (compartilhado PM / comando) --------- */
 function formVtr(v, srv, staff) {
-  const it = (v.integrantes && v.integrantes.length) ? v.integrantes : [{ cmt: true }, {}];
+  const it = (v.integrantes && v.integrantes.length) ? v.integrantes : [{ cmt: true, funcao: "cmt" }, { funcao: "mot" }];
   const tipo = up(v.tipo || "VTR");
-  const setores = (srv && srv.setores) || [];
+  const setores = [...new Set([...((srv && srv.pontos) || []).filter(p => p.tipo === "setor").map(p => up(p.nome)), ...((srv && srv.setores) || [])])];
   return `<div class="card"><h3>${ic("car")} Viatura</h3>
     <div class="seg" id="tipoSeg">${TIPOS.map(([k, l]) => `<button type="button" data-tipo="${k}" class="${k === tipo ? "on" : ""}">${l}</button>`).join("")}</div>
     <input type="hidden" name="tipo" value="${esc(tipo)}">
@@ -3386,17 +3399,20 @@ function formVtr(v, srv, staff) {
       <div id="qtdBox" class="${tipo === "MOTO" || tipo === "OUTRO" ? "" : "hide"}"><label class="f">Quantidade de veículos</label><input name="qtd" type="number" min="1" max="50" inputmode="numeric" value="${esc(v.qtd || 1)}"></div>
       <div><label class="f">OPM de origem *</label><input name="opm" class="up" list="dlOpm" autocomplete="off" placeholder="Ex.: 24ª CICOM" value="${esc(N(v.opm || ""))}"></div>
       <div><label class="f">Grande comando</label><select name="comando"><option value="">— selecione —</option>${COMANDOS.map(c => `<option ${c === up(v.comando) ? "selected" : ""}>${c}</option>`).join("")}${v.comando && !COMANDOS.includes(up(v.comando)) ? `<option selected>${esc(N(up(v.comando)))}</option>` : ""}</select></div>
-      <div><label class="f">Setor de atuação</label><input name="setor" class="up" list="dlSetor" autocomplete="off" placeholder="${setores.length ? "Escolha ou digite" : "Ex.: ORLA DO CENTRO"}" value="${esc(N(v.setor || ""))}"></div>
-      <div><label class="f">Missão / emprego</label><input name="missao" class="up" list="dlMissao" autocomplete="off" placeholder="Ex.: SATURAÇÃO" value="${esc(N(v.missao || ""))}"></div>
-      <div><label class="f">Modalidade</label><select name="modalidade">${MODALIDADES.map(m => `<option ${up(v.modalidade || MODALIDADES[0]) === m ? "selected" : ""}>${m}</option>`).join("")}</select></div>
-      <div><label class="f">Horário da VTR (se diferente do serviço)</label><input name="horario" autocomplete="off" placeholder="Ex.: 18h às 06h" value="${esc(v.horario || "")}"></div>
+      <div><label class="f">Setor de atuação${v.setor_fixo && !staff ? " (definido pelo comando)" : ""}</label><input name="setor" class="up" list="dlSetor" autocomplete="off" ${v.setor_fixo && !staff ? "readonly" : ""} placeholder="${setores.length ? "Escolha ou digite" : "Ex.: ORLA DO CENTRO"}" value="${esc(N(v.setor || ""))}">
+        ${staff ? `<label class="chk" style="min-height:0"><input type="checkbox" name="setor_fixo" ${v.setor_fixo ? "checked" : ""}> Setor definido pelo comando (a guarnição não altera)</label>` : ""}</div>
+      <div><label class="f">Função da VTR</label><input name="missao" class="up" list="dlMissao" autocomplete="off" placeholder="Ex.: VTR DE ÁREA" value="${esc(N(v.missao || ""))}"></div>
+      <div><label class="f">Serviço</label><div class="seg" id="modSeg">${[["ORDINÁRIO", "Ordinário"], ["SEG", "SEG (extra gratificado)"]].map(([k, l]) => `<button type="button" data-mod="${k}" class="${(ehSeg(v) ? "SEG" : "ORDINÁRIO") === k ? "on" : ""}">${l}</button>`).join("")}</div>
+        <input type="hidden" name="modalidade" value="${ehSeg(v) ? "SEG" : "ORDINÁRIO"}"></div>
+      <div><label class="f">Horário da VTR (se diferente do serviço)</label><input name="horario" list="dlHorario" autocomplete="off" placeholder="Escolha o turno ou digite" value="${esc(v.horario || "")}"></div>
     </div>
+    <datalist id="dlHorario">${HORARIOS.map(([t, h]) => `<option value="${esc(h)}" label="${esc(t)}">${esc(t)}: ${esc(h)}</option>`).join("")}</datalist>
     <datalist id="dlOpm">${OPMS.map(o => `<option value="${esc(o)}">`).join("")}</datalist>
     <datalist id="dlSetor">${setores.map(o => `<option value="${esc(o)}">`).join("")}</datalist>
     <datalist id="dlMissao">${MISSOES.map(o => `<option value="${esc(o)}">`).join("")}</datalist>
   </div>
   <div class="card"><h3>${ic("users")} Guarnição <span class="sp"></span><span class="bd neu" id="nPm">${it.length} PM</span></h3>
-    <p class="tiny" style="margin-top:-6px">Digite a CI (Carteira de Identidade Militar): se ela já estiver no cadastro, o nome e o posto são preenchidos sozinhos. Marque quem é o <b>comandante</b> da guarnição.</p>
+    <p class="tiny" style="margin-top:-6px">Digite a CI (Carteira de Identidade Militar): se ela já estiver no cadastro, o nome e o posto são preenchidos sozinhos. Indique a função de cada um: comandante, motorista ou patrulheiro. O telefone do comandante é obrigatório.</p>
     <div id="mems">${it.map(memRow).join("")}</div>
     <button type="button" class="btn blk mt" id="addMem">${ic("plus")} Adicionar policial</button>
   </div>
@@ -3414,8 +3430,8 @@ function memRow(i = {}) {
       <button type="button" class="chip" data-busca>${ic("users", 13)} ${i.nome_completo ? esc(N(i.nome_completo)) : "Não achou pela CI? Buscar pelo nome completo"}</button>
       <div class="bnBox hide"><input data-q class="up" autocomplete="off" placeholder="Digite parte do nome completo (mín. 4 letras)"><div class="sug"></div></div>
     </div>
-    <div class="tel"><label class="f">Telefone (WhatsApp)*</label><input data-k="telefone" type="tel" inputmode="tel" placeholder="(92) 99999-9999" autocomplete="off" value="${esc(fmtTel(i.telefone || ""))}"></div>
-    <label class="chk cm"><input type="radio" name="cmt" data-k="cmt" ${i.cmt ? "checked" : ""}> Comandante da GU</label>
+    <div class="tel"><label class="f">Telefone (WhatsApp)</label><input data-k="telefone" type="tel" inputmode="tel" placeholder="(92) 99999-9999" autocomplete="off" value="${esc(fmtTel(i.telefone || ""))}"></div>
+    <div class="cm"><label class="f">Função na guarnição</label><div class="seg fn" data-k="funcao" data-v="${funcaoDe(i)}">${FUNCOES_GU.map(([k, l]) => `<button type="button" data-fn="${k}" class="${funcaoDe(i) === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
     <div class="lk"></div>
   </div>`;
 }
@@ -3429,11 +3445,21 @@ function ligaFormVtr(form, srv, opt) {
     $("#lbPf", form).textContent = (t === "MOTO" ? "Prefixo(s) das motos" : t === "A PÉ" ? "Identificação (ex.: PO 01)" : "Prefixo da viatura") + " *";
     form.prefixo.placeholder = t === "MOTO" ? "119 / 168 / 187" : "Ex.: 1318";
   });
+  const modSeg = $("#modSeg", form);
+  if (modSeg) modSeg.addEventListener("click", e => { const b = e.target.closest("[data-mod]"); if (!b) return; $$("#modSeg button", form).forEach(x => x.classList.toggle("on", x === b)); form.modalidade.value = b.dataset.mod; });
+  // função na guarnição: só um comandante; o anterior passa a patrulheiro
+  $("#mems", form).addEventListener("click", e => {
+    const b = e.target.closest("[data-fn]"); if (!b) return;
+    const box = b.closest(".fn"), fn = b.dataset.fn;
+    if (fn === "cmt") $$(".fn", form).forEach(o => { if (o !== box && o.dataset.v === "cmt") { o.dataset.v = "pat"; o.querySelectorAll("button").forEach(x => x.classList.toggle("on", x.dataset.fn === "pat")); } });
+    box.dataset.v = fn; box.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  });
   form.opm.addEventListener("change", () => { const c = sugereComando(form.opm.value); if (c && !form.comando.value) form.comando.value = c; });
   form.prefixo.addEventListener("blur", () => { form.prefixo.value = limpaPrefixo(form.prefixo.value); });
   $("#addMem", form).onclick = () => {
     if ($$(".mem", form).length >= 15) return toast("Máximo de 15 policiais por cadastro.", "err");
-    $("#mems", form).insertAdjacentHTML("beforeend", memRow()); contar();
+    const fns = $$(".fn", form).map(x => x.dataset.v);
+    $("#mems", form).insertAdjacentHTML("beforeend", memRow({ cmt: !fns.includes("cmt"), funcao: !fns.includes("cmt") ? "cmt" : !fns.includes("mot") ? "mot" : "pat" })); contar();
     const l = $$(".mem", form).pop(); $('[data-k="matricula"]', l).focus();
   };
   const marcaCompleto = (row, nome, posto) => {
@@ -3483,7 +3509,7 @@ function ligaFormVtr(form, srv, opt) {
         if (fT && (trocou || !fT.value)) fT.value = p.telefone ? fmtTel(p.telefone) : "";
         const nc = p.nome_completo || (opt.publico ? "" : p.nome);
         if (nc) marcaCompleto(row, nc, "");
-        const primeiro = row === $$(".mem", form)[0] || $('[data-k="cmt"]', row).checked;
+        const primeiro = row === $$(".mem", form)[0] || $(".fn", row).dataset.v === "cmt";
         if (p.opm && primeiro && (trocou || !form.opm.value)) {
           form.opm.value = up(p.opm);
           const c = sugereComando(form.opm.value); if (c && (trocou || !form.comando.value)) form.comando.value = c;
@@ -3500,9 +3526,9 @@ function ligaFormVtr(form, srv, opt) {
 function lerFormVtr(form) {
   const integrantes = $$(".mem", form).map(r => ({
     matricula: $('[data-k="matricula"]', r).value, posto: $('[data-k="posto"]', r).value,
-    nome: $('[data-k="nome"]', r).value, nome_completo: $('[data-k="nome_completo"]', r).value, telefone: $('[data-k="telefone"]', r).value, cmt: $('[data-k="cmt"]', r).checked
+    nome: $('[data-k="nome"]', r).value, nome_completo: $('[data-k="nome_completo"]', r).value, telefone: $('[data-k="telefone"]', r).value, cmt: $(".fn", r).dataset.v === "cmt", funcao: $(".fn", r).dataset.v
   }));
-  return { tipo: form.tipo.value, prefixo: form.prefixo.value, qtd: form.qtd.value, opm: form.opm.value, comando: form.comando.value, setor: form.setor.value, missao: form.missao.value, horario: form.horario ? form.horario.value : "", modalidade: form.modalidade ? form.modalidade.value : "", obs: form.obs.value, integrantes };
+  return { tipo: form.tipo.value, prefixo: form.prefixo.value, qtd: form.qtd.value, opm: form.opm.value, comando: form.comando.value, setor: form.setor.value, ...(form.setor_fixo ? { setor_fixo: form.setor_fixo.checked } : {}), missao: form.missao.value, horario: form.horario ? form.horario.value : "", modalidade: form.modalidade ? form.modalidade.value : "", obs: form.obs.value, integrantes };
 }
 function validaVtr(d) {
   if (!limpaPrefixo(d.prefixo)) return "Informe o prefixo/identificação.";
@@ -3515,7 +3541,8 @@ function validaVtr(d) {
   const tels = it.map(i => digits(i.telefone)).filter(Boolean);
   if (tels.some(t => t.length !== 11 && t.length !== 10)) return "Telefone incompleto. Use DDD + número, ex.: (92) 99999-9999.";
   if (!it.some(i => i.cmt)) it.reduce((x, i) => antig(i.posto) < antig(x.posto) ? i : x, it[0]).cmt = true; // POP 5.01.02: o mais antigo comanda
-  if (it.some(i => !digits(i.telefone))) return "Informe o telefone de todos os integrantes (contato durante o serviço).";
+  if (it.filter(i => i.cmt).length > 1) return "Marque só um comandante na guarnição.";
+  if (!digits(it.find(i => i.cmt).telefone)) return "Informe o telefone do comandante da guarnição (obrigatório).";
   return null;
 }
 
@@ -3850,6 +3877,7 @@ function abaVtr(el) {
   const s = S.srv, f = S.filtro;
   const grupos = [...new Set(S.vtrs.map(v => v.comando || "SEM GRANDE COMANDO"))].sort();
   el.innerHTML = `${cardPrevisto()}${cardFaltas()}${cardFuncoes()}<div class="row noprint mt">
+      ${S.vtrs.length ? `<button class="btn" id="distSet">${ic("pin")} Distribuir setores</button>` : ""}
       <input id="fq" placeholder="Buscar VTR, nome, CI, setor..." value="${esc(f.q)}" style="flex:2;min-width:180px">
       <select id="fg" style="flex:1;min-width:140px"><option value="">Todos os comandos</option>${grupos.map(g => `<option value="${esc(g)}" ${g === f.grupo ? "selected" : ""}>${esc(N(g))}</option>`).join("")}</select>
       <select id="fst" style="flex:1;min-width:140px"><option value="">Todos os status</option>${Object.entries(CATS).map(([k, l]) => `<option value="${k}" ${f.st === k ? "selected" : ""}>${l}</option>`).join("")}<option value="sem" ${f.st === "sem" ? "selected" : ""}>Sem status</option><option value="alerta" ${f.st === "alerta" ? "selected" : ""}>Com alerta</option></select>
@@ -3885,6 +3913,59 @@ function abaVtr(el) {
     const v = S.vtrs.find(x => x.id === b.dataset.id); if (!v) return;
     if (b.dataset.a === "st") sheetStatus(S.srv, v, { viatura: v.id }, () => carregaServico(true));
     if (b.dataset.a === "ed") editarVtrStaff(v);
+    if (b.dataset.a === "setor") definirSetor([v]);
+    if (b.dataset.a === "subst") substituirVtr(v);
+  };
+  const ds = $("#distSet", el); if (ds) ds.onclick = () => definirSetor(S.vtrs);
+}
+/* ---- substituição de viatura: mantém o registro (guarnição, status, produtividade) e não altera o quantitativo ---- */
+function textoSubst(v) {
+  return (v.substituicoes || []).map(x => `VTR ${limpaPrefixo(x.de)} substituída pela ${limpaPrefixo(x.para)} às ${hmin(x.hora)}${x.motivo ? " (" + F(x.motivo) + ")" : ""}`).join("; ");
+}
+function substituirVtr(v) {
+  const sh = openModal(`<div class="sh"><h2>Substituir ${esc(nomeVtr(v))}</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <p class="tiny">A guarnição, o setor, o status e a produtividade continuam no mesmo registro. A viatura substituída fica registrada no turno e não é somada no quantitativo.</p>
+    <form id="fsb"><div class="grid g2">
+      <div><label class="f">Nova viatura (prefixo) *</label><input name="para" class="up" required autocomplete="off" placeholder="Ex.: 1322"></div>
+      <div><label class="f">Horário da troca</label><input name="hora" type="time" value="${hhmm(new Date())}"></div>
+      <div style="grid-column:1/-1"><label class="f">Motivo</label><input name="motivo" list="dlMotSub" autocomplete="off" placeholder="Ex.: pane mecânica"></div>
+    </div>
+    <datalist id="dlMotSub">${["Pane mecânica", "Pneu furado", "Abastecimento", "Avaria em ocorrência", "Problema elétrico", "Manutenção"].map(x => `<option value="${x}">`).join("")}</datalist>
+    <div class="row mt"><span class="sp"></span><button type="button" class="btn" data-x>Cancelar</button><button class="btn gold">${ic("check")} Registrar substituição</button></div></form>`);
+  const f = $("#fsb", sh); f.para.focus();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const para = limpaPrefixo(f.para.value);
+    if (!para) return toast("Informe o prefixo da nova viatura.", "err");
+    if (para === limpaPrefixo(v.prefixo)) return toast("É a mesma viatura.", "err");
+    if (S.vtrs.some(x => x.id !== v.id && limpaPrefixo(x.prefixo) === para)) return toast(`A VTR ${para} já está em outro registro deste serviço.`, "err");
+    const subs = [...(v.substituicoes || []), { de: v.prefixo, para, hora: f.hora.value || hhmm(new Date()), motivo: up(f.motivo.value).slice(0, 80), em: new Date().toISOString() }];
+    try {
+      await S.api.saveViatura({ ...v, prefixo: para, substituicoes: subs, id: v.id, servico_id: S.srv.id });
+      try { await S.api.addEvento && S.api.addEvento({ servico_id: S.srv.id, viatura_id: v.id, codigo: "SUBST", obs: `Substituiu a VTR ${v.prefixo}` }); } catch (_) { }
+      closeModal(); toast(`VTR ${v.prefixo} substituída pela ${para}.`, "ok"); carregaServico(true);
+    } catch (er) { toast(errMsg(er), "err"); }
+  };
+}
+/* ---- setor de cada viatura definido pelo comando ---- */
+function definirSetor(vs) {
+  const s = S.srv, ops = [...new Set([...(s.pontos || []).filter(p => p.tipo === "setor").map(p => up(p.nome)), ...(s.setores || [])])];
+  const sel = v => `<select data-v="${esc(v.id)}"><option value="">— sem setor —</option>${ops.map(o => `<option value="${esc(o)}" ${up(v.setor) === o ? "selected" : ""}>${esc(N(o))}</option>`).join("")}${v.setor && !ops.includes(up(v.setor)) ? `<option selected value="${esc(up(v.setor))}">${esc(N(v.setor))}</option>` : ""}</select>`;
+  const sh = openModal(`<div class="sh"><h2>${vs.length === 1 ? "Setor da " + esc(nomeVtr(vs[0])) : "Distribuir setores"}</h2><button class="ib" data-x>${ic("x")}</button></div>
+    ${ops.length ? "" : `<div class="alert">${ic("alert")} Nenhum setor cadastrado. Cadastre em Mapa → Editar pontos (tipo Setor).</div>`}
+    <div class="grid" style="gap:8px">${vs.map(v => `<div class="row" style="gap:8px;align-items:center"><b style="min-width:110px">${esc(nomeVtr(v))}</b><span class="tiny" style="min-width:90px">${esc(N(v.opm))}</span><span class="sp">${sel(v)}</span></div>`).join("")}</div>
+    <label class="chk mt"><input type="checkbox" id="fix" checked> Fixar: a guarnição não pode trocar o setor</label>
+    <div class="row mt"><span class="sp"></span><button class="btn" data-x>Cancelar</button><button class="btn gold" id="ok">${ic("check")} Salvar</button></div>`);
+  $("#ok", sh).onclick = async () => {
+    const fix = $("#fix", sh).checked; let n = 0;
+    try {
+      for (const el of $$("select[data-v]", sh)) {
+        const v = vs.find(x => x.id === el.dataset.v); if (!v) continue;
+        if (up(v.setor) === el.value && !!v.setor_fixo === (fix && !!el.value)) continue;
+        await S.api.saveViatura({ ...v, setor: el.value, setor_fixo: fix && !!el.value, id: v.id, servico_id: s.id }); n++;
+      }
+      closeModal(); toast(n ? `Setor atualizado em ${n} viatura(s).` : "Nada mudou.", "ok"); carregaServico(true);
+    } catch (er) { toast(errMsg(er), "err"); }
   };
 }
 function cardVtr(v) {
@@ -3895,12 +3976,14 @@ function cardVtr(v) {
   return `<div class="vtr ${v.status ? ci.t : ""}">
     <div class="hd"><span class="sp"><div class="pf">${esc(nomeVtr(v))}${v.qtd > 1 ? ` <span class="bd neu">${v.qtd}x</span>` : ""}</div><div class="opm">${esc(N(v.opm))}</div></span>
       <button class="ib" data-a="ed" data-id="${esc(v.id)}" title="Editar">${ic("edit")}</button></div>
-    <div class="meta">${v.setor ? `<span class="bd acc">${ic("pin", 12)} ${esc(N(v.setor))}</span>` : ""}${v.missao ? `<span class="bd neu">${esc(N(v.missao))}</span>` : ""}${v.horario ? `<span class="bd neu">${ic("clock", 12)} ${esc(v.horario)}</span>` : ""}<span class="bd neu">${ic("users", 12)} ${(v.integrantes || []).length} PM</span>${v.origem === "publico" ? `<span class="bd neu" title="Cadastrada pela guarnição">GU</span>` : ""}</div>
+    <div class="meta"><span class="bd ${ehSeg(v) ? "warn" : "neu"}">${modRot(v)}</span>${v.setor ? `<span class="bd acc">${ic("pin", 12)} ${esc(N(v.setor))}${v.setor_fixo ? " (fixo)" : ""}</span>` : ""}${v.missao ? `<span class="bd neu">${esc(N(v.missao))}</span>` : ""}${v.horario ? `<span class="bd neu">${ic("clock", 12)} ${esc(v.horario)}</span>` : ""}<span class="bd neu">${ic("users", 12)} ${(v.integrantes || []).length} PM</span>${v.origem === "publico" ? `<span class="bd neu" title="Cadastrada pela guarnição">GU</span>` : ""}</div>
     <div class="gu">
-      ${c ? `<div><span>★ ${idPM(c.posto, c.nome, "", { fmt: "html" })}${c.matricula ? ` <span class="tiny">CI ${esc(c.matricula)}</span>` : ""}</span>${contatoPM(c)}</div>` : ""}
-      ${outros.map(i => `<div><span>${idPM(i.posto, i.nome, "", { fmt: "html" })}${i.matricula ? ` <span class="tiny">CI ${esc(i.matricula)}</span>` : ""}</span>${contatoPM(i)}</div>`).join("")}
+      ${c ? `<div><span><span class="tiny">Cmt</span> ${idPM(c.posto, c.nome, "", { fmt: "html" })}${c.matricula ? ` <span class="tiny">CI ${esc(c.matricula)}</span>` : ""}</span>${contatoPM(c)}</div>` : ""}
+      ${outros.map(i => `<div><span><span class="tiny">${rotFuncao(i)}</span> ${idPM(i.posto, i.nome, "", { fmt: "html" })}${i.matricula ? ` <span class="tiny">CI ${esc(i.matricula)}</span>` : ""}</span>${contatoPM(i)}</div>`).join("")}
     </div>
+    ${v.substituicoes && v.substituicoes.length ? `<div class="tiny">${ic("refresh", 12)} ${esc(textoSubst(v))}</div>` : ""}
     ${v.obs ? `<div class="tiny">📝 ${esc(F(v.obs))}</div>` : ""}
+    <div class="row" style="gap:6px;margin:6px 0 2px"><button class="chip" data-a="setor" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.setor ? "Trocar setor" : "Definir setor"}</button><button class="chip" data-a="subst" data-id="${esc(v.id)}">${ic("car", 13)} Substituir VTR</button></div>
     ${al.map(([k, m]) => `<div class="alert ${k === "bad" ? "bad" : ""}">${ic("alert")} ${esc(m)}</div>`).join("")}
     <button class="stbtn ${v.status ? ci.t : ""}" data-a="st" data-id="${esc(v.id)}">
       <span class="cd">${esc(v.status || "—")}</span>
@@ -3978,8 +4061,9 @@ function textoLista(o) {
       const extra = [o.agrupar !== "opm" && v.opm ? N(v.opm) : "", o.agrupar !== "setor" && v.setor ? "setor " + N(v.setor) : "", v.missao ? F(v.missao) : ""].filter(Boolean).join("; ");
       L.push(`${n}. *${nomeVtr(v)}*${v.qtd > 1 ? ` (${v.qtd} veículos)` : ""}, ${n2((v.integrantes || []).length)} PM${extra ? ", " + extra : ""}`);
       const tel = i => (o.tel === "todos" || (o.tel === "cmt" && i === c)) && i.telefone ? `, tel. ${fmtTel(i.telefone)}` : "";
+      if (v.substituicoes && v.substituicoes.length) L.push(`   _${textoSubst(v)}_`);
       if (c) L.push(`   Cmt: ${iPM(c)}${tel(c)}`);
-      if (o.integ === "todos") for (const i of (v.integrantes || []).filter(x => x !== c)) L.push(`   ${iPM(i)}${tel(i)}`);
+      if (o.integ === "todos") for (const i of (v.integrantes || []).filter(x => x !== c)) L.push(`   ${rotFuncao(i)}: ${iPM(i)}${tel(i)}`);
       if (o.status && v.status) { const ci = codInfo(s, v.status); L.push(`   📍 ${v.status}${v.status_obs ? ", " + F(v.status_obs) : ci.d ? ", " + F(ci.d) : ""} (${hmin(hhmm(v.status_em))})`); }
     }
   }
@@ -4305,6 +4389,36 @@ function situacaoArea(s, lat, lng) {
   return { dentro: !!b, bairro: b ? b.nome : "", parcial: !!(b && b.parcial), setor: st && st.d <= (st.p.raio || RAIO_SETOR) ? st.p : null, maisProx: st || null, area: a.nome };
 }
 const RAIO_SETOR = 100;
+/* cor da viatura no mapa (padrão definido pelo comando):
+   preto = deixou de comunicar antes do término; vermelho = em ocorrência; azul-escuro = 1/0 ou 1/2;
+   laranja = parada há muito tempo no mesmo lugar; verde = online */
+const CORES_VTR = { on: ["#16a34a", "Online, em deslocamento"], parada: ["#ea7a0c", "Parada há mais de 15 min no mesmo lugar"], pausa: ["#1e3a8a", "Em 1/0 ou 1/2"], ocorr: ["#dc2626", "Em atendimento de ocorrência"], off: ["#111827", "Sem comunicar a localização há mais de 10 min"], fim: ["#94a3b8", "Serviço encerrado"] };
+function fimServico(s) {
+  const m = String(s.horario || "").match(/(\d{1,2})\s*h?\s*(\d{0,2}).*?(?:às|as|a|-)\s*(\d{1,2})\s*h?\s*(\d{0,2})/i);
+  if (!m || !s.data) return null;
+  const ini = new Date(s.data + "T00:00:00"); ini.setHours(+m[1], +(m[2] || 0));
+  const fim = new Date(s.data + "T00:00:00"); fim.setHours(+m[3], +(m[4] || 0));
+  if (fim <= ini) fim.setDate(fim.getDate() + 1);
+  return fim;
+}
+function estadoVtrMapa(s, v, regs) {
+  const fim = fimServico(s);
+  if (s.estado === "encerrado" || (fim && Date.now() > fim.getTime())) return "fim";
+  if (!v.pos_em || minDesde(v.pos_em) > 10) return "off";
+  const pf = limpaPrefixo(v.prefixo);
+  const emOc = (regs || []).some(r => r.tipo === "ocorrencia" && (r.dados.vtrs || []).some(x => limpaPrefixo(x) === pf) && (r.dados.ciops_and || r.dados.bo_and || r.dados.andamento) && minDesde(r.criado_em || r.dados.em) < 240);
+  if (emOc || (v.status && codInfo(s, v.status).t === "ocupado" && !["1/0", "1/2"].includes(v.status))) return "ocorr";
+  if (["1/0", "1/2"].includes(String(v.status || "").trim())) return "pausa";
+  if (v.parado_desde && minDesde(v.parado_desde) > 15) return "parada";
+  return "on";
+}
+function iconeVtr(v, est, fora, eu) {
+  const c = CORES_VTR[est][0];
+  return L.divIcon({ className: "", iconSize: null, html: `<div class="car${fora ? " fora" : ""}" style="--c:${c}" title="${esc(CORES_VTR[est][1])}">
+    <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="#fff"/><circle cx="24" cy="24" r="18" fill="${c}"/>
+    <path fill="#fff" d="M14.5 27.5v-4.2l2.4-5.6c.4-.9 1.2-1.4 2.2-1.4h9.8c1 0 1.8.5 2.2 1.4l2.4 5.6v4.2c0 .7-.5 1.2-1.2 1.2h-.9v1.4c0 .7-.5 1.2-1.2 1.2s-1.2-.5-1.2-1.2v-1.4h-9.8v1.4c0 .7-.5 1.2-1.2 1.2s-1.2-.5-1.2-1.2v-1.4h-.9c-.7 0-1.2-.5-1.2-1.2zm3.6-4.6h11.8l-1.6-3.9c-.1-.3-.4-.4-.7-.4h-7.2c-.3 0-.6.1-.7.4zm.9 4.1a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6zm10 0a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6z"/></svg>
+    <b>${esc(eu ? "Você" : limpaPrefixo(v.prefixo))}</b></div>` });
+}
 /* marcadores compactos: ponto colorido; nome ao tocar, ao passar o mouse ou ao aproximar */
 const ZOOM_NOMES = 18;
 function modoNomes() { return LS.get("mf_nomes", "zoom"); }
@@ -4356,7 +4470,7 @@ function controlesMapa(m, pontosFn, o = {}) {
       } else {
         pn.innerHTML = `<div class="lg">${["pr", "base", "setor", "alvo"].filter(k => !o.semAlvo || k !== "alvo").map(k => `<span><i style="--c:${PONTO_TIPOS[k][1]}"></i>${PONTO_TIPOS[k][0]}</span>`).join("")}
           <span><i style="--c:transparent;border:2px solid #1d4f91;border-radius:2px"></i>Área do serviço (tracejado: parte a confirmar)</span>
-          ${o.vtrs ? `<span><i style="--c:#22c55e"></i>VTR livre</span><span><i style="--c:#f59e0b"></i>VTR ocupada</span><span><i style="--c:#ef4444"></i>VTR indisponível</span><span><i style="--c:#64748b;box-shadow:0 0 0 2px #dc2626"></i>Contorno vermelho: fora da área</span>` : `<span><i style="--c:#2563eb"></i>Sua viatura</span>`}</div>`;
+          ${Object.values(CORES_VTR).filter((x, k) => o.vtrs || k < 5).map(([c, t]) => `<span><i style="--c:${c}"></i>VTR: ${esc(t)}</span>`).join("")}${o.vtrs ? `<span><i style="--c:#fde8e8;box-shadow:0 0 0 2px #dc2626"></i>Prefixo em vermelho: fora da área</span>` : ""}</div>`;
       }
     };
     return d;
@@ -4420,14 +4534,14 @@ function desenhaCamadas(ajustar) {
   const lista = [];
   for (const v of S.vtrs) {
     const ci = codInfo(s, v.status);
-    const cor = { livre: "#22c55e", ocupado: "#f59e0b", indisp: "#ef4444", neutro: "#3b82f6" }[ci.t] || "#64748b";
-    const velho = !v.pos_em || minDesde(v.pos_em) > 15;
+    const est = estadoVtrMapa(s, v, S.regs), cor = CORES_VTR[est][0];
+    const velho = est === "off" || est === "fim";
     const sa = v.lat ? situacaoArea(s, v.lat, v.lng) : null;
-    lista.push({ v, velho, cor, sa });
+    lista.push({ v, velho, cor, sa, est });
     if (!v.lat) continue;
-    const icon = L.divIcon({ className: "", html: `<div class="vpin min ${velho ? "old" : ""}${sa && !sa.dentro ? " fora" : ""}" style="--c:${cor}"><b>${esc(v.prefixo)}</b><span>${esc(v.status || "—")}</span></div>`, iconSize: null });
-    L.marker([v.lat, v.lng], { icon, zIndexOffset: 1000 }).addTo(G.v).on("click", () => sheetStatus(S.srv, v, { viatura: v.id }, () => carregaServico(true)))
-      .bindTooltip(`${esc(nomeVtr(v))} • ${esc(N(v.opm))}<br>${esc(v.status || "sem status")} ${esc(F(v.status_obs || ""))}<br>Posição: ${esc(hhmm(v.pos_em))} (${esc(desde(v.pos_em))})${sa ? `<br>${sa.dentro ? "Dentro da área (" + esc(sa.bairro) + ")" : "<b>Fora da área do serviço</b>"}` : ""}`);
+    const icon = iconeVtr(v, est, sa && !sa.dentro);
+    L.marker([v.lat, v.lng], { icon, zIndexOffset: est === "ocorr" ? 1500 : 1000 }).addTo(G.v).on("click", () => sheetStatus(S.srv, v, { viatura: v.id }, () => carregaServico(true)))
+      .bindTooltip(`${esc(nomeVtr(v))} • ${esc(N(v.opm))}<br><b style="color:${cor}">${esc(CORES_VTR[est][1])}</b><br>${esc(v.status || "sem status")} ${esc(F(v.status_obs || ""))}<br>Posição: ${esc(hhmm(v.pos_em))} (${esc(desde(v.pos_em))})${sa ? `<br>${sa.dentro ? "Dentro da área (" + esc(sa.bairro) + ")" : "<b>Fora da área do serviço</b>"}` : ""}`);
   }
   const gl = $("#geLista");
   if (gl) gl.innerHTML = `<div class="card"><h3>${ic("car")} Localização das viaturas</h3>${lista.map(({ v, velho, cor, sa }) => `<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span class="dot" style="color:${cor}"></span><b style="min-width:90px">${esc(nomeVtr(v))}</b><span class="sp tiny">${esc(v.status || "—")} ${esc(F(v.status_obs || ""))}${sa && !sa.dentro && !velho ? ` <span class="bd bad">fora da área</span>` : ""}</span><span class="tiny ${v.lat && !velho ? "" : "late"}">${v.lat ? (velho ? "posição antiga " : "") + esc(hhmm(v.pos_em)) : "sem posição"}</span></div>`).join("") || `<p class="tiny">Sem viaturas.</p>`}</div>`;
@@ -4531,13 +4645,16 @@ function mapaGuarnicao(s, v) {
     for (const p of (s.pontos || []).filter(p => ["pr", "base", "setor"].includes(p.tipo))) marcaPonto(p, g, { mapa: m });
     controlesMapa(m, () => (s.pontos || []).filter(p => p.tipo !== "alvo"), { semAlvo: true });
     if (pts.length) m.fitBounds(pts, { padding: [16, 16] });
-    let eu = null, prec = null, segue = true, antes = null;
+    let eu = null, prec = null, segue = true, antes = null, parado = null;
     m.on("dragstart", () => { segue = false; });
     const mostra = (lat, lng, acc, quando) => {
       if (!$("#mvMapa")) return;
-      if (!eu) { eu = L.marker([lat, lng], { icon: L.divIcon({ className: "", html: `<div class="mepin"></div>`, iconSize: null }), zIndexOffset: 2000 }).addTo(m).bindTooltip(esc(nomeVtr(v))); prec = L.circle([lat, lng], { radius: acc || 30, color: "#2563eb", weight: 1, fillOpacity: .1 }).addTo(m); }
-      else { eu.setLatLng([lat, lng]); prec.setLatLng([lat, lng]).setRadius(acc || 30); }
       const sa = situacaoArea(s, lat, lng), box = $("#mvSit");
+      if (parado && distM(parado.ll, [lat, lng]) <= 50) { } else parado = { ll: [lat, lng], desde: new Date().toISOString() };
+      const est = estadoVtrMapa(s, { ...v, pos_em: new Date().toISOString(), parado_desde: parado.desde, status: (S.minhaVtr && S.minhaVtr.status) || v.status }, []);
+      const icon = iconeVtr(v, est, sa && !sa.dentro, true);
+      if (!eu) { eu = L.marker([lat, lng], { icon, zIndexOffset: 2000 }).addTo(m).bindTooltip(esc(nomeVtr(v)) + " – " + esc(CORES_VTR[est][1])); prec = L.circle([lat, lng], { radius: acc || 30, color: "#16a34a", weight: 1, fillOpacity: .08, interactive: false }).addTo(m); }
+      else { eu.setLatLng([lat, lng]).setIcon(icon); eu.setTooltipContent(esc(nomeVtr(v)) + " – " + esc(CORES_VTR[est][1])); prec.setLatLng([lat, lng]).setRadius(acc || 30); }
       if (segue) { if (sa && !sa.dentro && pts.length) m.fitBounds([...pts, [lat, lng]], { padding: [20, 20] }); else m.setView([lat, lng], Math.max(m.getZoom(), 16)); }
       if (!box) return;
       if (!sa) { box.className = "sitArea"; box.textContent = `Posição às ${hmin(quando)}.`; return; }
@@ -4718,7 +4835,7 @@ function textoBatalhao() {
   const ssa = S.regs.filter(r => r.tipo === "funcao" && /SSA/.test(r.dados.funcao || ""));
   if (ssa.length) L.push("_________________________", "", "*Supervisores de subáreas*", ...ssa.map(r => `${r.dados.obs ? N(r.dados.obs) : "SSA"}: ${dPM(r.dados)}`));
   const by = {}; for (const v of S.vtrs) (by[v.opm || "OUTROS"] ||= []).push(v);
-  const seg = v => /SEGURAN|EXTRA/.test(up(v.modalidade)), vis = v => /VISIBILIDADE/.test(up(v.modalidade));
+  const seg = v => ehSeg(v), vis = v => /VISIBILIDADE/.test(up(v.modalidade));
   L.push("_________________________", "", "*Viaturas montadas*");
   let tv = 0, tp = 0;
   for (const u of Object.keys(by).sort()) { const vs = by[u].filter(v => !vis(v)); if (!vs.length) continue; const o = vs.filter(v => !seg(v)).length, sg = vs.filter(seg).length; tv += o + sg; L.push(`${N(u)}: ${n2(o + sg)}${sg ? ` (ordinário ${n2(o)} + segurança ${n2(sg)})` : ""}`); }
@@ -4733,7 +4850,7 @@ function textoBatalhao() {
 }
 /* --------- mapa consolidado por unidade (modelo Batalhão, revisado) --------- */
 function unidadesMapa(s, vs) {
-  const seg = v => /SEGURAN|EXTRA/.test(up(v.modalidade)), vis = v => /VISIBILIDADE/.test(up(v.modalidade));
+  const seg = v => ehSeg(v), vis = v => /VISIBILIDADE/.test(up(v.modalidade));
   const q = v => +v.qtd || 1, pm = v => (v.integrantes || []).length;
   const linha = (nome, lista, prev) => {
     const l = lista.filter(v => !vis(v));
@@ -4795,8 +4912,9 @@ function textoConsolidado() {
       L.push("", `_${N(nome)}_`);
       for (const v of lista) {
         const c = cmtDe(v), it = [...(c ? [c] : []), ...(v.integrantes || []).filter(i => i !== c)];
-        L.push(`*${nomeVtr(v)}*${v.setor ? ", setor " + N(v.setor) : ""}`);
-        for (const i of it) L.push(`${i === c ? "Cmt: " : ""}${iPM(i)}: ${i.telefone ? fmtTel(i.telefone) : "sem telefone"}`);
+        L.push(`*${nomeVtr(v)}*${v.setor ? ", setor " + N(v.setor) : ""}${ehSeg(v) ? " (SEG)" : ""}`);
+        if (v.substituicoes && v.substituicoes.length) L.push(`_${textoSubst(v)}_`);
+        for (const i of it) L.push(`${i === c ? "Cmt" : rotFuncao(i)}: ${iPM(i)}: ${i.telefone ? fmtTel(i.telefone) : "sem telefone"}`);
       }
     }
   }

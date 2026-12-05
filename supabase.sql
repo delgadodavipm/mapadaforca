@@ -211,7 +211,8 @@ language sql immutable as $$
       'nome_completo', left(upper(trim(coalesce(e->>'nome_completo',''))), 90),
       'matricula', left(regexp_replace(coalesce(e->>'matricula',''), '[^0-9A-Za-z]', '', 'g'), 15),
       'telefone',  left(regexp_replace(coalesce(e->>'telefone',''), '[^0-9]', '', 'g'), 13),
-      'cmt',       coalesce((e->>'cmt')::boolean, false)
+      'cmt',       coalesce((e->>'cmt')::boolean, false),
+      'funcao',    case when coalesce((e->>'cmt')::boolean, false) then 'cmt' when e->>'funcao' = 'mot' then 'mot' else 'pat' end
     ) order by ord), '[]'::jsonb)
   from jsonb_array_elements(case when jsonb_typeof(j) = 'array' then j else '[]'::jsonb end)
        with ordinality as t(e, ord)
@@ -392,7 +393,7 @@ begin
     qtd     = greatest(1, least(50, coalesce((p_dados->>'qtd')::int, 1))),
     opm     = left(upper(trim(coalesce(p_dados->>'opm',''))), 40),
     comando = left(upper(trim(coalesce(p_dados->>'comando',''))), 40),
-    setor   = left(upper(trim(coalesce(p_dados->>'setor',''))), 80),
+    setor   = case when v.setor_fixo then v.setor else left(upper(trim(coalesce(p_dados->>'setor',''))), 80) end,
     missao  = left(upper(trim(coalesce(p_dados->>'missao',''))), 80),
     integrantes = integ,
     obs     = left(trim(coalesce(p_dados->>'obs','')), 300),
@@ -528,6 +529,9 @@ alter table public.viaturas add column if not exists lat      double precision;
 alter table public.viaturas add column if not exists lng      double precision;
 alter table public.viaturas add column if not exists pos_prec real;
 alter table public.viaturas add column if not exists pos_em   timestamptz;
+alter table public.viaturas add column if not exists parado_desde timestamptz;
+alter table public.viaturas add column if not exists setor_fixo boolean not null default false;
+alter table public.viaturas add column if not exists substituicoes jsonb not null default '[]'::jsonb;
 
 create table if not exists public.registros (
   id          bigint generated always as identity primary key,
@@ -579,7 +583,11 @@ begin
   if s.estado = 'encerrado' then raise exception 'Serviço encerrado.'; end if;
   if p_lat is null or p_lng is null or abs(p_lat) > 90 or abs(p_lng) > 180 then raise exception 'Posição inválida.'; end if;
   if v.pos_em is not null and v.pos_em > now() - interval '20 seconds' then return jsonb_build_object('ok', true, 'ignorado', true); end if;
-  update public.viaturas set lat = p_lat, lng = p_lng, pos_prec = p_prec, pos_em = now() where id = v.id;
+  update public.viaturas set lat = p_lat, lng = p_lng, pos_prec = p_prec, pos_em = now(),
+    parado_desde = case when v.lat is null or v.parado_desde is null
+      or sqrt(power((p_lat - v.lat) * 111320, 2) + power((p_lng - v.lng) * 111320 * cos(radians(p_lat)), 2)) > 50
+      then now() else v.parado_desde end
+  where id = v.id;
   insert into public.posicoes (servico_id, viatura_id, lat, lng, prec) values (s.id, v.id, p_lat, p_lng, p_prec);
   return jsonb_build_object('ok', true);
 end $$;
