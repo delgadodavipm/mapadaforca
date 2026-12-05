@@ -1147,3 +1147,8 @@ begin
 end $$;
 revoke all on function public.confirma_convite_acesso(uuid, boolean) from public;
 grant execute on function public.confirma_convite_acesso(uuid, boolean) to authenticated;
+
+-- permissões de tabela para as tabelas criadas depois do grant geral (o RLS continua decidindo quem vê o quê)
+grant select, insert, update, delete on public.convites_acesso to authenticated;
+grant select, insert, update, delete on public.convites to authenticated;
+grant usage, select on all sequences in schema public to authenticated;

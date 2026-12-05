@@ -8,6 +8,11 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <meta name="robots" content="noindex, nofollow">
 <title>Mapa da Força • Operações</title>
+<meta name="description" content="Montagem e controle do serviço operacional da Polícia Militar do Amazonas.">
+<meta property="og:title" content="Mapa da Força – PMAM">
+<meta property="og:description" content="Montagem e controle do serviço operacional da Polícia Militar do Amazonas.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Mapa da Força">
 <script>
 /* =====================================================================
    CONFIGURAÇÃO — cole aqui os dados do seu projeto Supabase
@@ -5991,9 +5996,38 @@ async function desconectarTodos() {
 
 /* ============================== CONVITE DE ACESSO (conta de COMANDO já autorizada) ============================== */
 function linkConvAcesso(c) { return baseUrl() + "?ac=" + c.token; }
+const PERMS_CURTO = { criar_servico: "criar serviços", editar_servico: "editar e encerrar o serviço", editar_vtr: "lançar e editar viaturas", status: "alterar o status das viaturas", ocorrencias: "registrar ocorrências", cartoes: "designar cartões-programa", mapa: "editar o mapa" };
+let _servConv = [];
+function nomePmConv(posto, nome) {
+  const nm = N(nome || ""), pg = N(posto || "");
+  return `${pg ? pg + " " : ""}*${nm}*`;
+}
 function textoConvAcesso(c) {
-  const autor = (S.perfil && [S.perfil.posto, S.perfil.nome].filter(Boolean).join(" ")) || "Administrador";
-  return `Prezado Sr. ${[c.posto, c.nome].filter(Boolean).join(" ")},\n\nV. Sa. está convidado a acessar o Mapa da Força ${c.papel === "leitor" ? "para acompanhar os serviços" : "com acesso de comando já autorizado"} (viaturas, mapa, cartões-programa e ocorrências).\n\n🔗 Para aceitar, abra o link, confirme a sua CI e entre com ${c.email ? "a conta Google " + c.email + ". O convite só funciona para essa conta" : "a sua conta Google. O acesso é liberado depois que eu confirmar a conta usada"}:\n${linkConvAcesso(c)}\n\nO convite é pessoal e vale até ${fmtValidade(c.expira_em)}.\n\n${autor}`;
+  const p = S.perfil || {};
+  const autor = p.nome ? `${N(p.posto || "")} *${N(p.nome)}*${p.matricula ? ", CI " + p.matricula : ""}`.trim() : "Administrador do Mapa da Força";
+  const sv = (c.servicos || []).map(id => _servConv.find(x => x.id === id)).filter(Boolean);
+  const alvo = sv.length === 1 ? `o serviço *${N(up(sv[0].operacao))}*, de ${fmtDataT(sv[0].data)}, ${sv[0].horario}` : sv.length > 1 ? `${sv.length} serviços selecionados` : "os serviços em andamento";
+  const oque = c.papel === "leitor" ? `acompanhar ${alvo}, somente para visualização`
+    : `acompanhar ${alvo}, com permissão para ${(Object.keys(PERMS_CURTO).filter(k => !(c.perms && c.perms[k] === false)).map(k => PERMS_CURTO[k]).join(", ").replace(/, ([^,]*)$/, " e $1")) || "visualizar"}`;
+  return [
+    `*Mapa da Força – convite de acesso*`,
+    ``,
+    `Sr. ${nomePmConv(c.posto, c.nome)}, CI ${c.ci},`,
+    ``,
+    `V. Sa. está convidado a ${oque}.`,
+    ``,
+    `Para aceitar:`,
+    `1. abra o link abaixo;`,
+    `2. confirme a sua CI;`,
+    `3. entre com ${c.email ? "a conta Google " + c.email : "a sua conta Google"}.`,
+    ``,
+    linkConvAcesso(c),
+    ``,
+    c.email ? `O convite só funciona com essa conta.` : `O acesso será liberado após a confirmação do administrador.`,
+    `Convite pessoal e intransferível, válido até ${fmtValidade(c.expira_em).replace(" às ", ", às ")}.`,
+    ``,
+    autor
+  ].join("\n");
 }
 async function telaConvitesAcesso(voltar, sAtual, preset) {
   const sh = openModal(`<div class="sh"><h2>Convidar oficial</h2><button class="ib" data-x>${ic("x")}</button></div>
@@ -6010,6 +6044,7 @@ async function telaConvitesAcesso(voltar, sAtual, preset) {
     </form>
     <h3 class="mt2" style="margin-bottom:6px">Convites</h3><div id="caL"><div class="spin"></div></div>`);
   const f = $("#caF", sh); let tm = null;
+  S.api.listServicos().then(l => { _servConv = l || []; }).catch(() => { });
   $("#caAx", sh).innerHTML = await blocoAcesso({ papel: "leitor", servicos: sAtual ? [sAtual.id] : null }, sAtual);
   const leAx = ligaBlocoAcesso(sh, { servicos: sAtual ? [sAtual.id] : null }, sAtual, preset || "acompanhar");
   if (sAtual && fimServico(sAtual)) $("#axAte", sh).value = "fim2";
