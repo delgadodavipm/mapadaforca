@@ -2496,6 +2496,8 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .vpin.old{opacity:.45;filter:grayscale(.6)}
 .vpin.fora{box-shadow:0 0 0 3px #dc2626}
 .leaflet-container{z-index:0;isolation:isolate}
+.rasc{display:flex;align-items:center;gap:8px;padding:10px 12px;margin:10px 0;border-radius:10px;background:var(--accbg);color:var(--tx);font-size:14px}
+.rascSt{font-size:12px;color:var(--tx2);text-align:center;margin-top:8px;min-height:16px}
 #bolso{position:fixed;inset:0;background:#000;color:#555;z-index:9999;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:15px;line-height:1.5}
 #bolso b{color:#888}
 #mapa,#mvMapa{position:relative;z-index:0;isolation:isolate}
@@ -2620,8 +2622,37 @@ const pad2 = n => String(n).padStart(2, "0");
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : "x" + Math.random().toString(36).slice(2) + Date.now());
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} }
 };
+/* ---- rascunhos: o preenchimento fica salvo no aparelho a cada alteração e volta ao reabrir ---- */
+const RASC = {
+  k: id => "mf_rasc_" + id,
+  get(id) { const r = LS.get(this.k(id), null); if (!r) return null; if (Date.now() - r.em > 36 * 3600e3) { this.del(id); return null; } return r; },
+  set(id, d, meta) { try { localStorage.setItem(this.k(id), JSON.stringify({ d, em: Date.now(), ...(meta || {}) })); return true; } catch { try { const x = { ...d }; delete x.fotos; localStorage.setItem(this.k(id), JSON.stringify({ d: x, em: Date.now(), ...(meta || {}) })); return true; } catch { return false; } } },
+  del(id) { LS.del(this.k(id)); },
+  lista() { const o = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith("mf_rasc_")) { const r = LS.get(k, null); if (r) o.push({ id: k.slice(8), ...r }); } } } catch {} return o; }
+};
+function autoRascunho(form, id, ler, meta) {
+  let t = null, ultimo = "";
+  const st = form.querySelector(".rascSt");
+  const salva = () => {
+    clearTimeout(t); t = null;
+    let d; try { d = ler(form); } catch { return; }
+    const js = JSON.stringify(d); if (js === ultimo) return; ultimo = js;
+    if (RASC.set(id, d, meta) && st) st.textContent = "Rascunho salvo neste aparelho às " + hmin(hhmm(new Date()));
+  };
+  const agenda = () => { clearTimeout(t); t = setTimeout(salva, 500); };
+  ["input", "change"].forEach(ev => form.addEventListener(ev, agenda));
+  form.addEventListener("click", () => setTimeout(agenda, 50));
+  const ocultou = () => { if (document.visibilityState === "hidden") salva(); };
+  document.addEventListener("visibilitychange", ocultou); window.addEventListener("pagehide", salva);
+  try { ultimo = JSON.stringify(ler(form)); } catch {}
+  return { salva, limpa() { clearTimeout(t); RASC.del(id); document.removeEventListener("visibilitychange", ocultou); window.removeEventListener("pagehide", salva); } };
+}
+function avisoRascunho(r, onDescartar) {
+  return `<div class="rasc">${ic("clock", 15)}<span class="sp">Continuando o preenchimento salvo às <b>${hmin(hhmm(new Date(r.em)))}</b>${fmtData(new Date(r.em).toISOString().slice(0, 10)) !== fmtData(new Date().toISOString().slice(0, 10)) ? " de " + fmtData(new Date(r.em).toISOString().slice(0, 10)) : ""}.</span><button type="button" class="btn sm" data-descarta>Descartar</button></div>`;
+}
 const DIAS = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SAB"]; // M-1/PMAM 2.5.6 f
 function fmtDataT(iso) { return fmtData(iso).replace(/\((\S+)\)/, (m, w) => "(" + w.charAt(0) + w.slice(1).toLowerCase() + ")"); }
 // horas no padrão do M-1 (2.5.5 h): 14h10min; hora cheia: 14h
@@ -3380,6 +3411,7 @@ function telaInicio(app) {
       <a class="big" href="#/cmd"><span class="ic" style="background:var(--accbg);color:var(--acc)">${ic("shield")}</span>
         <span><b>Comando</b><span class="muted">Painel do serviço, mapa da força e relatório</span></span></a>
     </div>
+    ${(() => { const rs = RASC.lista().filter(r => r.href); return rs.length ? `<div class="card mt2"><h3>${ic("clock")} Preenchimento em andamento</h3><div class="grid">${rs.map(r => `<a class="btn gold" style="justify-content:space-between" href="${esc(r.href)}"><span>Continuar: ${esc(r.tit || "cadastro")}</span><span class="tiny">salvo às ${hmin(hhmm(new Date(r.em)))}</span></a>`).join("")}</div></div>` : ""; })()}
     ${ml.length ? `<div class="card mt2"><h3>${ic("radio")} Minhas viaturas neste aparelho</h3><div class="grid">
       ${ml.map(m => `<a class="btn" style="justify-content:space-between" href="#/v/${esc(m.token)}"><span>${esc(m.nome || m.prefixo)}</span><span class="tiny">${esc(N(m.operacao || ""))} • ${esc(fmtDataT(m.data))}</span></a>`).join("")}
     </div></div>` : ""}
@@ -3410,17 +3442,21 @@ async function telaCodigo(app, codigo) {
       <a class="btn" href="#/">Início</a></div></div>`;
     return;
   }
+  const rid = "novo_" + srv.codigo, rr = RASC.get(rid);
   app.innerHTML = `<div class="wrap narrow">${cardServicoPub(srv)}
-    <form id="fv">${formVtr({}, srv, false)}
+    <form id="fv">${rr ? avisoRascunho(rr) : ""}${formVtr(rr ? rr.d : {}, srv, false)}
     <div class="card"><p class="tiny" style="margin:0 0 10px">Ao enviar, você confirma que os dados estão corretos. Eles serão vistos apenas pelo comando da operação.</p>
-    <button class="btn gold blk" id="btEnv">${ic("check")} Enviar cadastro da viatura</button></div></form></div>`;
+    <button class="btn gold blk" id="btEnv">${ic("check")} Enviar cadastro da viatura</button><div class="rascSt">${rr ? "" : "O preenchimento é salvo neste aparelho automaticamente."}</div></div></form></div>`;
   ligaFormVtr($("#fv"), srv, { publico: true, codigo: srv.codigo });
+  const ra = autoRascunho($("#fv"), rid, lerFormVtr, { tit: "Cadastro da VTR – " + N(up(srv.operacao)), href: "#/gu/" + srv.codigo });
+  const dsc = $("[data-descarta]", app); if (dsc) dsc.onclick = async () => { if (!(await confirma("Descartar o preenchimento salvo e começar do zero?", "Descartar"))) return; ra.limpa(); telaCodigo(app, srv.codigo); };
   $("#fv").onsubmit = async e => {
     e.preventDefault();
     const d = lerFormVtr($("#fv")); const v = validaVtr(d); if (v) return toast(v, "err");
     const bt = $("#btEnv"); bt.disabled = true;
     try {
       const r = await S.api.pubSubmit(srv.codigo, d);
+      ra.limpa();
       minhas.add({ token: r.token, prefixo: limpaPrefixo(d.prefixo), nome: nomeVtr(normVtr(d)), operacao: srv.operacao, data: srv.data });
       telaEnviado(app, r.token, srv, d);
     } catch (er) { toast(errMsg(er), "err"); bt.disabled = false; }
@@ -3662,13 +3698,16 @@ async function telaMinhaVtr(app, token) {
     $("#gpOk", sh).onclick = async () => { try { await S.api.pubProd(token, lerGrid(sh, "data-gp")); closeModal(); toast("Produtividade enviada ao comando.", "ok"); telaMinhaVtr(app, token); } catch (x) { toast(errMsg(x), "err"); } }; };
   const ed = $("#edt");
   if (ed) ed.onclick = () => {
-    app.innerHTML = `<div class="wrap narrow">${cardServicoPub(s)}<form id="fv">${formVtr(v, s, false)}
-      <div class="card row"><button type="button" class="btn sp" id="cnc">Cancelar</button><button class="btn gold sp" id="sv">${ic("check")} Salvar</button></div></form></div>`;
+    const rid = "ed_" + token, rr = RASC.get(rid);
+    app.innerHTML = `<div class="wrap narrow">${cardServicoPub(s)}<form id="fv">${rr ? avisoRascunho(rr) : ""}${formVtr(rr ? { ...v, ...rr.d } : v, s, false)}
+      <div class="card"><div class="row"><button type="button" class="btn sp" id="cnc">Cancelar</button><button class="btn gold sp" id="sv">${ic("check")} Salvar</button></div><div class="rascSt"></div></div></form></div>`;
     ligaFormVtr($("#fv"), s, { publico: true, codigo: s.codigo });
-    $("#cnc").onclick = () => telaMinhaVtr(app, token);
+    const ra = autoRascunho($("#fv"), rid, lerFormVtr, { tit: "Edição da " + nomeVtr(v), href: "#/v/" + token });
+    const dsc = $("[data-descarta]", app); if (dsc) dsc.onclick = () => { ra.limpa(); ed.onclick(); };
+    $("#cnc").onclick = async () => { if (RASC.get(rid) && !(await confirma("Sair da edição? As alterações não salvas serão descartadas.", "Sair"))) return; ra.limpa(); telaMinhaVtr(app, token); };
     $("#fv").onsubmit = async e => {
       e.preventDefault(); const d = lerFormVtr($("#fv")); const er = validaVtr(d); if (er) return toast(er, "err");
-      try { await S.api.pubUpdate(token, d); toast("Dados atualizados.", "ok"); telaMinhaVtr(app, token); } catch (x) { toast(errMsg(x), "err"); }
+      try { await S.api.pubUpdate(token, d); ra.limpa(); toast("Dados atualizados.", "ok"); telaMinhaVtr(app, token); } catch (x) { toast(errMsg(x), "err"); }
     };
   };
 }
@@ -4077,13 +4116,16 @@ function cardVtr(v) {
   </div>`;
 }
 function editarVtrStaff(v) {
-  const s = S.srv, novo = !v;
+  const s = S.srv, novo = !v, rid = novo ? "st_novo_" + s.id : "st_" + v.id, rr = RASC.get(rid);
   const sh = openModal(`<div class="sh"><h2>${novo ? "Cadastrar viatura" : "Editar " + esc(nomeVtr(v))}</h2><button class="ib" data-x>${ic("x")}</button></div>
-    <form id="fv">${formVtr(v || {}, s, true)}
+    <form id="fv">${rr ? avisoRascunho(rr) : ""}${formVtr(rr ? { ...(v || {}), ...rr.d } : (v || {}), s, true)}
     <div class="row mt">${novo ? "" : `<button type="button" class="btn bad" id="del">${ic("trash")} Excluir</button>${v.token ? `<button type="button" class="btn" id="lk" title="Link da guarnição">${ic("link")}</button>` : ""}`}
-    <span class="sp"></span><button type="button" class="btn" data-x>Cancelar</button><button class="btn gold" id="sv">${ic("check")} Salvar</button></div></form>`);
+    <span class="sp"></span><button type="button" class="btn" id="cnc">Descartar</button><button class="btn gold" id="sv">${ic("check")} Salvar</button></div><div class="rascSt"></div></form>`, () => { if (RASC.get(rid)) toast("Preenchimento guardado. Ao abrir de novo, ele continua de onde parou.", "ok"); });
   const form = $("#fv", sh);
   ligaFormVtr(form, s, { publico: false });
+  const ra = autoRascunho(form, rid, lerFormVtr);
+  $("#cnc", sh).onclick = () => { ra.limpa(); closeModal(); };
+  const dsc = $("[data-descarta]", sh); if (dsc) dsc.onclick = () => { ra.limpa(); closeModal(); editarVtrStaff(v); };
   form.onsubmit = async e => {
     e.preventDefault(); const d = lerFormVtr(form);
     const er = validaVtr(d);
@@ -4092,7 +4134,7 @@ function editarVtrStaff(v) {
     const dup = [];
     for (const o of S.vtrs) if (!v || o.id !== v.id) for (const i of o.integrantes || []) for (const n of integ) if (n.matricula && n.matricula === i.matricula) dup.push(`${n.posto} ${n.nome} (${n.matricula}) já está em ${nomeVtr(o)}`);
     if (dup.length && !(await confirmaDentro(sh, "Atenção: " + dup.join("; ") + ". Salvar mesmo assim?"))) return;
-    try { await S.api.saveViatura({ ...d, id: v && v.id, servico_id: s.id }); closeModal(); toast("Viatura salva.", "ok"); carregaServico(true); }
+    try { await S.api.saveViatura({ ...d, id: v && v.id, servico_id: s.id }); ra.limpa(); closeModal(); toast("Viatura salva.", "ok"); carregaServico(true); }
     catch (x) { toast(errMsg(x), "err"); }
   };
   const del = $("#del", sh);
@@ -4663,7 +4705,8 @@ function abaOco(el) {
   el.onclick = e => { const b = e.target.closest("[data-ed]"); if (b) return formOcorr(S.regs.find(r => String(r.id) === b.dataset.ed)); const c = e.target.closest("[data-sh]"); if (c) compartilhaOcorr(S.regs.find(r => String(r.id) === c.dataset.sh)); };
 }
 function formOcorr(r) {
-  const s = S.srv; const d = r ? r.dados : { hora: hhmm(new Date()), conta: {}, detidos: [], vtrs: [] };
+  const s = S.srv, rid = "oc_" + (r ? r.id : "novo_" + s.id), rr = RASC.get(rid);
+  const d = rr ? rr.d : r ? r.dados : { hora: hhmm(new Date()), conta: {}, detidos: [], vtrs: [] };
   const locais = [...new Set([...(s.setores || []), ...(s.pontos || []).map(p => p.nome)])];
   const detRow = (x = {}) => `<div class="mem" style="grid-template-columns:1fr 70px"><button type="button" class="rm">${ic("x")}</button>
     <div><label class="f">Nome</label><input data-d="nome" class="up" value="${esc(N(x.nome || ""))}"></div><div><label class="f">Idade</label><input data-d="idade" type="number" min="0" value="${esc(x.idade || "")}"></div>
@@ -4671,7 +4714,7 @@ function formOcorr(r) {
     <div><label class="f">Destino</label><input data-d="destino" class="up" list="dlDest" value="${esc(N(x.destino || ""))}"></div><div><label class="f">Vítima</label><input data-d="vitima" class="up" value="${esc(F(x.vitima || ""))}"></div>
     <div style="grid-column:1/-1"><label class="f">Motivo</label><input data-d="motivo" class="up" value="${esc(F(x.motivo || ""))}"></div></div>`;
   const sh = openModal(`<div class="sh"><h2>${r ? "Editar" : "Nova"} ocorrência</h2><button class="ib" data-x>${ic("x")}</button></div>
-    <form id="fo" class="grid">
+    <form id="fo" class="grid">${rr ? avisoRascunho(rr) : ""}
       <div class="grid g2 keep"><div><label class="f">Hora</label><input name="hora" type="time" value="${esc(d.hora || "")}"></div>
       <div><label class="f">Natureza</label><input name="natureza" class="up" list="dlNat" required value="${esc(F(d.natureza || ""))}"></div></div>
       <div class="tiny" style="margin-top:-6px">Digite o código ou o nome (ex.: 05 roubo, 68 porte ilegal). Codificação do Manual de Comunicações da PMAM.</div>
@@ -4686,21 +4729,27 @@ function formOcorr(r) {
       <div><label class="f">Contabilizar na produtividade</label><div class="prod">${OCORR_CONTA.map(([k, l]) => `<label>${l}<input type="number" min="0" data-c="${k}" value="${esc((d.conta || {})[k] || "")}" placeholder="0"></label>`).join("")}</div></div>
       <div><label class="f">Detidos / conduzidos</label><div id="dets">${(d.detidos || []).map(detRow).join("")}</div><button type="button" class="btn sm mt" id="addDet">${ic("plus")} Detido</button></div>
       <datalist id="dlNat">${OC_CODIGOS.flatMap(([g, l]) => l.map(([c, n]) => `<option value="${c} – ${up(n)}" label="${esc(g)}">`)).join("")}${OCORR_TIPOS.map(x => `<option value="${x}">`).join("")}</datalist><datalist id="dlLoc">${locais.map(x => `<option value="${esc(x)}">`).join("")}</datalist><datalist id="dlDest"><option value="DIP"><option value="DEPCA"><option value="CENTRAL DE FLAGRANTES"><option value="LIBERADO"></datalist>
-      <div class="row">${r ? `<button type="button" class="btn bad" id="ocDel">${ic("trash")}</button>` : ""}<span class="sp"></span><button class="btn gold">${ic("check")} Salvar</button></div></form>`);
+      <div class="row">${r ? `<button type="button" class="btn bad" id="ocDel">${ic("trash")}</button>` : ""}<span class="sp"></span><button type="button" class="btn" id="ocCnc">Descartar</button><button class="btn gold">${ic("check")} Salvar</button></div><div class="rascSt"></div></form>`, () => { if (RASC.get(rid)) toast("Ocorrência guardada como rascunho. Ao abrir de novo, ela continua de onde parou.", "ok"); });
   const f = $("#fo", sh);
   let fotos = [...(d.fotos || [])];
   const dF = () => { $("#ocF", sh).innerHTML = fotos.map((u, i) => `<span style="position:relative;display:inline-block"><img src="${u}" style="width:72px;height:72px;object-fit:cover;border-radius:8px"><button type="button" class="ib" data-rf="${i}" style="position:absolute;top:-6px;right:-6px;width:24px;height:24px">${ic("x", 12)}</button></span>`).join(""); };
   dF();
   $("#ocF", sh).onclick = e => { const b = e.target.closest("[data-rf]"); if (b) { fotos.splice(+b.dataset.rf, 1); dF(); } };
-  $("#ocFi", sh).onchange = async e => { for (const fl of [...e.target.files].slice(0, 4 - fotos.length)) { try { fotos.push(await compactaFoto(fl)); } catch {} } e.target.value = ""; dF(); };
+  $("#ocFi", sh).onchange = async e => { for (const fl of [...e.target.files].slice(0, 4 - fotos.length)) { try { fotos.push(await compactaFoto(fl)); } catch {} } e.target.value = ""; dF(); ra.salva(); };
+  const lerOc = (f, rasc) => {
+    const conta = {}; $$("[data-c]", f).forEach(i => { if (+i.value > 0) conta[i.dataset.c] = +i.value; });
+    const detidos = $$("#dets .mem", f).map(m => Object.fromEntries($$("[data-d]", m).map(i => [i.dataset.d, i.type === "number" ? (+i.value || "") : up(i.value)]))).filter(x => rasc || x.nome);
+    return { hora: f.hora.value, natureza: up(f.natureza.value), local: up(f.local.value), vtrs: $$("#ocV input:checked", f).map(i => i.value), prov: $$("#ocP input:checked", f).map(i => i.value), desc: rasc ? f.desc.value : f.desc.value.trim(), conta, detidos, ciops: f.ciops.value.trim(), ciops_and: f.ciops_and.checked, bo: f.bo.value.trim(), bo_and: f.bo_and.checked, material: rasc ? up(f.material.value) : up(f.material.value).trim(), fotos };
+  };
+  const ra = autoRascunho(f, rid, ff => lerOc(ff, true));
+  $("#ocCnc", sh).onclick = () => { ra.limpa(); closeModal(); };
+  { const dsc = $("[data-descarta]", sh); if (dsc) dsc.onclick = () => { ra.limpa(); closeModal(); formOcorr(r); }; }
   $("#addDet", sh).onclick = () => $("#dets", sh).insertAdjacentHTML("beforeend", detRow());
   $("#dets", sh).onclick = e => { const b = e.target.closest(".rm"); if (b) b.closest(".mem").remove(); };
   f.onsubmit = async e => {
     e.preventDefault();
-    const conta = {}; $$("[data-c]", f).forEach(i => { if (+i.value > 0) conta[i.dataset.c] = +i.value; });
-    const detidos = $$("#dets .mem", f).map(m => Object.fromEntries($$("[data-d]", m).map(i => [i.dataset.d, i.type === "number" ? (+i.value || "") : up(i.value)]))).filter(x => x.nome);
-    const dados = { hora: f.hora.value, natureza: up(f.natureza.value), local: up(f.local.value), vtrs: $$("#ocV input:checked", f).map(i => i.value), prov: $$("#ocP input:checked", f).map(i => i.value), desc: f.desc.value.trim(), conta, detidos, ciops: f.ciops.value.trim(), ciops_and: f.ciops_and.checked, bo: f.bo.value.trim(), bo_and: f.bo_and.checked, material: up(f.material.value).trim(), fotos };
-    try { await S.api.saveRegistro({ id: r && r.id, servico_id: s.id, tipo: "ocorrencia", dados }); closeModal(); toast("Ocorrência salva.", "ok"); carregaServico(true); } catch (x) { toast(errMsg(x), "err"); }
+    const dados = lerOc(f, false);
+    try { await S.api.saveRegistro({ id: r && r.id, servico_id: s.id, tipo: "ocorrencia", dados }); ra.limpa(); closeModal(); toast("Ocorrência salva.", "ok"); carregaServico(true); } catch (x) { toast(errMsg(x), "err"); }
   };
   const dl = $("#ocDel", sh); if (dl) dl.onclick = async () => { await S.api.delRegistro(r.id); closeModal(); toast("Excluída.", "ok"); carregaServico(true); };
 }
