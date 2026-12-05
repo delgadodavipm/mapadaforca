@@ -533,7 +533,8 @@ language sql stable as $$
     'horario', s.horario, 'pr', s.pr, 'setores', to_jsonb(s.setores),
     'codigos', s.codigos, 'estado', s.estado, 'codigo', s.codigo,
     'pontos', coalesce((select jsonb_agg(p) from jsonb_array_elements(s.pontos) p where p->>'tipo' <> 'alvo'), '[]'::jsonb),
-    'extras', jsonb_build_object('area', coalesce(s.extras->>'area', ''), 'gps_tol', coalesce(s.extras->>'gps_tol', '')))
+    'extras', jsonb_build_object('area', coalesce(s.extras->>'area', ''), 'gps_tol', coalesce(s.extras->>'gps_tol', ''),
+                                 'cartoes', coalesce(s.extras->'cartoes', '[]'::jsonb)))
 $$;
 
 alter table public.viaturas add column if not exists lat      double precision;
