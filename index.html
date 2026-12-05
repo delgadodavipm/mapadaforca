@@ -2656,6 +2656,7 @@ body.comFixo{padding-top:62px}
 .zLbl{transform:translate(-50%,-50%);background:#b7832f;color:#fff;border-radius:6px;padding:3px 7px;font:700 12px/1.2 var(--cond);text-align:center;box-shadow:0 1px 4px #0005;white-space:nowrap}.zLbl small{display:block;font-weight:500;font-size:10.5px;opacity:.9}
 .gbtn{background:#fff;color:#1f1f1f;border:1px solid #dadce0;font-weight:600;gap:10px}.gbtn:hover{background:#f6f8fb}
 .ou{display:flex;align-items:center;gap:10px;margin:14px 0 10px;color:var(--tx3);font-size:12.5px}.ou::before,.ou::after{content:"";flex:1;height:1px;background:var(--line)}
+.axBox{display:flex;flex-direction:column;gap:4px;margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--rc);max-height:240px;overflow:auto}
 </style>
 </head>
 <body>
@@ -3231,6 +3232,9 @@ function apiSupabase(url, key) {
       return chk(await sb.from("registros").insert({ servico_id: o.servico_id, tipo: o.tipo, dados: o.dados, autor: autorAtual() }).select().single());
     },
     async delRegistro(id) { chk(await sb.from("registros").delete().eq("id", id)); },
+    async lerServico(sid) { return chk(await sb.rpc("leitor_servico", { p_sid: sid })); },
+    async leitorLista() { return chk(await sb.rpc("leitor_lista")); },
+    async setAcesso(id, o) { chk(await sb.from("perfis").update(o).eq("id", id)); },
     async listConvAcesso() { return chk(await sb.from("convites_acesso").select("*").order("criado_em", { ascending: false })); },
     async saveConvAcesso(o) { return chk(await sb.from("convites_acesso").insert(o).select().single()); },
     async revogaConvAcesso(id) { return chk(await sb.from("convites_acesso").update({ revogado: true }).eq("id", id).select().single()); },
@@ -3411,6 +3415,9 @@ function apiDemo() {
       const r = { id: Date.now(), servico_id: o.servico_id, tipo: o.tipo, dados: o.dados, autor: "COMANDO", criado_em: now() }; d.registros.push(r); save(d); return r;
     },
     async delRegistro(id) { const d = D(); d.registros = (d.registros || []).filter(r => r.id !== id); save(d); },
+    async lerServico(sid) { const d = D(), s = d.servicos.find(x => x.id === sid); if (!s) err("Serviço não encontrado."); return { convite: { posto: "", nome: "MODO LOCAL", funcao: "", expira_em: null, ver_telefones: true }, servico: s, viaturas: d.viaturas.filter(v => v.servico_id === sid).map(v => { const x = { ...v }; delete x.token; return x; }), registros: (d.registros || []).filter(r => r.servico_id === sid) }; },
+    async leitorLista() { return D().servicos.map(s => ({ id: s.id, operacao: s.operacao, data: s.data, turno: s.turno, horario: s.horario, estado: s.estado })); },
+    async setAcesso(id, o) { const d = D(); const p = (d.perfis || []).find(x => x.id === id); if (p) { Object.assign(p, o); save(d); } },
     async listConvAcesso() { return (D().conv_acesso || []).slice().reverse(); },
     async saveConvAcesso(o) { const d = D(); d.conv_acesso = d.conv_acesso || []; const c = { revogado: false, ...o, id: uid(), token: uid(), criado_em: now(), usado_em: null }; d.conv_acesso.push(c); save(d); return c; },
     async revogaConvAcesso(id) { const d = D(); const c = (d.conv_acesso || []).find(x => x.id === id); if (c) { c.revogado = true; save(d); } return c; },
@@ -3448,7 +3455,7 @@ const S = {
   pub: null
 };
 const minhas = { get: () => LS.get("mf_minhas", []), add(x) { const l = this.get().filter(i => i.token !== x.token); l.unshift(x); LS.set("mf_minhas", l.slice(0, 20)); }, del(t) { LS.set("mf_minhas", this.get().filter(i => i.token !== t)); } };
-const isStaff = () => S.perfil && ["admin", "comando"].includes(S.perfil.papel);
+const isStaff = () => S.perfil && (S.perfil.papel === "admin" || (S.perfil.papel === "comando" && (!S.perfil.acesso_ate || new Date(S.perfil.acesso_ate) > new Date())));
 const isAdmin = () => S.perfil && S.perfil.papel === "admin";
 const autorAtual = () => (S.perfil && `${S.perfil.posto || ""} ${S.perfil.nome || ""}`.trim()) || "COMANDO";
 
@@ -3484,6 +3491,7 @@ async function render() {
       if (!S.sess) return telaLogin(app);
       if (!S.perfil) S.perfil = await S.api.meuPerfil();
       atualizaUserBtn();
+      if (S.perfil && S.perfil.papel === "leitor" && (!S.perfil.acesso_ate || new Date(S.perfil.acesso_ate) > new Date())) return telaLeitorHome(app);
       if (!isStaff()) return telaPendente(app);
       if (r[1] === "s" && r[2]) return telaServico(app, r[2], r[3]);
       if (r[1] === "usuarios" && isAdmin()) return telaUsuarios(app);
@@ -3976,12 +3984,13 @@ async function telaUsuarios(app) {
   const dono = !S.api.demo && S.api.isDono ? await S.api.isDono() : false;
   const pend = ps.filter(p => p.papel === "pendente");
   const linha = p => `<div class="card"><div class="row"><span class="sp"><b>${esc(N(p.posto))} ${esc(N(p.nome))}</b>
-      <div class="tiny">${p.matricula ? "CI " + esc(p.matricula) + " • " : ""}${p.telefone ? esc(fmtTel(p.telefone)) : ""}</div></span>
-      ${p.id === S.perfil.id ? `<span class="bd acc">VOCÊ</span>` : `<select data-p="${esc(p.id)}" style="width:auto">${["pendente", "comando", "admin", "bloqueado"].map(x => `<option value="${x}" ${x === p.papel ? "selected" : ""}>${up(x)}</option>`).join("")}</select>`}
+      <div class="tiny">${p.matricula ? "CI " + esc(p.matricula) + " • " : ""}${p.telefone ? esc(fmtTel(p.telefone)) : ""}</div>
+      <div class="tiny">${esc(resumoPerms(p))}${p.servicos ? ` • ${p.servicos.length} serviço(s)` : ""}${p.acesso_ate ? ` • até ${esc(fmtValidade(p.acesso_ate))}${new Date(p.acesso_ate) < new Date() ? " (vencido)" : ""}` : ""}</div></span>
+      ${p.id === S.perfil.id ? `<span class="bd acc">VOCÊ</span>` : `<button class="btn sm" data-ax="${esc(p.id)}">${ic("shield", 14)} Permissões</button><select data-p="${esc(p.id)}" style="width:auto">${["pendente", "leitor", "comando", "admin", "bloqueado"].map(x => `<option value="${x}" ${x === p.papel ? "selected" : ""}>${up(x)}</option>`).join("")}</select>`}
     </div></div>`;
   app.innerHTML = `<div class="wrap narrow"><div class="row mt"><a class="ib" href="#/cmd">${ic("back")}</a><h2 style="margin:0" class="sp">Acessos</h2></div>
-    <p class="muted">Funções: <b>COMANDO</b> vê e edita os serviços; <b>ADMIN</b> também libera acessos e apaga serviços; <b>BLOQUEADO</b> perde o acesso.</p>
-    <button class="btn gold blk" id="convAc">${ic("users")} Convidar comandante (já autorizado, cria a própria senha)</button>
+    <p class="muted">Funções: <b>LEITOR</b> só acompanha; <b>COMANDO</b> opera conforme as permissões; <b>ADMIN</b> também libera acessos e apaga serviços; <b>BLOQUEADO</b> perde o acesso. Toque em Permissões para definir o que cada um pode fazer, quais serviços vê e até quando.</p>
+    <button class="btn gold blk" id="convAc">${ic("users")} Convidar oficial (conta Google, com permissões)</button>
     ${pend.length ? `<div class="grp">Aguardando liberação (${pend.length})</div>${pend.map(linha).join("")}` : ""}
     <div class="grp">Todos</div>${ps.filter(p => p.papel !== "pendente").map(linha).join("")}
     ${dono ? `<div class="card mt"><h3>${ic("users")} Carregar cadastro de PMs e modelos</h3>
@@ -4001,7 +4010,8 @@ async function telaUsuarios(app) {
     } catch (x) { st("Erro: " + errMsg(x)); toast(errMsg(x), "err"); }
     e.target.value = "";
   };
-  $("#convAc", app).onclick = () => telaConvitesAcesso();
+  $("#convAc", app).onclick = () => telaConvitesAcesso(null, null, "acompanhar");
+  $$("[data-ax]", app).forEach(b => b.onclick = () => editaAcesso(ps.find(x => x.id === b.dataset.ax), () => telaUsuarios(app)));
   $$("[data-p]", app).forEach(sel => sel.onchange = async () => {
     try { await S.api.setPapel(sel.dataset.p, sel.value); toast("Função atualizada.", "ok"); telaUsuarios(app); } catch (e) { toast(errMsg(e), "err"); }
   });
@@ -4022,6 +4032,7 @@ async function telaServicos(app) {
       : `<div class="empty card mt">${ic("list")}<p>Nenhum serviço ainda.<br>Crie o primeiro para gerar o código de acesso das guarnições.</p></div>`}
   </div>`;
   $("#novo").onclick = () => formServico(null, l[0]);
+  aplicaPermsUI(app);
 }
 
 /* --------- criar/editar serviço --------- */
@@ -4165,7 +4176,7 @@ function desenhaServico(silencioso) {
   const link = baseUrl() + "?c=" + s.codigo;
   $("#cpCod").onclick = () => copiar(s.codigo);
   $("#qrCod").onclick = () => mostraQR(link, s);
-  $("#cvBtn").onclick = () => telaConvites();
+  $("#cvBtn").onclick = () => isAdmin() ? telaConvitesAcesso(null, s, "acompanhar") : toast("Somente o administrador convida oficiais.", "err");
   const dT = $("#descTodos"); if (dT) dT.onclick = () => desconectarTodos();
   $("#shCod").onclick = () => whats(`🚨 *OPERAÇÃO ${up(s.operacao)}* – ${fmtData(s.data)} – ${s.horario}\n\nComandantes de guarnição: cadastrem a VTR no Mapa da Força pelo link abaixo (código *${s.codigo}*):\n${link}\n\nApós o cadastro, usem o link da VTR para informar status/destino durante o serviço.`);
   $("#estSeg").onclick = async e => {
@@ -4180,6 +4191,7 @@ function desenhaServico(silencioso) {
   $("#tabs").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; S.tab = b.dataset.t; history.replaceState(null, "", "#/cmd/s/" + s.id + "/" + S.tab); desenhaServico(); };
   const fab = $("#fabAdd"); if (fab) fab.onclick = () => editarVtrStaff(null);
   (({ rot: abaRot, vtr: abaVtr, geo: abaGeo, cart: abaCart, oco: abaOco, mapa: abaMapa, prod: abaProd, hist: abaHist, rel: abaRel, cfg: abaCfg })[S.tab] || abaRot)($("#tabBody"));
+  aplicaPermsUI(app);
   if (silencioso) window.scrollTo(0, sy);
 }
 function atualizaCabecalho(t, pc, nAlert) {
@@ -5869,8 +5881,9 @@ const OBS = { t: null, token: null, ir: () => { } };
 async function telaObservador(app, token) {
   if (OBS.t) { clearInterval(OBS.t); OBS.t = null; }
   OBS.token = token; S.tab = ["vtr", "geo", "cart", "oco", "mapa"].includes(S.tab) ? S.tab : "vtr";
+  const sidMode = String(token).startsWith("s:"), sid = sidMode ? token.slice(2) : null;
   const kci = "mf_obs_" + token;
-  let ci = LS.get(kci, "");
+  let ci = sidMode ? "-" : LS.get(kci, "");
   const pedeCi = msg => {
     app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("shield")} Acompanhamento do serviço</h3>
       <p class="muted" style="margin-top:0">Este link é pessoal. Para entrar, confirme a sua CI (Carteira de Identidade Militar).</p>
@@ -5880,13 +5893,13 @@ async function telaObservador(app, token) {
   };
   const carrega = async silencioso => {
     let r;
-    try { r = await S.api.pubConvite(token, ci); }
+    try { r = sidMode ? await S.api.lerServico(sid) : await S.api.pubConvite(token, ci); }
     catch (e) {
-      if (silencioso) { const m = errMsg(e); if (/revogado|expirado|inválido/i.test(m)) { clearInterval(OBS.t); OBS.t = null; app.innerHTML = fimObs(m); } return; }
-      const m = errMsg(e); if (/CI/.test(m) || !ci) { LS.del(kci); return pedeCi(ci ? m : ""); }
+      if (silencioso) { const m = errMsg(e); if (/revogado|expirado|inválido|Sem acesso/i.test(m)) { clearInterval(OBS.t); OBS.t = null; app.innerHTML = fimObs(m); } return; }
+      const m = errMsg(e); if (!sidMode && (/CI/.test(m) || !ci)) { LS.del(kci); return pedeCi(ci ? m : ""); }
       app.innerHTML = fimObs(m); return;
     }
-    LS.set(kci, ci); OBS.inicia();
+    if (!sidMode) LS.set(kci, ci); OBS.inicia();
     S.srv = r.servico; S.vtrs = r.viaturas || []; S.regs = r.registros || []; S.evs = []; S.obs = r.convite;
     desenha(silencioso);
   };
@@ -5910,7 +5923,7 @@ async function telaObservador(app, token) {
     }
     if (S.mapa) { try { S.mapa.remove(); } catch { } S.mapa = null; }
     app.innerHTML = `<div class="wrap" id="obsH">
-      <div class="obsBan">${ic("shield", 16)}<span class="sp">Acompanhamento autorizado: <b>${esc([o.posto, o.nome].filter(Boolean).join(" "))}</b>${o.funcao ? " • " + esc(N(o.funcao)) : ""}<span class="tiny" style="display:block">Somente leitura • válido até ${esc(fmtValidade(o.expira_em))} • <span id="obsAt">Atualizado às ${hhmm(new Date())}</span></span></span><button class="btn sm" id="obsRf">${ic("refresh")}</button></div>
+      <div class="obsBan">${ic("shield", 16)}<span class="sp">Acompanhamento autorizado: <b>${esc([o.posto, o.nome].filter(Boolean).join(" "))}</b>${o.funcao ? " • " + esc(N(o.funcao)) : ""}<span class="tiny" style="display:block">Somente leitura • ${o.expira_em ? "válido até " + esc(fmtValidade(o.expira_em)) : "sem prazo"} • <span id="obsAt">Atualizado às ${hhmm(new Date())}</span></span></span><button class="btn sm" id="obsRf">${ic("refresh")}</button></div>
       <div class="row mt" style="align-items:flex-start"><span class="sp srvh" style="min-width:0"><div class="tiny">${ex(s).tipo === "ordinario" ? "Serviço" : "Operação"}</div><h1>${esc(N(up(s.operacao)))}</h1>
         <dl><div><dt>Data</dt><dd>${esc(fmtDataT(s.data))}</dd></div><div><dt>Turno</dt><dd>${esc(N(s.turno))}, ${esc(s.horario)}</dd></div>${s.pr ? `<div><dt>PR</dt><dd>${esc(N(s.pr))}</dd></div>` : ""}${cmdOrdem(s, { cmt_operacao: "Comandante" }).map(c => `<div><dt>${c.rot}</dt><dd>${idPMs(c.val, { fmt: "html" })}</dd></div>`).join("")}</dl></span></div>
       <div class="stats mt" id="stats"></div>
@@ -5973,32 +5986,36 @@ async function desconectarTodos() {
 function linkConvAcesso(c) { return baseUrl() + "?ac=" + c.token; }
 function textoConvAcesso(c) {
   const autor = (S.perfil && [S.perfil.posto, S.perfil.nome].filter(Boolean).join(" ")) || "Administrador";
-  return `Prezado Sr. ${[c.posto, c.nome].filter(Boolean).join(" ")},\n\nV. Sa. está convidado a acessar o Mapa da Força, com acesso de comando já autorizado: acompanhar a montagem e o andamento dos serviços, viaturas, mapa, cartões-programa, ocorrências e relatórios.\n\n🔗 Para aceitar, abra o link, confirme a sua CI e entre com a sua conta Google (ou crie uma senha):\n${linkConvAcesso(c)}\n\nO convite é pessoal e vale até ${fmtValidade(c.expira_em)}.\n\n${autor}`;
+  return `Prezado Sr. ${[c.posto, c.nome].filter(Boolean).join(" ")},\n\nV. Sa. está convidado a acessar o Mapa da Força ${c.papel === "leitor" ? "para acompanhar os serviços" : "com acesso de comando já autorizado"} (viaturas, mapa, cartões-programa e ocorrências).\n\n🔗 Para aceitar, abra o link, confirme a sua CI e entre com a conta Google ${c.email ? "(" + c.email + ")" : ""}. O convite só funciona para essa conta:\n${linkConvAcesso(c)}\n\nO convite é pessoal e vale até ${fmtValidade(c.expira_em)}.\n\n${autor}`;
 }
-async function telaConvitesAcesso(voltar) {
-  const sh = openModal(`<div class="sh"><h2>Convidar comandante (conta de acesso)</h2><button class="ib" data-x>${ic("x")}</button></div>
-    <p class="tiny" style="margin-top:0">O convidado recebe um link pessoal. Ao abrir, confirma a CI e entra com a conta Google (ou cria uma senha), e já entra com a função <b>COMANDO</b> (vê e edita os serviços). Sem passar pela liberação. Se ele já tiver conta pendente, basta entrar e aceitar.</p>
+async function telaConvitesAcesso(voltar, sAtual, preset) {
+  const sh = openModal(`<div class="sh"><h2>Convidar oficial</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <p class="tiny" style="margin-top:0">O convite é preso à <b>conta Google</b> e à <b>CI</b> do convidado. Se o link for repassado, outra pessoa não entra: o sistema confere o e-mail da conta Google e a CI. Você define o que ele pode fazer, quais serviços vê e até quando.</p>
     <form id="caF" autocomplete="off">
       <div class="grid g3"><div><label class="f">CI</label><input name="ci" data-num="ci" inputmode="numeric" maxlength="8" required></div>
         <div><label class="f">Posto e quadro</label><input name="posto" class="up" placeholder="MAJ QOPM" required></div>
         <div><label class="f">Nome de guerra</label><input name="nome" class="up" required></div></div>
-      <div class="grid g2 mt"><div><label class="f">Telefone (WhatsApp)</label><input name="tel" type="tel" inputmode="tel" placeholder="(92) 9xxxx-xxxx"></div>
-        <div><label class="f">Validade do convite</label><select name="val"><option value="24">24 horas</option><option value="72" selected>3 dias</option><option value="168">7 dias</option></select></div></div>
+      <div class="grid g2 mt"><div><label class="f">E-mail da conta Google do convidado</label><input name="email" type="email" required placeholder="nome@gmail.com"></div>
+        <div><label class="f">Telefone (WhatsApp)</label><input name="tel" type="tel" inputmode="tel" placeholder="(92) 9xxxx-xxxx"></div></div>
+      <div id="caAx"><div class="spin"></div></div>
+      <label class="f mt">O link do convite vale por</label><select name="val"><option value="24">24 horas</option><option value="72" selected>3 dias</option><option value="168">7 dias</option></select>
       <button class="btn gold blk mt" id="caOk">${ic("wa")} Gerar convite e enviar pelo WhatsApp</button>
     </form>
-    <h3 class="mt2" style="margin-bottom:6px">Convites de acesso</h3><div id="caL"><div class="spin"></div></div>
-    ${voltar ? `<button type="button" class="btn sm mt" id="caVolta">${ic("back", 14)} Voltar ao convite só deste serviço</button>` : ""}`);
+    <h3 class="mt2" style="margin-bottom:6px">Convites</h3><div id="caL"><div class="spin"></div></div>`);
   const f = $("#caF", sh); let tm = null;
+  $("#caAx", sh).innerHTML = await blocoAcesso({ papel: "leitor", servicos: sAtual ? [sAtual.id] : null }, sAtual);
+  const leAx = ligaBlocoAcesso(sh, { servicos: sAtual ? [sAtual.id] : null }, sAtual, preset || "acompanhar");
+  if (sAtual && fimServico(sAtual)) $("#axAte", sh).value = "fim2";
   f.ci.addEventListener("input", () => { clearTimeout(tm); const d = digits(f.ci.value); if (d.length < 4) return; tm = setTimeout(async () => { const p = await S.api.staffLookup(d).catch(() => null); if (p && digits(f.ci.value) === d) { f.posto.value = up(p.posto || ""); f.nome.value = up(p.nome_guerra || p.nome || ""); if (p.telefone && !f.tel.value) f.tel.value = fmtTel(p.telefone); } }, d.length >= 5 ? 350 : 900); });
   f.tel.oninput = () => maskTel(f.tel);
-  const vb = $("#caVolta", sh); if (vb) vb.onclick = () => { closeModal(); voltar(); };
   const lista = async () => {
     const el = $("#caL", sh); if (!el) return; let cs = [];
     try { cs = await S.api.listConvAcesso(); } catch (e) { el.innerHTML = `<div class="alert">${ic("alert")} ${esc(errMsg(e))}</div>`; return; }
     el.innerHTML = cs.length ? cs.map(c => { const exp = new Date(c.expira_em) < new Date(), st = c.usado_em ? ["ok", "Aceito"] : c.revogado ? ["bad", "Revogado"] : exp ? ["neu", "Expirado"] : ["warn", "Aguardando"];
-      return `<div class="cvIt" data-id="${esc(c.id)}"><div class="row" style="gap:6px"><span class="sp"><b>${esc([c.posto, c.nome].filter(Boolean).join(" "))}</b> <span class="tiny">CI ${esc(c.ci)}</span></span><span class="bd ${st[0]}">${st[1]}</span></div>
-        <div class="tiny">${c.usado_em ? `Conta criada em ${esc(fmtValidade(c.usado_em))}${c.usado_email ? " • " + esc(c.usado_email) : ""}` : `Válido até ${esc(fmtValidade(c.expira_em))}`}</div>
-        ${!c.usado_em && !c.revogado && !exp ? `<div class="row" style="gap:6px;margin-top:6px"><button class="chip" data-ca="wa">${ic("wa", 13)} Reenviar</button><button class="chip" data-ca="cp">${ic("copy", 13)} Copiar link</button><button class="chip" data-ca="rv" style="color:var(--bad)">${ic("x", 13)} Revogar</button></div>` : ""}</div>`; }).join("") : `<p class="tiny">Nenhum convite de acesso ainda.</p>`;
+      return `<div class="cvIt" data-id="${esc(c.id)}"><div class="row" style="gap:6px"><span class="sp"><b>${esc([c.posto, c.nome].filter(Boolean).join(" "))}</b> <span class="tiny">CI ${esc(c.ci)}${c.email ? " • " + esc(c.email) : ""}</span></span><span class="bd ${st[0]}">${st[1]}</span></div>
+        <div class="tiny">${esc(resumoPerms(c))}${c.servicos ? ` • ${c.servicos.length} serviço(s)` : " • todos os serviços"}${c.acesso_ate ? " • até " + esc(fmtValidade(c.acesso_ate)) : ""}</div>
+        <div class="tiny">${c.usado_em ? `Aceito em ${esc(fmtValidade(c.usado_em))}` : `Link válido até ${esc(fmtValidade(c.expira_em))}`}</div>
+        ${!c.usado_em && !c.revogado && !exp ? `<div class="row" style="gap:6px;margin-top:6px"><button class="chip" data-ca="wa">${ic("wa", 13)} Reenviar</button><button class="chip" data-ca="cp">${ic("copy", 13)} Copiar link</button><button class="chip" data-ca="rv" style="color:var(--bad)">${ic("x", 13)} Revogar</button></div>` : ""}</div>`; }).join("") : `<p class="tiny">Nenhum convite ainda.</p>`;
     el.onclick = async e => {
       const b = e.target.closest("[data-ca]"); if (!b) return; const c = cs.find(x => x.id === b.closest("[data-id]").dataset.id); if (!c) return;
       if (b.dataset.ca === "wa") whats(textoConvAcesso(c), c.telefone);
@@ -6011,9 +6028,11 @@ async function telaConvitesAcesso(voltar) {
     e.preventDefault();
     const ci = digits(f.ci.value); if (ci.length < 4) return toast("Informe a CI.", "err");
     if (!f.posto.value.trim() || !f.nome.value.trim()) return toast("Informe posto e nome de guerra.", "err");
+    const email = f.email.value.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast("Informe o e-mail da conta Google do convidado.", "err");
+    let ax; try { ax = leAx(); } catch (x) { return toast(errMsg(x), "err"); }
     const bt = $("#caOk", sh); bt.disabled = true;
     try {
-      const c = await S.api.saveConvAcesso({ ci, posto: up(f.posto.value), nome: up(f.nome.value), telefone: digits(f.tel.value), papel: "comando", expira_em: new Date(Date.now() + (+f.val.value) * 3600000).toISOString(), criado_por: autorAtual() });
+      const c = await S.api.saveConvAcesso({ ci, posto: up(f.posto.value), nome: up(f.nome.value), telefone: digits(f.tel.value), email, papel: ax.papel, perms: ax.perms, servicos: ax.servicos, acesso_ate: ax.acesso_ate, expira_em: new Date(Date.now() + (+f.val.value) * 3600000).toISOString(), criado_por: autorAtual() });
       whats(textoConvAcesso(c), c.telefone); toast("Convite gerado.", "ok"); f.reset(); lista();
     } catch (x) { toast(errMsg(x), "err"); }
     bt.disabled = false;
@@ -6035,10 +6054,10 @@ async function telaAceiteAcesso(app, token, modo = "nova") {
   catch (e) { app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("lock")} Convite indisponível</h3><p>${esc(errMsg(e))}</p><a class="btn" href="#/cmd">Entrar</a></div></div>`; return; }
   const nomeC = [c.posto, c.nome].filter(Boolean).join(" ");
   app.innerHTML = `<div class="wrap narrow"><div class="card mt2">
-    <div class="obsBan" style="margin-top:0">${ic("shield", 16)}<span class="sp">Convite de acesso ao Mapa da Força para <b>${esc(nomeC)}</b><span class="tiny" style="display:block">Função: COMANDO (acompanhar e editar os serviços) • válido até ${esc(fmtValidade(c.expira_em))}</span></span></div>
+    <div class="obsBan" style="margin-top:0">${ic("shield", 16)}<span class="sp">Convite de acesso ao Mapa da Força para <b>${esc(nomeC)}</b><span class="tiny" style="display:block">${c.papel === "leitor" ? "Acesso para acompanhar os serviços" : "Acesso de comando"} • somente para a conta Google ${esc(c.email_dica || "indicada no convite")} • link válido até ${esc(fmtValidade(c.expira_em))}</span></span></div>
     <div class="mt2"><label class="f">Sua CI (confirmação)</label><input id="acCiG" data-num="ci" inputmode="numeric" maxlength="8"></div>
     <div class="mt">${botaoGoogle("Aceitar com a conta Google")}</div>
-    <p class="tiny" style="margin:6px 0 0">Recomendado: o sistema não guarda senha; usa só o e-mail da sua conta Google para identificar o acesso.</p>
+    <p class="tiny" style="margin:6px 0 0">Use a conta Google que recebeu o convite. Outra conta não é aceita. O sistema não guarda senha; usa só o e-mail da conta para identificar o acesso.</p>
     <div class="ou"><span>ou com e-mail e senha</span></div>
     <div class="seg" id="acM"><button data-m="nova" class="${modo === "nova" ? "on" : ""}">Criar minha senha</button><button data-m="tenho" class="${modo === "tenho" ? "on" : ""}">Já tenho conta</button></div>
     <form id="acF" class="grid mt2" autocomplete="on">
@@ -6070,6 +6089,78 @@ async function telaAceiteAcesso(app, token, modo = "nova") {
       ir("cmd");
     } catch (x) { toast(errMsg(x), "err"); bt.disabled = false; }
   };
+}
+
+/* ---------- permissões ---------- */
+/* esconde o que o usuário não pode fazer (o servidor também bloqueia) */
+function aplicaPermsUI(root) {
+  if (!root || !S.perfil || S.perfil.papel === "admin") return;
+  const regra = { criar_servico: "#novo", editar_servico: "#edS, #estSeg, #descTodos, #cvBtn", editar_vtr: "#fabAdd, [data-a='ed'], [data-a='subst'], [data-a='gps'], [data-a='link'], .vtr [data-a='setor']", status: ".vtr .stbtn[data-a='st'], [data-ck]", ocorrencias: "#ocNova, [data-oc], [data-ed]", mapa: "#geEd", cartoes: "#cNovo, #cDist, #cCab, #cInt, [data-z], #cArea, #cFoco, .cart [data-a='ed']" };
+  for (const [k, sel] of Object.entries(regra)) if (!podeUI(k)) $$(sel, root).forEach(x => { if (x.matches(".stbtn")) { x.disabled = true; x.style.cursor = "default"; } else if (x.matches("[data-ck]")) x.disabled = true; else x.remove(); });
+  if (!podeUI("cartoes") && !podeUI("editar_vtr")) $$("select[data-vtr]", root).forEach(x => x.disabled = true);
+  if (!podeUI("editar_vtr") && podeUI("cartoes")) $$(".vtr [data-a='setor']", root).forEach(() => { });
+}
+const PERMS_CMD = [["criar_servico", "Criar serviços e modelos"], ["editar_servico", "Editar dados do serviço, abrir, fechar, encerrar e desconectar"], ["editar_vtr", "Cadastrar, editar e excluir viaturas, setores e substituições"], ["status", "Alterar o status das viaturas e marcar o roteiro"], ["ocorrencias", "Registrar ocorrências, faltas, atrasos e produtividade"], ["cartoes", "Cartões-programa: criar, editar e designar VTRs"], ["mapa", "Editar os pontos do mapa"]];
+const PERMS_VER = [["telefones", "Ver os telefones das guarnições"], ["alvos", "Ver os alvos e pontos sensíveis"]];
+const PRESETS = {
+  acompanhar: { papel: "leitor", perms: { telefones: false, alvos: false } },
+  operacional: { papel: "comando", perms: { criar_servico: false, editar_servico: false, editar_vtr: true, status: true, ocorrencias: true, cartoes: true, mapa: false } },
+  completo: { papel: "comando", perms: { criar_servico: true, editar_servico: true, editar_vtr: true, status: true, ocorrencias: true, cartoes: true, mapa: true } }
+};
+function podeUI(k) { const p = S.perfil; if (!p) return false; if (p.papel === "admin") return true; if (p.papel !== "comando") return false; return !(p.perms && p.perms[k] === false); }
+function resumoPerms(o) {
+  if (o.papel === "admin") return "Administrador: acesso total";
+  if (o.papel === "leitor") return "Só acompanha" + (o.perms && o.perms.telefones ? " • vê telefones" : "") + (o.perms && o.perms.alvos ? " • vê alvos" : "");
+  if (o.papel !== "comando") return up(o.papel || "");
+  const neg = PERMS_CMD.filter(([k]) => o.perms && o.perms[k] === false);
+  return neg.length ? "Comando, sem: " + neg.map(([, l]) => l.split(/[,:]/)[0].toLowerCase()).join("; ") : "Comando: todas as ações";
+}
+/* bloco de formulário comum (convite e edição de acesso) */
+async function blocoAcesso(o, sAtual) {
+  let servs = []; try { servs = (await S.api.listServicos()).slice(0, 30); } catch (_) { }
+  const lista = o.servicos;
+  return `<label class="f mt">Tipo de acesso</label>
+    <div class="seg" id="axTipo" style="flex-wrap:wrap"><button type="button" data-pr="acompanhar">Só acompanhar</button><button type="button" data-pr="operacional">Comando operacional</button><button type="button" data-pr="completo">Comando completo</button></div>
+    <input type="hidden" id="axPapel" value="${esc(o.papel || "leitor")}">
+    <div id="axCmd" class="axBox"><div class="tiny" style="margin-bottom:4px">O que pode fazer (quem opera vê telefones e alvos dos serviços liberados):</div>${PERMS_CMD.map(([k, l]) => `<label class="chk" style="min-height:0"><input type="checkbox" data-pm="${k}" ${!(o.perms && o.perms[k] === false) ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div>
+    <div id="axVer" class="axBox"><div class="tiny" style="margin-bottom:4px">Só visualiza viaturas, mapa, cartões, ocorrências e o texto do mapa da força. Não altera nada.</div>${PERMS_VER.map(([k, l]) => `<label class="chk" style="min-height:0"><input type="checkbox" data-pv="${k}" ${o.perms && o.perms[k] ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div>
+    <label class="f mt">Serviços que pode ver</label>
+    <div class="seg" id="axEsc"><button type="button" data-e="todos" class="${!lista ? "on" : ""}">Todos</button><button type="button" data-e="alguns" class="${lista ? "on" : ""}">Somente os escolhidos</button></div>
+    <div id="axServs" class="axBox" ${lista ? "" : "hidden"}>${servs.map(sv => `<label class="chk" style="min-height:0"><input type="checkbox" data-sv="${esc(sv.id)}" ${(lista && lista.includes(sv.id)) || (!lista && sAtual && sAtual.id === sv.id) ? "checked" : ""}> ${esc(N(sv.operacao))} • ${esc(fmtData(sv.data))} • ${esc(sv.horario || "")}</label>`).join("") || `<p class="tiny">Nenhum serviço.</p>`}</div>
+    <label class="f mt">Acesso válido até</label>
+    <select id="axAte"><option value="">Sem prazo (até você revogar)</option>${sAtual && fimServico(sAtual) ? `<option value="fim2">2 h após o término deste serviço (${esc(fmtValidade(new Date(fimServico(sAtual).getTime() + 7200000)))})</option>` : ""}<option value="24">24 horas</option><option value="168">7 dias</option><option value="720">30 dias</option>${o.acesso_ate ? `<option value="keep" selected>Manter: ${esc(fmtValidade(o.acesso_ate))}</option>` : ""}</select>`;
+}
+function ligaBlocoAcesso(root, o, sAtual, presetIni) {
+  const tipo = $("#axTipo", root), papel = $("#axPapel", root);
+  const mostra = () => { const p = papel.value; $("#axCmd", root).hidden = p !== "comando"; $("#axVer", root).hidden = p !== "leitor"; };
+  const aplica = pr => { const P = PRESETS[pr]; papel.value = P.papel; $$("#axTipo [data-pr]", root).forEach(b => b.classList.toggle("on", b.dataset.pr === pr)); if (P.papel === "comando") $$("[data-pm]", root).forEach(c => c.checked = !!P.perms[c.dataset.pm]); mostra(); };
+  tipo.onclick = e => { const b = e.target.closest("[data-pr]"); if (b) aplica(b.dataset.pr); };
+  if (presetIni) aplica(presetIni); else { const pr = o.papel === "leitor" ? "acompanhar" : PERMS_CMD.every(([k]) => !(o.perms && o.perms[k] === false)) ? "completo" : "operacional"; $$("#axTipo [data-pr]", root).forEach(b => b.classList.toggle("on", b.dataset.pr === pr)); mostra(); }
+  $("#axEsc", root).onclick = e => { const b = e.target.closest("[data-e]"); if (!b) return; $$("#axEsc [data-e]", root).forEach(x => x.classList.toggle("on", x === b)); $("#axServs", root).hidden = b.dataset.e === "todos"; };
+  return () => {
+    const p = papel.value, perms = {};
+    if (p === "comando") $$("[data-pm]", root).forEach(c => perms[c.dataset.pm] = c.checked); else $$("[data-pv]", root).forEach(c => perms[c.dataset.pv] = c.checked);
+    const alguns = $("#axEsc .on", root).dataset.e === "alguns", servicos = alguns ? $$("[data-sv]:checked", root).map(c => c.dataset.sv) : null;
+    const a = $("#axAte", root).value, ate = a === "" ? null : a === "keep" ? o.acesso_ate : a === "fim2" ? new Date(fimServico(sAtual).getTime() + 7200000).toISOString() : new Date(Date.now() + (+a) * 3600000).toISOString();
+    if (alguns && !servicos.length) throw new Error("Marque ao menos um serviço.");
+    return { papel: p, perms, servicos, acesso_ate: ate };
+  };
+}
+async function editaAcesso(p, depois) {
+  const sh = openModal(`<div class="sh"><h2>Acesso de ${esc([p.posto, p.nome].filter(Boolean).join(" ") || "usuário")}</h2><button class="ib" data-x>${ic("x")}</button></div><div id="axB"><div class="spin"></div></div>
+    <div class="row mt2"><button type="button" class="btn bad" id="axBloq">${ic("lock")} Bloquear</button><span class="sp"></span><button class="btn" data-x>Cancelar</button><button class="btn gold" id="axOk">${ic("check")} Salvar</button></div>`);
+  $("#axB", sh).innerHTML = await blocoAcesso(p, null);
+  const le = ligaBlocoAcesso(sh, p, null);
+  $("#axOk", sh).onclick = async () => { try { await S.api.setAcesso(p.id, le()); toast("Acesso atualizado.", "ok"); closeModal(); depois && depois(); } catch (x) { toast(errMsg(x), "err"); } };
+  $("#axBloq", sh).onclick = async () => { if (!(await confirmaDentro(sh, "Bloquear o acesso desta pessoa?"))) return; try { await S.api.setAcesso(p.id, { papel: "bloqueado" }); toast("Acesso bloqueado.", "ok"); closeModal(); depois && depois(); } catch (x) { toast(errMsg(x), "err"); } };
+}
+/* tela inicial de quem só acompanha */
+async function telaLeitorHome(app) {
+  app.innerHTML = `<div class="spin"></div>`;
+  let l = []; try { l = await S.api.leitorLista(); } catch (e) { app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("lock")} Sem acesso</h3><p>${esc(errMsg(e))}</p></div></div>`; return; }
+  app.innerHTML = `<div class="wrap narrow"><h2 class="mt">Serviços para acompanhar</h2>
+    <p class="tiny">Acesso somente para visualizar${S.perfil.acesso_ate ? ", válido até " + esc(fmtValidade(S.perfil.acesso_ate)) : ""}.</p>
+    ${l.map(x => `<a class="card" style="display:block;text-decoration:none;color:inherit" href="#/o/s:${esc(x.id)}"><b>${esc(N(x.operacao))}</b><div class="tiny">${esc(fmtDataT(x.data))} • ${esc(N(x.turno || ""))} ${esc(x.horario || "")} • ${esc(x.estado)}</div></a>`).join("") || `<div class="empty card"><p>Nenhum serviço liberado para você no momento.</p></div>`}</div>`;
 }
 
 function ex(s) { return (s && s.extras) || {}; }
