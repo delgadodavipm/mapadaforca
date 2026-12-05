@@ -2878,10 +2878,8 @@ const ROTEIRO_PADRAO = [
   ["termino", 1, "05:30", "Recolher a produtividade de todas as guarnições", ""],
   ["termino", 1, "06:00", "Liberar o efetivo e confirmar o retorno das viaturas", ""],
   ["termino", 1, "06:30", "Fechar o relatório da operação e enviar", ""],
-  ["montagem", 0, "", "Autorizar o deslocamento das guarnições para a passagem de serviço e conferir o status das VTR no CECOPOM", "POP 3.14.01 (M-11)"],
-  ["montagem", 0, "", "Conferir a inspeção das viaturas (até 15 min) e o preenchimento da FDPV", "POP 3.14.01 (M-11)"],
-  ["montagem", 0, "", "Conferir a composição das guarnições: 2 a 4 PM, com o mais antigo no comando", "POP 5.01.02 (M-11)"],
-  ["termino", 1, "", "Recolher a documentação das guarnições (FDPV, relatórios e anotações)", "POP 5.01.02 (M-11)"],
+  ["montagem", 0, "", "Conferir a composição das guarnições no início da operação: 2 a 4 PM, com o mais antigo no comando", "POP 5.01.02 (M-11)"],
+  ["termino", 1, "", "Recolher os relatórios e as anotações das guarnições no término da operação", "POP 5.01.02 (M-11)"],
   ["termino", 1, "06:30", "Encerrar o serviço no sistema", ""]
 ].map(([fase, dia, hora, texto, ref], i) => ({ id: "p" + i, fase, dia, hora, texto, ref, feito: false }));
 const OCORR_TIPOS = ["ABORDAGEM COM RESULTADO", "APREENSÃO DE ARMA DE FOGO", "APREENSÃO DE ARMA BRANCA", "APREENSÃO DE ENTORPECENTES", "VEÍCULO RECUPERADO", "VEÍCULO APREENDIDO", "FURTO", "ROUBO", "ARROMBAMENTO / TENTATIVA", "MANDADO DE PRISÃO", "PERTURBAÇÃO / DESORDEM", "APOIO", "OUTRA"
@@ -4390,7 +4388,7 @@ function gpsDesligar() { if (GPS.watch != null) navigator.geolocation.clearWatch
 /* ============================== SERVIÇO GERAL: produtividade, funções, textos ============================== */
 const MODELOS_PADRAO = [
   { id: "pad:ord", nome: "Padrão: SERVIÇO ORDINÁRIO (OPM/CICOM)", dados: { tipo: "ordinario", operacao: "SERVIÇO ORDINÁRIO", turno: "1º TURNO", horario: "06h às 18h", estilo: "cicom",
-    roteiro: [["antes", 0, "", "CONFERIR ESCALA DO DIA E EFETIVO PREVISTO"], ["montagem", 0, "06:00", "RECEBER O SERVIÇO / PASSAGEM DE SERVIÇO"], ["montagem", 0, "06:15", "CONFERIR EFETIVO: FALTAS, ATRASOS E DISPENSAS"],
+    roteiro: [["antes", 0, "", "CONFERIR ESCALA DO DIA E EFETIVO PREVISTO"], ["montagem", 0, "06:00", "RECEBER O SERVIÇO / PASSAGEM DE SERVIÇO"], ["montagem", 0, "06:15", "CONFERIR EFETIVO: FALTAS, ATRASOS E DISPENSAS"], ["montagem", 0, "06:10", "AUTORIZAR O DESLOCAMENTO DAS GU PARA A PASSAGEM DE SERVIÇO E CONFERIR O STATUS DAS VTR NO CECOPOM (POP 3.14.01)"], ["montagem", 0, "06:20", "CONFERIR A INSPEÇÃO DAS VIATURAS (ATÉ 15 MIN) E A FDPV (POP 3.14.01)"], ["montagem", 0, "06:25", "CONFERIR A COMPOSIÇÃO DAS GU: 2 A 4 PM, COM O MAIS ANTIGO NO COMANDO (POP 5.01.02)"],
       ["montagem", 0, "06:20", "CONFERIR VIATURAS MONTADAS E NÃO MONTADAS (MOTIVO)"], ["montagem", 0, "06:30", "DISTRIBUIR SETORES E MISSÕES"], ["montagem", 0, "06:40", "ENVIAR A MONTAGEM DO SERVIÇO NO GRUPO"],
       ["execucao", 0, "", "SUPERVISIONAR AS GUARNIÇÕES NOS SETORES"], ["execucao", 0, "", "REGISTRAR OCORRÊNCIAS RELEVANTES (Nº CIOPS / BO)"], ["termino", 0, "17:30", "RECOLHER A PRODUTIVIDADE DAS GUARNIÇÕES"],
       ["termino", 0, "17:45", "ENVIAR A PRODUTIVIDADE GERAL DO TURNO"], ["termino", 0, "18:00", "PASSAGEM DE SERVIÇO E ENCERRAMENTO"]].map(([fase, dia, hora, texto], i) => ({ id: "o" + i, fase, dia, hora, texto, ref: "", feito: false })) } },
