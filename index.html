@@ -2865,17 +2865,18 @@ const POSTOS = ["CEL PM", "TC PM", "MAJ PM", "CAP PM", "1º TEN PM", "2º TEN PM
 const COMANDOS = ["CPA NORTE", "CPA SUL", "CPA CENTRO-SUL", "CPA LESTE", "CPA OESTE", "CPA CENTRO-OESTE", "FORÇA TÁTICA", "CPE", "BPAMB (AMBIENTAL)", "BPTRAN", "CPM (SEDE)", "POLITUR", "APM", "UADM", "CFAP", "HPM", "OUTRO"];
 const OPMS = [...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`), "1º BPM / FORÇA TÁTICA", "1º BPCHQ (CHOQUE)", "2º BPCHQ / ROCAM", "BOPE", "CIPCÃES", "MARTE", "GRAER", "RPMON", "BPAMB (AMBIENTAL)", "BPTRAN", "BTL LESTE", "POLITUR"];
 /* funções de comando, da mais alta para a mais baixa (ordem hierárquica); depois as funções de execução */
-/* nomes conforme BG/BI e manuais da PMAM (escalas do CPM, BI do 2º BPChq e do 1º BPM, Manual de Doutrina Operacional) */
-const MISSOES_CMD = ["COMANDANTE DA OPERAÇÃO", "COORD. GERAL DE POLICIAMENTO OSTENSIVO (CGPO)", "COORDENADOR DE POLICIAMENTO OSTENSIVO (CPO)", "SUPERVISOR DE POLICIAMENTO METROPOLITANO (SPM)", "SUPERVISOR DE ÁREA", "SUPERVISOR DE SUBÁREA (SSA)", "ROCAM COMANDO", "FORÇA COMANDO"];
+/* nomes conforme BG/BI, Manual de Doutrina Operacional (M-02) e a O. Op. nº 053 – P-3 CPA Sul (Saturação Centro) */
+const MISSOES_CMD = ["COORD. GERAL DE POLICIAMENTO OSTENSIVO (CGPO)", "SUPERVISOR DE POLICIAMENTO METROPOLITANO (SPM)", "COORDENADOR DAS OPERAÇÕES", "COMANDANTE DA OPERAÇÃO", "COORDENADOR DE POLICIAMENTO OSTENSIVO (CPO)", "S.A. DO CPA", "SUPERVISOR DE ÁREA", "SUPERVISOR DE SUBÁREA (SSA)", "ROCAM COMANDO", "FORÇA COMANDO"];
 const MISSOES = [...MISSOES_CMD, "VTR DE ÁREA"];
 function rankMissao(v) {
   const m = up(v.missao || v.funcao || "").replace(/\s+/g, " ").trim(); if (!m) return 99;
   const i = MISSOES_CMD.indexOf(m); if (i >= 0) return i;
-  if (/COMANDANTE DA OPERA/.test(m)) return 0; if (/CGPO|COORD.*GERAL/.test(m)) return 1;
-  if (/\bCPO\b|COORDENADOR/.test(m)) return 2; if (/\bSPM\b|METROPOLITANO/.test(m)) return 3;
-  if (/SUBÁREA|SUBAREA|\bSSA\b/.test(m)) return 5; if (/SUPERVISOR|\bSA\b/.test(m)) return 4;
-  if (/ROCAM.*COMANDO/.test(m)) return 6; if (/FOR[ÇC]A.*COMANDO/.test(m)) return 7;
-  if (/COMANDO|COMANDANTE|\bCMT\b/.test(m)) return 8;
+  if (/CGPO|COORD.*GERAL/.test(m)) return 0; if (/\bSPM\b|METROPOLITANO/.test(m)) return 1;
+  if (/COORDENADOR DAS OPERA/.test(m)) return 2; if (/COMANDANTE DA OPERA/.test(m)) return 3;
+  if (/\bCPO\b|COORDENADOR/.test(m)) return 4; if (/S\.? ?A\.?( DO CPA|$)|\bSA DO CPA/.test(m)) return 5;
+  if (/SUBÁREA|SUBAREA|\bSSA\b/.test(m)) return 7; if (/SUPERVISOR|\bSA\b/.test(m)) return 6;
+  if (/ROCAM.*COMANDO/.test(m)) return 8; if (/FOR[ÇC]A.*COMANDO/.test(m)) return 9;
+  if (/COMANDO|COMANDANTE|\bCMT\b/.test(m)) return 10;
   return 99;
 }
 function ehCmdVtr(v) { return rankMissao(v) < 99; }
@@ -2968,7 +2969,7 @@ function _conv(s, modo) {
   const letras = s.replace(/[^A-Za-zÀ-ÿ]/g, ""); if (!letras) return s;
   if (letras !== letras.toLocaleUpperCase("pt-BR")) return s; // já veio em caixa mista: respeita
   let i = 0, ini = true;
-  return s.replace(/\S+/g, w => { const r = _palavra(w, ini ? 0 : ++i, modo); ini = modo === "F" ? /[.!?]$/.test(w) : /[–(—]$/.test(w) || w === "–"; if (ini) i = 0; return r; });
+  return s.replace(/\S+/g, w => { const r = _palavra(w, ini ? 0 : ++i, modo); ini = modo === "F" ? /[.!?]$/.test(w) : /[–(—]$/.test(w) || w === "–"; if (ini) i = 0; return r; }).replace(/(^|\s|\()S\.a\.?(?=\s|$|\))/g, m => m.toUpperCase());
 }
 const N = s => _conv(s, "N");
 const F = s => _conv(s, "F");
