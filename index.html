@@ -2642,7 +2642,7 @@ details.pg[open] summary{margin-bottom:4px}
 .cpIt{display:flex;gap:10px;padding:6px 0 6px 10px;border-left:3px solid var(--atv);margin:3px 0;font-size:14px}
 .cpIt .hr{min-width:128px;font-variant-numeric:tabular-nums;color:var(--tx2)}
 .cpIt.feito{opacity:.45}.cpIt.on{background:var(--bg2);font-weight:700;border-radius:0 6px 6px 0}
-.cvIt{padding:9px 0;border-bottom:1px solid var(--line)}
+.cvIt{padding:9px 0;border-bottom:1px solid var(--line)}.card>.cvIt:first-child{padding-top:0}.card>.cvIt:last-child{border-bottom:0;padding-bottom:0}
 .obsBan{display:flex;gap:10px;align-items:center;margin-top:12px;padding:10px 12px;border-radius:var(--r);background:var(--accbg);color:var(--tx);border:1px solid var(--line)}
 .obsBan svg{color:var(--acc);flex:none}
 .cartVtr{font-size:14px;padding:8px 10px;border-radius:var(--rc);background:var(--bg2)}
@@ -3988,7 +3988,7 @@ function telaPendente(app) {
 async function telaUsuarios(app) {
   app.innerHTML = `<div class="spin"></div>`;
   const ps = await S.api.listPerfis();
-  const cvs = await S.api.listConvAcesso().catch(() => []), agu = cvs.filter(convAguarda);
+  const cvs = await S.api.listConvAcesso().catch(() => []);
   const dono = !S.api.demo && S.api.isDono ? await S.api.isDono() : false;
   const pend = ps.filter(p => p.papel === "pendente");
   const linha = p => `<div class="card"><div class="row"><span class="sp"><b>${esc(N(p.posto))} ${esc(N(p.nome))}</b>
@@ -3998,8 +3998,9 @@ async function telaUsuarios(app) {
     </div></div>`;
   app.innerHTML = `<div class="wrap narrow"><div class="row mt"><a class="ib" href="#/cmd">${ic("back")}</a><h2 style="margin:0" class="sp">Acessos</h2></div>
     <p class="muted">Funções: <b>LEITOR</b> só acompanha; <b>COMANDO</b> opera conforme as permissões; <b>ADMIN</b> também libera acessos e apaga serviços; <b>BLOQUEADO</b> perde o acesso. Toque em Permissões para definir o que cada um pode fazer, quais serviços vê e até quando.</p>
-    <button class="btn gold blk" id="convAc">${ic("users")} Convidar oficial (conta Google, com permissões)</button>
-    ${agu.length ? `<div class="grp">Convites aguardando sua confirmação (${agu.length})</div><div id="cfL">${agu.map(c => `<div class="card"><b>${esc([c.posto, c.nome].filter(Boolean).join(" "))}</b> <span class="tiny">CI ${esc(c.ci)}</span><div class="tiny">Entrou com a conta <b>${esc(c.usado_email || "")}</b>${c.usado_nome ? " (" + esc(c.usado_nome) + ")" : ""} em ${esc(fmtValidade(c.usado_em))} • ${esc(resumoPerms(c))}</div>${htmlConfirmaConv(c)}</div>`).join("")}</div>` : ""}
+    <button class="btn gold blk" id="convAc">${ic("plus")} Convidar oficial</button>
+    <h3 class="mt2" style="margin-bottom:0">Convites</h3><div id="cvLista">${htmlListaConvites(cvs)}</div>
+    <h3 class="mt2" style="margin-bottom:0">Usuários</h3>
     ${pend.length ? `<div class="grp">Aguardando liberação (${pend.length})</div>${pend.map(linha).join("")}` : ""}
     <div class="grp">Todos</div>${ps.filter(p => p.papel !== "pendente").map(linha).join("")}
     ${dono ? `<div class="card mt"><h3>${ic("users")} Carregar cadastro de PMs e modelos</h3>
@@ -4019,8 +4020,8 @@ async function telaUsuarios(app) {
     } catch (x) { st("Erro: " + errMsg(x)); toast(errMsg(x), "err"); }
     e.target.value = "";
   };
-  $("#convAc", app).onclick = () => telaConvitesAcesso(null, null, "acompanhar");
-  const cfL = $("#cfL", app); if (cfL) cfL.onclick = e => cliqueConfirmaConv(e, agu, () => telaUsuarios(app));
+  $("#convAc", app).onclick = () => telaConvitesAcesso(() => telaUsuarios(app), null, "acompanhar");
+  ligaListaConvites($("#cvLista", app), cvs, () => telaUsuarios(app));
   $$("[data-ax]", app).forEach(b => b.onclick = () => editaAcesso(ps.find(x => x.id === b.dataset.ax), () => telaUsuarios(app)));
   $$("[data-p]", app).forEach(sel => sel.onchange = async () => {
     try { await S.api.setPapel(sel.dataset.p, sel.value); toast("Função atualizada.", "ok"); telaUsuarios(app); } catch (e) { toast(errMsg(e), "err"); }
@@ -6042,7 +6043,7 @@ async function telaConvitesAcesso(voltar, sAtual, preset) {
       <label class="f mt">O link do convite vale por</label><select name="val"><option value="24">24 horas</option><option value="72" selected>3 dias</option><option value="168">7 dias</option></select>
       <button class="btn gold blk mt" id="caOk">${ic("wa")} Gerar convite e enviar pelo WhatsApp</button>
     </form>
-    <h3 class="mt2" style="margin-bottom:6px">Convites</h3><div id="caL"><div class="spin"></div></div>`);
+    <p class="tiny mt">Os convites enviados ficam em <b>Acessos</b>, onde você acompanha, reenvia, confirma ou revoga.</p>`);
   const f = $("#caF", sh); let tm = null;
   S.api.listServicos().then(l => { _servConv = l || []; }).catch(() => { });
   $("#caAx", sh).innerHTML = await blocoAcesso({ papel: "leitor", servicos: sAtual ? [sAtual.id] : null }, sAtual);
@@ -6050,24 +6051,6 @@ async function telaConvitesAcesso(voltar, sAtual, preset) {
   if (sAtual && fimServico(sAtual)) $("#axAte", sh).value = "fim2";
   f.ci.addEventListener("input", () => { clearTimeout(tm); const d = digits(f.ci.value); if (d.length < 4) return; tm = setTimeout(async () => { const p = await S.api.staffLookup(d).catch(() => null); if (p && digits(f.ci.value) === d) { f.posto.value = up(p.posto || ""); f.nome.value = up(p.nome_guerra || p.nome || ""); if (p.telefone && !f.tel.value) f.tel.value = fmtTel(p.telefone); } }, d.length >= 5 ? 350 : 900); });
   f.tel.oninput = () => maskTel(f.tel);
-  const lista = async () => {
-    const el = $("#caL", sh); if (!el) return; let cs = [];
-    try { cs = await S.api.listConvAcesso(); } catch (e) { el.innerHTML = `<div class="alert">${ic("alert")} ${esc(errMsg(e))}</div>`; return; }
-    el.innerHTML = cs.length ? cs.map(c => { const exp = new Date(c.expira_em) < new Date(), aguarda = convAguarda(c), st = c.revogado ? ["bad", c.usado_em ? "Recusado" : "Revogado"] : aguarda ? ["warn", "Confirmar"] : c.usado_em ? ["ok", "Aceito"] : exp ? ["neu", "Expirado"] : ["warn", "Aguardando"];
-      return `<div class="cvIt" data-id="${esc(c.id)}"><div class="row" style="gap:6px"><span class="sp"><b>${esc([c.posto, c.nome].filter(Boolean).join(" "))}</b> <span class="tiny">CI ${esc(c.ci)}${c.email ? " • " + esc(c.email) : ""}</span></span><span class="bd ${st[0]}">${st[1]}</span></div>
-        <div class="tiny">${esc(resumoPerms(c))}${c.servicos ? ` • ${c.servicos.length} serviço(s)` : " • todos os serviços"}${c.acesso_ate ? " • até " + esc(fmtValidade(c.acesso_ate)) : ""}</div>
-        <div class="tiny">${c.usado_em ? `Usado em ${esc(fmtValidade(c.usado_em))}${c.usado_email ? ` pela conta <b>${esc(c.usado_email)}</b>${c.usado_nome ? " (" + esc(c.usado_nome) + ")" : ""}` : ""}` : `Link válido até ${esc(fmtValidade(c.expira_em))}${c.email ? "" : " • sem e-mail: você confirma quem entrar"}`}</div>
-        ${aguarda ? htmlConfirmaConv(c) : ""}
-        ${!c.usado_em && !c.revogado && !exp ? `<div class="row" style="gap:6px;margin-top:6px"><button class="chip" data-ca="wa">${ic("wa", 13)} Reenviar</button><button class="chip" data-ca="cp">${ic("copy", 13)} Copiar link</button><button class="chip" data-ca="rv" style="color:var(--bad)">${ic("x", 13)} Revogar</button></div>` : ""}</div>`; }).join("") : `<p class="tiny">Nenhum convite ainda.</p>`;
-    el.onclick = async e => {
-      if (await cliqueConfirmaConv(e, cs, lista, sh)) return;
-      const b = e.target.closest("[data-ca]"); if (!b) return; const c = cs.find(x => x.id === b.closest("[data-id]").dataset.id); if (!c) return;
-      if (b.dataset.ca === "wa") whats(textoConvAcesso(c), c.telefone);
-      if (b.dataset.ca === "cp") copiar(linkConvAcesso(c));
-      if (b.dataset.ca === "rv") { if (!(await confirmaDentro(sh, `Revogar o convite de ${[c.posto, c.nome].join(" ")}?`))) return; try { await S.api.revogaConvAcesso(c.id); toast("Convite revogado.", "ok"); lista(); } catch (x) { toast(errMsg(x), "err"); } }
-    };
-  };
-  lista();
   f.onsubmit = async e => {
     e.preventDefault();
     const ci = digits(f.ci.value); if (ci.length < 4) return toast("Informe a CI.", "err");
@@ -6077,20 +6060,56 @@ async function telaConvitesAcesso(voltar, sAtual, preset) {
     const bt = $("#caOk", sh); bt.disabled = true;
     try {
       const c = await S.api.saveConvAcesso({ ci, posto: up(f.posto.value), nome: up(f.nome.value), telefone: digits(f.tel.value), email, papel: ax.papel, perms: ax.perms, servicos: ax.servicos, acesso_ate: ax.acesso_ate, expira_em: new Date(Date.now() + (+f.val.value) * 3600000).toISOString(), criado_por: autorAtual() });
-      whats(textoConvAcesso(c), c.telefone); toast("Convite gerado.", "ok"); f.reset(); lista();
+      whats(textoConvAcesso(c), c.telefone); closeModal(); toast(typeof voltar === "function" ? "Convite gerado e enviado." : "Convite gerado e enviado. Acompanhe em Acessos.", "ok"); if (typeof voltar === "function") voltar();
     } catch (x) { toast(errMsg(x), "err"); }
     bt.disabled = false;
+  };
+}
+/* lista de convites (tela Acessos) */
+function nomeConv(c) { return [N(c.posto || ""), N(c.nome || "")].filter(Boolean).join(" "); }
+function estadoConv(c) {
+  const exp = new Date(c.expira_em) < new Date();
+  if (c.revogado) return c.usado_em ? ["bad", "Recusado", "fim"] : ["bad", "Revogado", "fim"];
+  if (convAguarda(c)) return ["warn", "Confirmar", "conf"];
+  if (c.usado_em) return ["ok", "Aceito", "aceito"];
+  if (exp) return ["neu", "Expirado", "fim"];
+  return ["warn", "Aguardando", "aberto"];
+}
+function itemConv(c) {
+  const st = estadoConv(c);
+  return `<div class="cvIt" data-id="${esc(c.id)}"><div class="row" style="gap:6px"><span class="sp"><b>${esc(nomeConv(c))}</b> <span class="tiny">CI ${esc(c.ci)}${c.email ? " • " + esc(c.email) : ""}</span></span><span class="bd ${st[0]}">${st[1]}</span></div>
+    <div class="tiny">${esc(resumoPerms(c))}${c.servicos ? ` • ${c.servicos.length} serviço(s)` : " • todos os serviços"}${c.acesso_ate ? " • até " + esc(fmtValidade(c.acesso_ate)) : ""}</div>
+    <div class="tiny">${c.usado_em ? `Usado em ${esc(fmtValidade(c.usado_em))}${c.usado_email ? ` pela conta <b>${esc(c.usado_email)}</b>${c.usado_nome ? " (" + esc(c.usado_nome) + ")" : ""}` : ""}` : `Link válido até ${esc(fmtValidade(c.expira_em))}${c.email ? "" : " • sem e-mail: você confirma quem entrar"}`}</div>
+    ${st[2] === "conf" ? htmlConfirmaConv(c) : ""}
+    ${st[2] === "aberto" ? `<div class="row" style="gap:6px;margin-top:6px"><button class="chip" data-ca="wa">${ic("wa", 13)} Reenviar</button><button class="chip" data-ca="cp">${ic("copy", 13)} Copiar link</button><button class="chip" data-ca="rv" style="color:var(--bad)">${ic("x", 13)} Revogar</button></div>` : ""}</div>`;
+}
+function htmlListaConvites(cs) {
+  const g = k => cs.filter(c => estadoConv(c)[2] === k);
+  const conf = g("conf"), ab = g("aberto"), ac = g("aceito"), fim = g("fim");
+  if (!cs.length) return `<div class="card"><p class="tiny" style="margin:0">Nenhum convite enviado. Use Convidar oficial para criar o primeiro.</p></div>`;
+  return `${conf.length ? `<div class="grp">Aguardando sua confirmação (${conf.length})</div><div class="card">${conf.map(itemConv).join("")}</div>` : ""}
+    ${ab.length ? `<div class="grp">Enviados, aguardando o convidado (${ab.length})</div><div class="card">${ab.map(itemConv).join("")}</div>` : ""}
+    ${ac.length ? `<div class="grp">Aceitos (${ac.length})</div><div class="card">${ac.map(itemConv).join("")}</div>` : ""}
+    ${fim.length ? `<details class="mt"><summary class="tiny" style="cursor:pointer">Revogados, recusados e expirados (${fim.length})</summary><div class="card mt">${fim.map(itemConv).join("")}</div></details>` : ""}`;
+}
+function ligaListaConvites(el, cs, recarrega) {
+  el.onclick = async e => {
+    if (await cliqueConfirmaConv(e, cs, recarrega)) return;
+    const b = e.target.closest("[data-ca]"); if (!b) return; const c = cs.find(x => x.id === b.closest("[data-id]").dataset.id); if (!c) return;
+    if (b.dataset.ca === "wa") whats(textoConvAcesso(c), c.telefone);
+    if (b.dataset.ca === "cp") copiar(linkConvAcesso(c));
+    if (b.dataset.ca === "rv") { if (!(await confirma(`Revogar o convite de ${nomeConv(c)}?`))) return; try { await S.api.revogaConvAcesso(c.id); toast("Convite revogado.", "ok"); recarrega(); } catch (x) { toast(errMsg(x), "err"); } }
   };
 }
 /* convite sem e-mail: a conta que usou aguarda a confirmação do administrador */
 function convAguarda(c) { return !!(c.usado_em && !c.confirmado_em && !c.revogado && !c.email); }
 function htmlConfirmaConv(c) {
-  return `<div class="alert warn" style="margin-top:6px">${ic("alert", 15)}<span class="sp">Confira se esta conta é de ${esc([c.posto, c.nome].filter(Boolean).join(" "))}. Se não reconhecer, recuse: a conta é bloqueada e o convite, cancelado.</span></div>
+  return `<div class="alert warn" style="margin-top:6px">${ic("alert", 15)}<span class="sp">Confira se esta conta é do ${esc(nomeConv(c))}. Se não reconhecer, recuse: a conta é bloqueada e o convite, cancelado.</span></div>
     <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm ok" data-cf="1" data-cid="${esc(c.id)}">${ic("check", 14)} Confirmar acesso</button><button class="btn sm bad" data-cf="0" data-cid="${esc(c.id)}">${ic("x", 14)} Recusar</button></div>`;
 }
 async function cliqueConfirmaConv(e, cs, depois, dentro) {
   const b = e.target.closest("[data-cf]"); if (!b) return false;
-  const c = cs.find(x => x.id === b.dataset.cid); if (!c) return true; const ok = b.dataset.cf === "1", nm = [c.posto, c.nome].filter(Boolean).join(" ");
+  const c = cs.find(x => x.id === b.dataset.cid); if (!c) return true; const ok = b.dataset.cf === "1", nm = nomeConv(c);
   const msg = ok ? `Liberar o acesso de ${nm} para a conta ${c.usado_email || ""}?` : `Recusar a conta ${c.usado_email || ""}? Ela será bloqueada e o convite cancelado. Se for o caso, gere um novo convite para ${nm}.`;
   if (!(dentro ? await confirmaDentro(dentro, msg) : await confirma(msg))) return true;
   try { await S.api.confirmaConvAcesso(c.id, ok); toast(ok ? "Acesso liberado." : "Conta recusada e bloqueada.", "ok"); depois(); } catch (x) { toast(errMsg(x), "err"); }
