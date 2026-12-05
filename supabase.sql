@@ -823,3 +823,248 @@ begin
 end $$;
 revoke all on function public.aceita_convite_acesso(uuid, text) from public;
 grant execute on function public.aceita_convite_acesso(uuid, text) to authenticated;
+
+-- ===================== PERMISSÕES POR USUÁRIO (restrito) =====================
+-- papel: comando (opera, com permissões por item) | leitor (só acompanha, por RPC e sem acesso às tabelas)
+-- perms: {criar_servico, editar_servico, editar_vtr, status, ocorrencias, cartoes, mapa, telefones, alvos} (comando: ausente = permitido)
+-- servicos: null = todos; lista = só esses serviços. acesso_ate: depois disso o acesso some sozinho.
+alter table public.perfis drop constraint if exists perfis_papel_check;
+alter table public.perfis add constraint perfis_papel_check check (papel in ('pendente','comando','leitor','admin','bloqueado'));
+alter table public.perfis add column if not exists perms jsonb;
+alter table public.perfis add column if not exists servicos uuid[];
+alter table public.perfis add column if not exists acesso_ate timestamptz;
+
+create or replace function public.is_staff() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select papel = 'admin' or (papel = 'comando' and (acesso_ate is null or acesso_ate > now())) from public.perfis where id = auth.uid()), false)
+$$;
+create or replace function public.is_leitor() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select papel = 'leitor' and (acesso_ate is null or acesso_ate > now()) from public.perfis where id = auth.uid()), false)
+$$;
+create or replace function public.pode(p text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select case when papel = 'admin' then true
+                               when papel = 'comando' and (acesso_ate is null or acesso_ate > now()) then coalesce((perms->>p)::boolean, true)
+                               when papel = 'leitor' and (acesso_ate is null or acesso_ate > now()) and p in ('telefones','alvos','ocorrencias_ver') then coalesce((perms->>p)::boolean, false)
+                               else false end from public.perfis where id = auth.uid()), false)
+$$;
+create or replace function public.pode_servico(sid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select papel = 'admin' or (papel in ('comando','leitor') and (acesso_ate is null or acesso_ate > now()) and (servicos is null or sid = any(servicos)))
+                   from public.perfis where id = auth.uid()), false)
+$$;
+grant execute on function public.is_leitor() to authenticated;
+grant execute on function public.pode(text) to authenticated;
+grant execute on function public.pode_servico(uuid) to authenticated;
+
+-- tabelas: leitura só dos serviços liberados; escrita conforme a permissão
+drop policy if exists servicos_sel on public.servicos;
+create policy servicos_sel on public.servicos for select using (public.is_staff() and public.pode_servico(id));
+drop policy if exists servicos_ins on public.servicos;
+create policy servicos_ins on public.servicos for insert with check (public.pode('criar_servico'));
+drop policy if exists servicos_upd on public.servicos;
+create policy servicos_upd on public.servicos for update using (public.is_staff() and public.pode_servico(id)) with check (public.is_staff() and public.pode_servico(id));
+
+drop policy if exists viaturas_all on public.viaturas;
+drop policy if exists viaturas_sel on public.viaturas;
+create policy viaturas_sel on public.viaturas for select using (public.is_staff() and public.pode_servico(servico_id));
+drop policy if exists viaturas_ins on public.viaturas;
+create policy viaturas_ins on public.viaturas for insert with check (public.pode('editar_vtr') and public.pode_servico(servico_id));
+drop policy if exists viaturas_upd on public.viaturas;
+create policy viaturas_upd on public.viaturas for update using (public.is_staff() and public.pode_servico(servico_id)) with check (public.is_staff() and public.pode_servico(servico_id));
+drop policy if exists viaturas_del on public.viaturas;
+create policy viaturas_del on public.viaturas for delete using (public.pode('editar_vtr') and public.pode_servico(servico_id));
+
+drop policy if exists eventos_sel on public.eventos;
+create policy eventos_sel on public.eventos for select using (public.is_staff() and public.pode_servico(servico_id));
+drop policy if exists eventos_ins on public.eventos;
+create policy eventos_ins on public.eventos for insert with check (public.is_staff() and public.pode_servico(servico_id));
+
+drop policy if exists registros_all on public.registros;
+drop policy if exists registros_sel on public.registros;
+create policy registros_sel on public.registros for select using (public.is_staff() and public.pode_servico(servico_id));
+drop policy if exists registros_esc on public.registros;
+create policy registros_esc on public.registros for insert with check (public.pode('ocorrencias') and public.pode_servico(servico_id));
+drop policy if exists registros_upd on public.registros;
+create policy registros_upd on public.registros for update using (public.pode('ocorrencias') and public.pode_servico(servico_id)) with check (public.pode('ocorrencias') and public.pode_servico(servico_id));
+drop policy if exists registros_del on public.registros;
+create policy registros_del on public.registros for delete using (public.pode('ocorrencias') and public.pode_servico(servico_id));
+
+drop policy if exists posicoes_sel on public.posicoes;
+create policy posicoes_sel on public.posicoes for select using (public.is_staff() and public.pode_servico(servico_id));
+
+drop policy if exists modelos_all on public.modelos;
+drop policy if exists modelos_sel on public.modelos;
+create policy modelos_sel on public.modelos for select using (public.is_staff());
+drop policy if exists modelos_esc on public.modelos;
+create policy modelos_esc on public.modelos for all using (public.pode('criar_servico')) with check (public.pode('criar_servico'));
+
+drop policy if exists policiais_sel on public.policiais;
+create policy policiais_sel on public.policiais for select using (public.is_admin() or public.pode('editar_vtr'));
+drop policy if exists efetivo_sel on public.efetivo;
+create policy efetivo_sel on public.efetivo for select using (public.is_admin() or public.pode('editar_vtr'));
+
+drop policy if exists convites_all on public.convites;
+create policy convites_all on public.convites for all using (public.is_admin()) with check (public.is_admin());
+
+-- trava por coluna: cada alteração exige a permissão correspondente (RPCs internas não passam por aqui)
+create or replace function public.trava_servico() returns trigger
+language plpgsql set search_path = public as $$
+declare k text; o jsonb := to_jsonb(old); n jsonb := to_jsonb(new); ek text;
+  cart text[] := array['cartoes','cartoes_info','cart_area','cart_foco','cart_zonas','area_int','area_int_nome'];
+begin
+  if current_user not in ('authenticated') or public.is_admin() then return new; end if;
+  for k in select jsonb_object_keys(n) loop
+    continue when k in ('atualizado_em') or (o->k) is not distinct from (n->k);
+    if k = 'pontos' then
+      if not public.pode('mapa') then raise exception 'Sem permissão para alterar os pontos do mapa.'; end if;
+    elsif k = 'roteiro' then
+      if not (public.pode('status') or public.pode('editar_servico')) then raise exception 'Sem permissão para alterar o roteiro.'; end if;
+    elsif k = 'extras' then
+      for ek in select jsonb_object_keys(coalesce(o->'extras','{}'::jsonb) || coalesce(n->'extras','{}'::jsonb)) loop
+        continue when (o->'extras'->ek) is not distinct from (n->'extras'->ek);
+        if ek = any(cart) then
+          if not public.pode('cartoes') then raise exception 'Sem permissão para alterar os cartões-programa.'; end if;
+        elsif not public.pode('editar_servico') then raise exception 'Sem permissão para alterar os dados do serviço.'; end if;
+      end loop;
+    elsif not public.pode('editar_servico') then
+      raise exception 'Sem permissão para alterar os dados do serviço.';
+    end if;
+  end loop;
+  return new;
+end $$;
+drop trigger if exists trava_servico on public.servicos;
+create trigger trava_servico before update on public.servicos for each row execute function public.trava_servico();
+
+create or replace function public.trava_viatura() returns trigger
+language plpgsql set search_path = public as $$
+declare k text; o jsonb := to_jsonb(old); n jsonb := to_jsonb(new);
+begin
+  if current_user not in ('authenticated') or public.is_admin() or public.pode('editar_vtr') then return new; end if;
+  for k in select jsonb_object_keys(n) loop
+    continue when k in ('atualizado_em') or (o->k) is not distinct from (n->k);
+    if k in ('setor','setor_fixo') and public.pode('cartoes') then continue; end if;
+    raise exception 'Sem permissão para alterar os dados da viatura.';
+  end loop;
+  return new;
+end $$;
+drop trigger if exists trava_viatura on public.viaturas;
+create trigger trava_viatura before update on public.viaturas for each row execute function public.trava_viatura();
+
+-- status pelo comando exige a permissão "status"
+create or replace function public.set_status(p_viatura uuid, p_token uuid, p_codigo text, p_obs text)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare v public.viaturas; s public.servicos; autor text;
+begin
+  if public.is_staff() and p_viatura is not null then
+    select * into v from public.viaturas where id = p_viatura;
+    if v.id is null or not public.pode_servico(v.servico_id) then raise exception 'Viatura não encontrada.'; end if;
+    if not public.pode('status') then raise exception 'Sem permissão para alterar o status das viaturas.'; end if;
+    select coalesce(nullif(trim(posto || ' ' || nome), ''), 'COMANDO') into autor from public.perfis where id = auth.uid();
+  else
+    select * into v from public.viaturas where token = p_token;
+    autor := 'GU ' || coalesce(v.prefixo, '');
+  end if;
+  if v.id is null then raise exception 'Viatura não encontrada.'; end if;
+  select * into s from public.servicos where id = v.servico_id;
+  if s.estado = 'encerrado' then raise exception 'Serviço encerrado.'; end if;
+  update public.viaturas set status = left(trim(coalesce(p_codigo,'')), 12), status_obs = left(trim(coalesce(p_obs,'')), 160), status_em = now() where id = v.id;
+  insert into public.eventos (servico_id, viatura_id, codigo, obs, autor)
+  values (s.id, v.id, left(trim(coalesce(p_codigo,'')), 12), left(trim(coalesce(p_obs,'')), 160), autor);
+  return jsonb_build_object('ok', true, 'em', now());
+end $$;
+
+-- leitor (só acompanha): lista e leitura sanitizada, sem acesso direto às tabelas
+create or replace function public.leitor_lista() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not (public.is_leitor() or public.is_staff()) then raise exception 'Sem acesso.'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'operacao', s.operacao, 'data', s.data, 'turno', s.turno, 'horario', s.horario, 'estado', s.estado) order by s.data desc)
+    from public.servicos s where public.pode_servico(s.id) and s.data >= current_date - 7), '[]'::jsonb);
+end $$;
+create or replace function public.leitor_servico(p_sid uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare s public.servicos; pf public.perfis; tel boolean; alv boolean; vs jsonb; rs jsonb; sv jsonb;
+begin
+  if not (public.is_leitor() or public.is_staff()) or not public.pode_servico(p_sid) then raise exception 'Sem acesso a este serviço.'; end if;
+  select * into pf from public.perfis where id = auth.uid();
+  select * into s from public.servicos where id = p_sid; if not found then raise exception 'Serviço não encontrado.'; end if;
+  tel := public.pode('telefones'); alv := public.pode('alvos');
+  select coalesce(jsonb_agg(case when tel then to_jsonb(v) - 'token'
+      else (to_jsonb(v) - 'token') || jsonb_build_object('integrantes', (select coalesce(jsonb_agg(i - 'telefone'), '[]'::jsonb) from jsonb_array_elements(v.integrantes) i)) end
+      order by v.comando, v.opm, v.ordem, v.criado_em), '[]'::jsonb) into vs from public.viaturas v where v.servico_id = s.id;
+  select coalesce(jsonb_agg(to_jsonb(r) order by r.criado_em desc), '[]'::jsonb) into rs from public.registros r where r.servico_id = s.id;
+  sv := (to_jsonb(s) - 'codigo') || jsonb_build_object('pontos', case when alv then s.pontos
+          else coalesce((select jsonb_agg(p) from jsonb_array_elements(s.pontos) p where p->>'tipo' <> 'alvo'), '[]'::jsonb) end);
+  if not tel then sv := sv - 'contatos'; sv := jsonb_set(sv, '{extras}', coalesce(sv->'extras', '{}'::jsonb) - 'tel_func'); end if;
+  return jsonb_build_object('convite', jsonb_build_object('posto', pf.posto, 'nome', pf.nome, 'funcao', coalesce(pf.perms->>'funcao', ''), 'expira_em', pf.acesso_ate, 'ver_telefones', tel),
+    'servico', sv, 'viaturas', vs, 'registros', rs);
+end $$;
+grant execute on function public.leitor_lista() to authenticated;
+grant execute on function public.leitor_servico(uuid) to authenticated;
+
+-- convite de acesso: preso ao e-mail (conta Google) e à CI de quem foi convidado
+alter table public.convites_acesso add column if not exists email text;
+alter table public.convites_acesso add column if not exists perms jsonb;
+alter table public.convites_acesso add column if not exists servicos uuid[];
+alter table public.convites_acesso add column if not exists acesso_ate timestamptz;
+alter table public.convites_acesso drop constraint if exists convites_acesso_papel_check;
+alter table public.convites_acesso add constraint convites_acesso_papel_check check (papel in ('comando','leitor'));
+
+create or replace function public.pub_convite_acesso(p_token uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare c public.convites_acesso;
+begin
+  select * into c from public.convites_acesso where token = p_token;
+  if not found then raise exception 'Convite inválido.'; end if;
+  if c.revogado then raise exception 'Convite revogado pelo administrador.'; end if;
+  if c.usado_em is not null then raise exception 'Este convite já foi utilizado.'; end if;
+  if c.expira_em < now() then raise exception 'Convite expirado. Peça um novo ao administrador.'; end if;
+  return jsonb_build_object('posto', c.posto, 'nome', c.nome, 'papel', c.papel, 'expira_em', c.expira_em,
+    'email_dica', case when c.email is null then null else left(c.email, 2) || '•••@' || split_part(c.email, '@', 2) end);
+end $$;
+
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_papel text; cv public.convites_acesso; tk uuid;
+begin
+  v_papel := case when exists (select 1 from public.admin_autorizado a where lower(a.email) = lower(new.email)) then 'admin' else 'pendente' end;
+  if v_papel = 'pendente' and (new.raw_user_meta_data ? 'convite') then
+    begin tk := (new.raw_user_meta_data->>'convite')::uuid; exception when others then tk := null; end;
+    if tk is not null then
+      select * into cv from public.convites_acesso where token = tk and not revogado and usado_em is null and expira_em > now() for update;
+      if found and cv.email is not null and lower(cv.email) = lower(new.email)
+         and regexp_replace(coalesce(new.raw_user_meta_data->>'matricula', ''), '\D', '', 'g') = regexp_replace(cv.ci, '\D', '', 'g') then
+        v_papel := cv.papel;
+        update public.convites_acesso set usado_em = now(), usado_por = new.id, usado_email = new.email where id = cv.id;
+      else cv := null; end if;
+    end if;
+  end if;
+  insert into public.perfis (id, nome, posto, matricula, telefone, papel, perms, servicos, acesso_ate)
+  values (new.id,
+    left(coalesce(cv.nome, new.raw_user_meta_data->>'nome', ''), 80), left(coalesce(cv.posto, new.raw_user_meta_data->>'posto', ''), 20),
+    left(coalesce(cv.ci, new.raw_user_meta_data->>'matricula', ''), 20), left(coalesce(new.raw_user_meta_data->>'telefone', ''), 20),
+    v_papel, cv.perms, cv.servicos, cv.acesso_ate)
+  on conflict (id) do nothing;
+  return new;
+end $$;
+
+create or replace function public.aceita_convite_acesso(p_token uuid, p_ci text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare cv public.convites_acesso; pf public.perfis; em text;
+begin
+  if auth.uid() is null then raise exception 'Entre com a sua conta primeiro.'; end if;
+  select email into em from auth.users where id = auth.uid();
+  select * into cv from public.convites_acesso where token = p_token for update;
+  if not found or cv.revogado or cv.usado_em is not null or cv.expira_em < now() then raise exception 'Convite inválido, usado ou expirado.'; end if;
+  if cv.email is null or lower(cv.email) <> lower(em) then raise exception 'Este convite não é para a conta %. Entre com a conta Google que recebeu o convite.', em; end if;
+  if regexp_replace(coalesce(p_ci, ''), '\D', '', 'g') <> regexp_replace(cv.ci, '\D', '', 'g') then raise exception 'A CI não confere com a do convite.'; end if;
+  select * into pf from public.perfis where id = auth.uid();
+  if pf.papel in ('admin', 'bloqueado') then raise exception 'Esta conta não pode usar o convite.'; end if;
+  update public.perfis set papel = cv.papel, perms = cv.perms, servicos = cv.servicos, acesso_ate = cv.acesso_ate,
+    matricula = cv.ci, posto = coalesce(nullif(cv.posto, ''), posto), nome = coalesce(nullif(cv.nome, ''), nome) where id = auth.uid();
+  update public.convites_acesso set usado_em = now(), usado_por = auth.uid(), usado_email = em where id = cv.id;
+  return jsonb_build_object('ok', true, 'papel', cv.papel);
+end $$;
+revoke execute on function public.pub_convite(uuid, text) from anon;
