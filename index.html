@@ -3961,6 +3961,12 @@ function abaRel(el) {
   const prevCmd = {}; if (conf) for (const p of conf.linhas) { const k = p.comando || p.rotulo; prevCmd[k] = (prevCmd[k] || 0) + (+p.vtr || 0); }
   const linhas = Object.keys(by).sort().map(g => { const tt = totais(by[g]); return `<tr><td>${esc(N(g))}</td>${CAT_ORD.map(k => `<td>${tt.cat[k] || ""}</td>`).join("")}<td><b>${tt.pm}</b></td><td>${prevCmd[g] ?? ""}</td><td>${tt.vtr}</td><td>${tt.moto || ""}</td></tr>`; }).join("");
   el.innerHTML = `
+    <div class="card noprint"><h3>${ic("file")} Documento oficial para o CPM</h3>
+      <p class="tiny" style="margin-top:-6px">O relatório é preenchido automaticamente com os dados do serviço (efetivo, viaturas, faltas, atrasos, produtividade e detidos), no modelo do anexo da O.Op. Confira os itens 5 e 8 abaixo, baixe o PDF e assine.</p>
+      <div class="row"><button class="btn pri" id="pdfCpm">${ic("print")} Baixar PDF do relatório</button>
+      <a class="btn" href="https://assinador.iti.br/" target="_blank" rel="noopener">Assinar no gov.br</a>
+      <a class="btn" href="https://edoc.amazonas.am.gov.br/" target="_blank" rel="noopener">Abrir o SIGED (e-Doc)</a></div>
+      <p class="tiny mt" style="margin-bottom:0">gov.br: envie o PDF no Assinador, assine com a conta gov.br (nível prata ou ouro) e baixe o arquivo assinado. SIGED: crie o documento, anexe o PDF e assine com login e senha, como nas ordens de operação.</p></div>
     <div class="card"><h3>1. Comandamento</h3><div class="grid g2" style="font-size:14px">
       <div><span class="tiny">EVENTO</span><br><b>OPERAÇÃO ${esc(N(up(s.operacao)))}</b></div><div><span class="tiny">DATA / TURNO / HORÁRIO</span><br><b>${esc(fmtDataT(s.data))} • ${esc(N(s.turno))} • ${esc(s.horario)}</b></div>
       <div><span class="tiny">CPA RESPONSÁVEL</span><br><b>${esc(N(s.cpa_resp || "—"))}</b></div><div><span class="tiny">COORD. OPERAÇÃO</span><br><b>${esc(N(s.coord || "—"))}</b></div>
@@ -3987,7 +3993,8 @@ function abaRel(el) {
     catch { $("#svSt", el).textContent = "Erro ao salvar"; }
   }, 700); };
   el.oninput = e => { if (e.target.matches("[data-mat],[data-ob],#info")) salvar(); };
-  $("#pt", el).onclick = () => window.print();
+  $("#pt", el).onclick = () => relatorioCpmPdf();
+  $("#pdfCpm", el).onclick = () => relatorioCpmPdf();
   $("#cpRel", el).onclick = () => copiar(textoRelatorio());
   $("#waRel", el).onclick = () => whats(textoRelatorio());
 }
@@ -4610,6 +4617,96 @@ ${anexo ? `<div class="quebra"></div><h2>Anexo – Composição das guarnições
 <script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`;
   const w = window.open("", "_blank"); if (!w) return toast("Permita pop-ups para gerar o PDF.", "err");
   w.document.open(); w.document.write(html); w.document.close();
+}
+
+/* --------- relatório oficial do CPM em PDF (modelo do anexo da O.Op) --------- */
+function carregaScript(src) { return new Promise((ok, ko) => { if ([...document.scripts].some(s => s.src === src)) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => ko(new Error("Sem internet para gerar o PDF.")); document.head.appendChild(s); }); }
+const LINHAS_CPM = ["CPA NORTE", "CPA SUL", "CPA CENTRO-SUL", "CPA LESTE", "CPA OESTE", "CPA CENTRO-OESTE", "FORÇA TÁTICA", "BPTRAN", "CPM (SEDE)", "POLITUR", "APM", "UADM", "BPAMB", "CFAP", "CPE", "HPM"];
+function linhaCpm(c) {
+  const x = up(c).replace(/C\.\s*SUL/, "CENTRO-SUL").replace(/C\.\s*OESTE/, "CENTRO-OESTE");
+  if (/CENTRO.?SUL/.test(x)) return "CPA CENTRO-SUL"; if (/CENTRO.?OESTE/.test(x)) return "CPA CENTRO-OESTE";
+  for (const l of LINHAS_CPM) if (x.includes(l.replace(" (SEDE)", ""))) return l;
+  if (/1º BPM|FT\b/.test(x)) return "FORÇA TÁTICA"; if (/CHOQUE|ROCAM|BOPE|CIPC|MARTE|GRAER|RPMON/.test(x)) return "CPE";
+  return "CPM (SEDE)";
+}
+function colPosto(p) { const k = rotPosto(p); return ["CEL", "TC", "MAJ", "CAP", "TEN"].includes(k) ? "OF" : k === "ASP" ? "ASP" : k === "AL OF" ? "AL OF" : k === "SUB TEN" ? "ST" : k === "AL SD" ? "SD" : k; }
+async function relatorioCpmPdf() {
+  try {
+    await carregaScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+    await carregaScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+  } catch (e) { return toast(e.message, "err"); }
+  const s = S.srv, e = ex(s), { jsPDF } = window.jspdf, doc = new jsPDF({ unit: "mm", format: "a4" });
+  const W = 210, M = 12, azul = [29, 79, 145], cinza = [238, 241, 244];
+  const fs = S.regs.filter(r => r.tipo === "falta"), at = S.regs.filter(r => r.tipo === "atraso"), { detidos } = prodOcorr(S.regs);
+  const PT = prodTotal(s, S.vtrs, S.regs).tot, n = k => n2(+PT[k] || 0), mat = s.materiais || {}, ob = s.observacoes || {};
+  const base = { theme: "grid", styles: { fontSize: 7.5, cellPadding: 1.2, lineColor: [150, 158, 168], lineWidth: 0.15, textColor: 20, valign: "middle" }, headStyles: { fillColor: cinza, textColor: 20, fontStyle: "bold", halign: "center" }, margin: { left: M, right: M } };
+  let y = 12;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
+  ["GOVERNO DO ESTADO DO AMAZONAS", "POLÍCIA MILITAR DO AMAZONAS", "COMANDO DE POLICIAMENTO METROPOLITANO", "SEÇÃO DE INSTRUÇÃO E OPERAÇÕES"].forEach(t => { doc.text(t, W / 2, y, { align: "center" }); y += 4.3; });
+  doc.setFontSize(11); doc.text("RELATÓRIO DE OPERAÇÃO", W / 2, y + 1.5, { align: "center" }); y += 5;
+  const turno = up(s.turno), mk = c => c ? "X" : " ";
+  doc.autoTable({ ...base, startY: y, body: [
+    [{ content: "EVENTO: " + up((e.tipo === "ordinario" ? "" : "OPERAÇÃO ") + s.operacao), colSpan: 2, styles: { fontStyle: "bold" } }, { content: "DATA: " + fmtData(s.data).replace(/\s*\(.*\)/, ""), styles: { fontStyle: "bold" } }],
+    [{ content: `TURNO: (${mk(/ÚNICO/.test(turno))}) ÚNICO   (${mk(/^1/.test(turno))}) 1º TURNO   (${mk(/^2/.test(turno))}) 2º TURNO`, colSpan: 2 }, "HORÁRIO: " + up(s.horario || "")]
+  ], columnStyles: { 2: { cellWidth: 55 } } });
+  const sec = t => { y = doc.lastAutoTable.finalY + 4; if (y > 270) { doc.addPage(); y = 14; } doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(...azul); doc.text(t, M, y); doc.setTextColor(20); y += 1.5; };
+  sec("1. COMANDAMENTO");
+  doc.autoTable({ ...base, startY: y, body: [["CPA RESPONSÁVEL", up(s.cpa_resp || "")], ["COORD. OPERAÇÃO", up(s.coord || "")], ["CMT OPERAÇÃO", up(s.cmt_operacao || "")], ["LOCAL", up(s.pr || "")]], columnStyles: { 0: { cellWidth: 42, fontStyle: "bold", fillColor: cinza } } });
+  // 2. recursos humanos
+  const cols = ["OF", "ASP", "AL OF", "ST", "SGT", "CB", "SD"];
+  const R = Object.fromEntries(LINHAS_CPM.map(l => [l, { c: Object.fromEntries(cols.map(k => [k, 0])), tot: 0, falta: 0, vPrev: 0, vEmp: 0 }]));
+  const ape = { prev: 0, emp: 0 };
+  for (const v of S.vtrs) { const r = R[linhaCpm(v.comando || sugereComando(v.opm) || "")]; const pe = up(v.tipo) === "A PÉ"; if (!pe) r.vEmp += +v.qtd || 1; for (const i of v.integrantes || []) { r.c[colPosto(i.posto)]++; r.tot++; if (pe) ape.emp++; } }
+  for (const f of fs) R[linhaCpm(sugereComando(f.dados.opm) || f.dados.opm || "")].falta++;
+  for (const p of s.previsto || []) R[linhaCpm(p.comando || p.rotulo)].vPrev += +p.vtr || 0;
+  const tot = { c: Object.fromEntries(cols.map(k => [k, 0])), tot: 0, falta: 0, vPrev: 0, vEmp: 0 };
+  for (const l of LINHAS_CPM) { const r = R[l]; cols.forEach(k => tot.c[k] += r.c[k]); tot.tot += r.tot; tot.falta += r.falta; tot.vPrev += r.vPrev; tot.vEmp += r.vEmp; }
+  const z = v => v ? n2(v) : "";
+  sec("2. RECURSOS HUMANOS");
+  const vtrTot = tot.vEmp, vtrPrev = tot.vPrev;
+  doc.autoTable({ ...base, startY: y, head: [[{ content: "2.1 EFETIVO GERAL", colSpan: 4 }], [{ content: "2.1.1 EFETIVO A PÉ", colSpan: 2 }, { content: "2.1.2 VIATURAS", colSpan: 2 }], ["PREVISTO", "EMPREGADO", "PREVISTO", "EMPREGADO"]],
+    body: [[z(ape.prev) || "–", z(ape.emp) || "–", z(vtrPrev) || "–", z(vtrTot) || "00"]], bodyStyles: { halign: "center", fontStyle: "bold" } });
+  y = doc.lastAutoTable.finalY + 2;
+  doc.autoTable({ ...base, startY: y, head: [[{ content: "RESUMO GERAL DE EFETIVO EMPREGADO", colSpan: 10 }], ["GRANDE COMANDO", ...cols, "TOTAL", "FALTAS"]],
+    body: [...LINHAS_CPM.map(l => [l, ...cols.map(k => z(R[l].c[k])), z(R[l].tot), z(R[l].falta)]), ["TOTAL", ...cols.map(k => z(tot.c[k])), n2(tot.tot), z(tot.falta) || "00"]],
+    columnStyles: { 0: { halign: "left", cellWidth: 42 } }, bodyStyles: { halign: "center" },
+    didParseCell: d => { if (d.section === "body" && d.row.index === LINHAS_CPM.length) { d.cell.styles.fontStyle = "bold"; d.cell.styles.fillColor = [229, 237, 247]; } } });
+  y = doc.lastAutoTable.finalY + 2;
+  doc.autoTable({ ...base, startY: y, head: [[{ content: "RESUMO GERAL DE VIATURAS EMPREGADAS", colSpan: 4 }], ["GRANDE COMANDO", "PREVISTAS", "EMPREGADAS", "FALTAS"]],
+    body: [...LINHAS_CPM.filter(l => R[l].vPrev || R[l].vEmp).map(l => [l, z(R[l].vPrev), z(R[l].vEmp), z(Math.max(0, R[l].vPrev - R[l].vEmp))]), ["TOTAL", z(tot.vPrev), n2(tot.vEmp), z(Math.max(0, tot.vPrev - tot.vEmp)) || "00"]],
+    columnStyles: { 0: { halign: "left", cellWidth: 42 } }, bodyStyles: { halign: "center" },
+    didParseCell: d => { if (d.section === "body" && d.row.index === d.table.body.length - 1) { d.cell.styles.fontStyle = "bold"; d.cell.styles.fillColor = [229, 237, 247]; } } });
+  // 3 e 4
+  const vazio = (k, m) => Array.from({ length: Math.max(m, k) }, (_, i) => i);
+  sec("3. CONTROLE DE FALTAS");
+  const fl = vazio(fs.length, 4).map(i => { const r = fs[i]; return [i + 1, r ? up(r.dados.posto) : "", r ? up(r.dados.nome) : "", r ? r.dados.ci || "" : "", r ? up(r.dados.opm || "") : ""]; });
+  doc.autoTable({ ...base, startY: y, head: [["ORD", "GRAD", "NOME", "IDT", "OPM"]], body: fl, columnStyles: { 0: { halign: "center", cellWidth: 10 }, 3: { halign: "center", cellWidth: 18 } } });
+  sec("4. CONTROLE DE ATRASOS");
+  const al = vazio(at.length, 3).map(i => { const r = at[i]; return [i + 1, r ? up(r.dados.posto) : "", r ? up(r.dados.nome) : "", r ? up(r.dados.opm || "") : "", r ? r.dados.ci || "" : "", r ? r.dados.chegada || "" : "", r ? up(r.dados.atraso || "") : ""]; });
+  doc.autoTable({ ...base, startY: y, head: [["ORD", "GRAD", "NOME", "OPM", "IDT", "HORÁRIO DE CHEGADA", "TEMPO DE ATRASO"]], body: al, columnStyles: { 0: { halign: "center", cellWidth: 10 }, 4: { halign: "center" }, 5: { halign: "center" }, 6: { halign: "center" } } });
+  sec("5. MATERIAIS EMPREGADOS");
+  const mm = MATERIAIS.map((m, i) => [i + 1, m, z(+mat[m] || 0)]);
+  doc.autoTable({ ...base, startY: y, head: [["ORD", "MATERIAL", "QUANTIDADE", "ORD", "MATERIAL", "QUANTIDADE"]], body: mm.slice(0, 5).map((r, i) => [...r, ...(mm[i + 5] || ["", "", ""])]), columnStyles: { 0: { halign: "center", cellWidth: 10 }, 2: { halign: "center" }, 3: { halign: "center", cellWidth: 10 }, 5: { halign: "center" } } });
+  sec("6. PRODUTIVIDADE");
+  const ab = [["COLETIVOS", "coletivos"], ["TÁXI", "taxi"], ["MOTOCICLETA", "motos"], ["MOTOTÁXI", "mototaxi"], ["AUTOMÓVEL", "automovel"], ["CAMINHÃO", "caminhao"], ["BARES E SIMILARES", "bares"], ["PESSOAS", "pessoas"]];
+  const oc = [["APREENSÃO DE ARMA DE FOGO", "arma_fogo"], ["APREENSÃO DE ARMA BRANCA", "arma_branca"], ["APREENSÃO DE ENTORPECENTES", "entorpecentes"], ["VEÍCULO APREENDIDO", "veic_apreendido"], ["VEÍCULO RECUPERADO", "veic_recuperado"], ["APRESENTAÇÃO EM DIP", "dip"], ["FLAGRANTE", "flagrante"], ["TCO", "tco"], ["DETIDOS (ADULTOS)", "detidos_adultos"], ["DETIDOS (MENORES)", "detidos_menores"]];
+  const pr = Array.from({ length: Math.max(ab.length, oc.length) }, (_, i) => [ab[i] ? ab[i][0] : "", ab[i] ? n(ab[i][1]) : "", oc[i] ? oc[i][0] : "", oc[i] ? n(oc[i][1]) : ""]);
+  doc.autoTable({ ...base, startY: y, head: [[{ content: "ABORDAGENS", colSpan: 2 }, { content: "OCORRÊNCIAS", colSpan: 2 }]], body: pr, columnStyles: { 1: { halign: "center", cellWidth: 20, fontStyle: "bold" }, 3: { halign: "center", cellWidth: 20, fontStyle: "bold" } } });
+  sec("7. CONTROLE DE DETIDOS");
+  const dl = vazio(detidos.length, 3).map(i => { const d = detidos[i]; return [i + 1, d ? up(d.nome || "") : "", d ? up(d.endereco || "") : "", d ? d.idade || "" : "", d ? up(d.destino || "") : "", d ? up(d.motivo || d.natureza || "") : "", d ? up(d.vitima || "") : ""]; });
+  doc.autoTable({ ...base, startY: y, head: [["ORD", "NOME", "ENDEREÇO", "IDADE", "DESTINO", "MOTIVO", "VÍTIMA"]], body: dl, columnStyles: { 0: { halign: "center", cellWidth: 10 }, 3: { halign: "center", cellWidth: 12 } } });
+  sec("8. OBSERVAÇÕES");
+  doc.autoTable({ ...base, startY: y, body: [["PONTOS POSITIVOS DA OPERAÇÃO:", ob.positivos || ""], ["PONTOS NEGATIVOS DA OPERAÇÃO:", ob.negativos || ""], ["SUGESTÕES:", ob.sugestoes || ""], ["OUTROS:", [ob.outros, s.info].filter(Boolean).join("\n")]], columnStyles: { 0: { cellWidth: 52, fontStyle: "bold", fillColor: cinza } }, bodyStyles: { minCellHeight: 9, valign: "top" } });
+  y = doc.lastAutoTable.finalY + 10; if (y > 255) { doc.addPage(); y = 30; }
+  const meses = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  const hj = new Date(); doc.setFont("helvetica", "normal"); doc.setFontSize(9);
+  doc.text(`Manaus, ${pad2(hj.getDate())} de ${meses[hj.getMonth()]} de ${hj.getFullYear()}.`, W / 2, y, { align: "center" });
+  y += 18; doc.line(W / 2 - 45, y, W / 2 + 45, y); doc.setFont("helvetica", "bold");
+  doc.text(up(s.cmt_operacao || ""), W / 2, y + 4.5, { align: "center" }); doc.setFont("helvetica", "normal"); doc.text("CMT DA OPERAÇÃO", W / 2, y + 9, { align: "center" });
+  const np = doc.getNumberOfPages(); for (let i = 1; i <= np; i++) { doc.setPage(i); doc.setFontSize(7); doc.setTextColor(120); doc.text(`Folha ${i} de ${np}`, W - M, 290, { align: "right" }); doc.setTextColor(20); }
+  const nome = `Relatorio_${(s.operacao || "operacao").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "_")}_${s.data}.pdf`;
+  doc.save(nome); toast("PDF salvo. Agora assine no gov.br ou anexe no SIGED.", "ok");
+  return nome;
 }
 
 /* --------- relatório de ocorrência e resumo --------- */
