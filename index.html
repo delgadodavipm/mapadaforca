@@ -2864,7 +2864,23 @@ const ic = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" f
 const POSTOS = ["CEL PM", "TC PM", "MAJ PM", "CAP PM", "1º TEN PM", "2º TEN PM", "ASP OF", "AL OF", "ST PM", "1º SGT", "2º SGT", "3º SGT", "CB PM", "SD PM"];
 const COMANDOS = ["CPA NORTE", "CPA SUL", "CPA CENTRO-SUL", "CPA LESTE", "CPA OESTE", "CPA CENTRO-OESTE", "FORÇA TÁTICA", "CPE", "BPAMB", "BPTRAN", "CPM (SEDE)", "POLITUR", "APM", "UADM", "CFAP", "HPM", "OUTRO"];
 const OPMS = [...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`), "1º BPM / FORÇA TÁTICA", "1º BPCHQ (CHOQUE)", "2º BPCHQ / ROCAM", "BOPE", "CIPCÃES", "MARTE", "GRAER", "RPMON", "BPAMB (AMBIENTAL)", "BPTRAN", "BTL LESTE", "POLITUR"];
-const MISSOES = ["VTR DE ÁREA", "SUPERVISOR (SSA)", "SA (CPO)", "COORDENADOR", "COMANDANTE DA OPERAÇÃO"];
+/* funções de comando, da mais alta para a mais baixa (ordem hierárquica); depois as funções de execução */
+const MISSOES_CMD = ["COMANDANTE DA OPERAÇÃO", "COORDENADOR", "COMANDANTE DO CPA", "COMANDANTE DE BATALHÃO", "SUBCOMANDANTE DE BATALHÃO", "OFICIAL DE DIA", "SUPERVISOR (SSA)", "SA (CPO)", "COMANDANTE DE CICOM", "SPM", "ROCAM COMANDO", "FORÇA COMANDO", "CHOQUE COMANDO", "CANIL COMANDO", "COMANDO DE APOIO"];
+const MISSOES = [...MISSOES_CMD, "VTR DE ÁREA", "ROCAM", "FORÇA TÁTICA", "CHOQUE", "CANIL", "APOIO", "ESCOLTA", "PONTO-BASE"];
+function rankMissao(v) {
+  const m = up(v.missao || v.funcao || "").replace(/\s+/g, " ").trim(); if (!m) return 99;
+  const i = MISSOES_CMD.indexOf(m); if (i >= 0) return i;
+  if (/COMANDANTE DA OPERA/.test(m)) return 0; if (/COORDENA/.test(m)) return 1;
+  if (/SUPERV|SSA/.test(m)) return 6; if (/SA \(|CPO/.test(m)) return 7;
+  if (/\bSPM\b/.test(m)) return 9; if (/COMANDO|COMANDANTE|\bCMT\b|OF(ICIAL)? DE DIA/.test(m)) return 10;
+  return 99;
+}
+function ehCmdVtr(v) { return rankMissao(v) < 99; }
+/* ordem no grande comando: VTRs de comando no topo (pela função), depois pela antiguidade do comandante da guarnição */
+function ordemVtrs(l) {
+  const an = v => { const c = cmtDe(v); return c ? antig(c.posto) : 99; };
+  return [...l].sort((a, b) => rankMissao(a) - rankMissao(b) || an(a) - an(b) || String(a.prefixo || "").localeCompare(String(b.prefixo || ""), "pt", { numeric: true }));
+}
 const HORARIOS = [["1º turno", "07h às 19h"], ["2º turno", "19h às 07h"], ["SEG 1º turno", "07h às 15h"], ["SEG 2º turno", "15h às 23h"], ["SEG 3º turno", "23h às 07h"], ["Operação", "23h às 06h"]];
 const FUNCOES_GU = [["cmt", "Comandante", "Cmt"], ["mot", "Motorista", "Mot"], ["pat", "Patrulheiro", "Pat"]];
 function funcaoDe(i) { return i.funcao && ["cmt", "mot", "pat"].includes(i.funcao) ? (i.cmt ? "cmt" : i.funcao === "cmt" ? "pat" : i.funcao) : (i.cmt ? "cmt" : "pat"); }
@@ -4267,7 +4283,7 @@ function abaVtr(el) {
     $("#lst", el).innerHTML = Object.keys(by).sort().map(g => {
       const tt = totais(by[g]);
       return `<div class="grp">${esc(N(g))} <span class="tiny" style="letter-spacing:0">${[tt.vtr ? tt.vtr + " VTR" : "", tt.moto ? tt.moto + " MT" : "", tt.ape ? tt.ape + " A PÉ" : ""].filter(Boolean).join(" + ")} / ${tt.pm} PM</span></div>
-      <div class="board">${by[g].map(cardVtr).join("")}</div>`;
+      <div class="board">${ordemVtrs(by[g]).map(cardVtr).join("")}</div>`;
     }).join("");
   };
   desenha();
@@ -4435,7 +4451,7 @@ function textoLista(o) {
     const tt = totais(by[g]);
     L.push(""); L.push("---");
     L.push(`*${N(g)}*: ${[tt.vtr ? n2(tt.vtr) + " VTR" : "", tt.moto ? n2(tt.moto) + " MT" : "", tt.ape ? n2(tt.ape) + " a pé" : ""].filter(Boolean).join(" + ") || "sem viatura"}, ${n2(tt.pm)} PM`);
-    for (const v of by[g]) {
+    for (const v of ordemVtrs(by[g])) {
       n++;
       const c = cmtDe(v);
       const extra = [o.agrupar !== "opm" && v.opm ? N(v.opm) : "", o.agrupar !== "setor" && v.setor ? "setor " + N(v.setor) : "", v.missao ? F(v.missao) : ""].filter(Boolean).join("; ");
@@ -5551,7 +5567,7 @@ function abaCart(el) {
 async function distribuiCartoes(el) {
   const s = S.srv, lista = cartoesDe(s).map(c => ({ ...c, vtr_id: S.vtrs.some(v => v.id === c.vtr_id) ? c.vtr_id : null }));
   const usadas = new Set(lista.map(c => c.vtr_id).filter(Boolean));
-  const livres = S.vtrs.filter(v => ["VTR", "MOTO"].includes(up(v.tipo || "VTR")) && !usadas.has(v.id) && !/SUPERV|COORD|COMAND|SA \(|SSA/.test(up(v.missao || v.funcao || "")));
+  const livres = S.vtrs.filter(v => ["VTR", "MOTO"].includes(up(v.tipo || "VTR")) && !usadas.has(v.id) && !ehCmdVtr(v));
   const vagos = lista.filter(c => !c.vtr_id);
   if (!vagos.length) return toast("Todos os cartões já têm VTR.", "ok");
   if (!livres.length) return toast("Não há VTR livre para designar.", "err");
@@ -6382,7 +6398,7 @@ function textoCicom() {
   if (e.ssa) L.push(`*SSA:* ${idPMs(e.ssa)}`);
   if (e.tel_func) L.push(`*Telefone funcional:* ${e.tel_func}`);
   if (s.cpo) L.push(`*S.A:* ${idPMs(s.cpo)}`);
-  for (const v of S.vtrs) {
+  for (const v of ordemVtrs(S.vtrs)) {
     L.push("", `*🚔 ${up(v.prefixo)}*${v.missao ? ", " + F(v.missao) : ""}${v.horario ? ` (${N(v.horario)})` : ""}`);
     if (v.setor) L.push(`Setor: ${N(v.setor)}`);
     for (const i of v.integrantes || []) L.push(`${iPM(i)}`.trim());
