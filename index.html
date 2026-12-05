@@ -2492,8 +2492,28 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .pin b{background:var(--c);color:#111;border-radius:3px;padding:0 4px;font-family:var(--cond)}
 .vpin{transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;background:var(--c);color:#111;border:2px solid #fff;border-radius:6px;padding:2px 6px;font:700 12.5px/1.1 var(--cond);box-shadow:0 2px 10px #0007;white-space:nowrap}
 .vpin span{font-size:10px;font-weight:600}
+.vpin.min span{display:none}
 .vpin.old{opacity:.45;filter:grayscale(.6)}
 .vpin.fora{box-shadow:0 0 0 3px #dc2626}
+.mk{transform:translate(-50%,-50%);width:14px;height:14px;border-radius:50%;background:var(--c);border:2px solid #fff;box-shadow:0 1px 4px #0007;display:flex;align-items:center;justify-content:center;font:700 10px/1 var(--cond);color:#111;cursor:pointer}
+.mk.pr{width:22px;height:22px;border-radius:6px;font-size:10px}
+.mk.alvo{width:19px;height:19px;color:#fff}
+.mk.base{width:18px;height:18px;border-radius:4px}
+.leaflet-tooltip.lbl{background:#17212bf0;color:#fff;border:0;border-radius:5px;padding:2px 6px;font:500 11.5px/1.25 var(--font);box-shadow:0 2px 6px #0005;white-space:nowrap}
+.leaflet-tooltip.lbl::before{border-top-color:#17212bf0}
+.leaflet-popup-content{margin:10px 12px;font:14px/1.4 var(--font)}
+.pp-t{font-size:12px;color:#5b6775}.pp-n{font-weight:600;margin:1px 0 4px}.pp-a{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.pp-a a,.pp-a button{font:600 12.5px var(--font);padding:5px 9px;border-radius:6px;border:1px solid #c8d0da;background:#fff;color:#1d4f91;text-decoration:none;cursor:pointer}
+.mctl{background:var(--bg,#fff);color:var(--tx,#17212b);border-radius:8px;box-shadow:0 1px 5px #0004;font:13px var(--font)}
+.mctl button{font:600 12.5px var(--font);border:0;background:none;color:inherit;padding:7px 10px;cursor:pointer;display:block;width:100%;text-align:left}
+.mctl button.on{color:#1d4f91}
+.mctl .pn{max-height:46vh;overflow:auto;padding:4px 0;min-width:210px;border-top:1px solid var(--line,#dde3ea)}
+.mctl .pn .it{display:flex;align-items:center;gap:8px;padding:6px 10px;cursor:pointer}
+.mctl .pn .it:hover{background:var(--bg2,#eef1f4)}
+.mctl .pn .it i{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+.mctl [data-c=tog]{color:#1d4f91}
+.mctl .lg{padding:6px 10px;border-top:1px solid var(--line,#dde3ea);display:grid;gap:4px}
+.mctl .lg span{display:flex;align-items:center;gap:7px}.mctl .lg i{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
 .mepin{width:18px;height:18px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 2px #2563eb,0 1px 4px rgba(0,0,0,.4);transform:translate(-50%,-50%)}
 .sitArea{margin-top:8px;padding:8px 10px;border-radius:8px;font-size:14px;background:var(--bg2)}
 .sitArea.fora{background:#fde8e8;color:#991b1b;font-weight:600}
@@ -4285,17 +4305,75 @@ function situacaoArea(s, lat, lng) {
   return { dentro: !!b, bairro: b ? b.nome : "", parcial: !!(b && b.parcial), setor: st && st.d <= (st.p.raio || RAIO_SETOR) ? st.p : null, maisProx: st || null, area: a.nome };
 }
 const RAIO_SETOR = 100;
+/* marcadores compactos: ponto colorido; nome ao tocar, ao passar o mouse ou ao aproximar */
+const ZOOM_NOMES = 18;
+function modoNomes() { return LS.get("mf_nomes", "zoom"); }
+function linkRota(lat, lng) { return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`; }
+function distM(a, b) { const R = 6371000, r = Math.PI / 180, dl = (b[0] - a[0]) * r, dn = (b[1] - a[1]) * r; return 2 * R * Math.asin(Math.sqrt(Math.sin(dl / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dn / 2) ** 2)); }
+function fmtDist(m) { return m < 1000 ? Math.round(m) + " m" : (m / 1000).toFixed(1).replace(".", ",") + " km"; }
+function popupPonto(p) {
+  const [tn] = PONTO_TIPOS[p.tipo] || PONTO_TIPOS.setor, eu = GPS.pos ? [GPS.pos.coords.latitude, GPS.pos.coords.longitude] : null;
+  return `<div class="pp-t">${esc(tn)}${p.rotulo ? " " + esc(N(p.rotulo)) : ""}</div><div class="pp-n">${esc(N(p.nome))}</div>${p.obs ? `<div class="pp-t">${esc(F(p.obs))}</div>` : ""}${p.tipo === "setor" ? `<div class="pp-t">Raio de atuação: ${p.raio || RAIO_SETOR} m</div>` : ""}${eu ? `<div class="pp-t">A ${fmtDist(distM(eu, [p.lat, p.lng]))} de você</div>` : ""}
+    <div class="pp-a"><a href="${linkRota(p.lat, p.lng)}" target="_blank" rel="noopener">Rota até aqui</a></div>`;
+}
+function marcaPonto(p, grupo, o = {}) {
+  const cor = (PONTO_TIPOS[p.tipo] || PONTO_TIPOS.setor)[1];
+  const txt = p.tipo === "pr" ? "PR" : p.tipo === "alvo" ? N(p.rotulo || "!") : p.tipo === "base" ? "B" : "";
+  const mk = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: "", html: `<div class="mk ${esc(p.tipo)}" style="--c:${cor}">${esc(txt)}</div>`, iconSize: null }), draggable: !!o.drag, riseOnHover: true }).addTo(grupo);
+  mk._mfNome = (p.rotulo && p.tipo === "alvo" ? N(p.rotulo) + " – " : "") + N(p.nome);
+  aplicaRotulo(mk, grupo._map || o.mapa);
+  if (!o.edit) mk.bindPopup(() => popupPonto(p), { maxWidth: 260 });
+  return mk;
+}
+function aplicaRotulo(mk, m) {
+  const modo = modoNomes(), perm = modo === "sempre" || (modo === "zoom" && m && m.getZoom() >= ZOOM_NOMES);
+  mk.unbindTooltip(); mk.bindTooltip(esc(mk._mfNome), { permanent: perm, direction: "top", offset: [0, -9], className: "lbl", opacity: 1 });
+}
+function atualizaRotulos(m) { m.eachLayer(l => { if (l._mfNome) aplicaRotulo(l, m); }); }
+/* controles: nomes (ao aproximar / sempre / só ao tocar), lista de locais e legenda */
+function controlesMapa(m, pontosFn, o = {}) {
+  m.on("zoomend", () => atualizaRotulos(m));
+  const C = L.control({ position: "topright" });
+  C.onAdd = () => {
+    const d = L.DomUtil.create("div", "mctl"); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+    const rotM = { zoom: "Nomes: ao aproximar", sempre: "Nomes: sempre", toque: "Nomes: só ao tocar" };
+    const aberto0 = m.getContainer().clientWidth >= 600;
+    d.innerHTML = `<button data-c="tog">${aberto0 ? "Ocultar opções" : "Opções do mapa"}</button><div data-o ${aberto0 ? "" : "hidden"}><button data-c="nomes">${rotM[modoNomes()]}</button><button data-c="locais">Locais</button><button data-c="leg">Legenda</button></div><div data-p></div>`;
+    const pn = d.querySelector("[data-p]");
+    d.onclick = ev => {
+      const b = ev.target.closest("button"), it = ev.target.closest(".it");
+      if (it) { if (!it.dataset.ll) return; const ll = it.dataset.ll.split(",").map(Number); pn.innerHTML = ""; pn.dataset.v = ""; d.querySelectorAll("button").forEach(x => x.classList.remove("on")); m.flyTo(ll, Math.max(m.getZoom(), 18), { duration: .6 }); m.once("moveend", () => { m.eachLayer(l => { if (l._mfNome && l.getLatLng && l.getLatLng().lat === ll[0] && l.getLatLng().lng === ll[1]) l.openPopup ? (l.getPopup() ? l.openPopup() : l.openTooltip()) : 0; }); }); return; }
+      if (!b) return;
+      const c = b.dataset.c;
+      if (c === "tog") { const o = d.querySelector("[data-o]"), ab = o.hidden; o.hidden = !ab; b.textContent = ab ? "Ocultar opções" : "Opções do mapa"; if (!ab) { pn.innerHTML = ""; pn.dataset.v = ""; } return; }
+      if (c === "nomes") { const ord = ["zoom", "sempre", "toque"], n = ord[(ord.indexOf(modoNomes()) + 1) % 3]; LS.set("mf_nomes", n); b.textContent = rotM[n]; atualizaRotulos(m); return; }
+      const aberto = pn.dataset.v === c; pn.dataset.v = aberto ? "" : c;
+      d.querySelectorAll("[data-c=locais],[data-c=leg]").forEach(x => x.classList.toggle("on", !aberto && x.dataset.c === c));
+      if (aberto) { pn.innerHTML = ""; return; }
+      if (c === "locais") {
+        const ps = pontosFn(), ord = { pr: 0, base: 1, setor: 2, alvo: 3, vtr: 4 };
+        pn.innerHTML = `<div class="pn">${ps.sort((a, z) => (ord[a.tipo] ?? 9) - (ord[z.tipo] ?? 9) || String(a.nome).localeCompare(z.nome)).map(p => `<div class="it" data-ll="${p.lat},${p.lng}"><i style="--c:${p.cor || (PONTO_TIPOS[p.tipo] || PONTO_TIPOS.setor)[1]}"></i><span>${esc(p.rotulo && p.tipo === "alvo" ? N(p.rotulo) + " – " : "")}${esc(p.tipo === "vtr" ? p.nome : N(p.nome))}</span></div>`).join("") || `<div class="it">Nenhum local cadastrado.</div>`}</div>`;
+      } else {
+        pn.innerHTML = `<div class="lg">${["pr", "base", "setor", "alvo"].filter(k => !o.semAlvo || k !== "alvo").map(k => `<span><i style="--c:${PONTO_TIPOS[k][1]}"></i>${PONTO_TIPOS[k][0]}</span>`).join("")}
+          <span><i style="--c:transparent;border:2px solid #1d4f91;border-radius:2px"></i>Área do serviço (tracejado: parte a confirmar)</span>
+          ${o.vtrs ? `<span><i style="--c:#22c55e"></i>VTR livre</span><span><i style="--c:#f59e0b"></i>VTR ocupada</span><span><i style="--c:#ef4444"></i>VTR indisponível</span><span><i style="--c:#64748b;box-shadow:0 0 0 2px #dc2626"></i>Contorno vermelho: fora da área</span>` : `<span><i style="--c:#2563eb"></i>Sua viatura</span>`}</div>`;
+      }
+    };
+    return d;
+  };
+  C.addTo(m);
+}
 function desenhaArea(grupo, s, destaque) {
   const a = areaServico(s); if (!a) return null;
   const todos = [];
   for (const b of a.bairros) {
     const pol = L.polygon(b.c, { color: "#1d4f91", weight: b.parcial ? 2 : 2.5, dashArray: b.parcial ? "6 6" : null, fillColor: "#1d4f91", fillOpacity: .05 }).addTo(grupo);
-    pol.bindTooltip(`${esc(a.nome)}: ${esc(b.nome)}${b.parcial ? " (parte; confirmar o limite)" : ""}`, { sticky: true });
+    pol.bindPopup(`<div class="pp-t">Área do serviço: ${esc(a.nome)}</div><div class="pp-n">Bairro ${esc(b.nome)}</div>${b.parcial ? `<div class="pp-t">Atendida em parte; confirmar o limite.</div>` : ""}`);
     todos.push(...b.c);
   }
   for (const p of (s.pontos || []).filter(p => p.tipo === "setor")) {
     const hl = destaque && up(destaque).includes(up(p.nome).split(" (")[0]);
-    L.circle([p.lat, p.lng], { radius: p.raio || RAIO_SETOR, color: hl ? "#d97706" : "#3b82f6", weight: hl ? 3 : 1.5, fillOpacity: hl ? .18 : .07 }).addTo(grupo).bindTooltip(`Setor: ${esc(N(p.nome))}`);
+    L.circle([p.lat, p.lng], { radius: p.raio || RAIO_SETOR, color: hl ? "#d97706" : "#3b82f6", weight: hl ? 3 : 1.5, fillOpacity: hl ? .18 : .07, interactive: false }).addTo(grupo);
   }
   return todos;
 }
@@ -4317,6 +4395,7 @@ function abaGeo(el) {
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
     S.mapa = m; S.geoLayers = { r: L.layerGroup().addTo(m), v: L.layerGroup().addTo(m), s: L.layerGroup().addTo(m), a: L.layerGroup().addTo(m) };
     desenhaCamadas(true);
+    controlesMapa(m, () => [...(S.srv.pontos || []), ...S.vtrs.filter(v => v.lat).map(v => ({ tipo: "vtr", nome: nomeVtr(v), lat: v.lat, lng: v.lng, cor: "#334155" }))], { vtrs: true });
     m.on("click", ev => { if (S.geoEdit) novoPonto(ev.latlng); });
     $("#lyV", el).onchange = e => e.target.checked ? S.geoLayers.v.addTo(m) : m.removeLayer(S.geoLayers.v);
     $("#lyR", el).onchange = e => e.target.checked ? S.geoLayers.r.addTo(m) : m.removeLayer(S.geoLayers.r);
@@ -4333,11 +4412,9 @@ function desenhaCamadas(ajustar) {
   const areaPts = desenhaArea(G.r, s);
   for (const p of (s.pontos || [])) {
     const cor = (PONTO_TIPOS[p.tipo] || PONTO_TIPOS.setor)[1];
-    const icon = L.divIcon({ className: "", html: `<div class="pin" style="--c:${cor}">${p.rotulo ? `<b>${esc(N(p.rotulo))}</b>` : ""}<span>${esc(N(p.nome))}</span></div>`, iconSize: null });
-    const mk = L.marker([p.lat, p.lng], { icon, draggable: !!S.geoEdit }).addTo(p.tipo === "alvo" ? G.a : G.s);
-    if (p.raio) L.circle([p.lat, p.lng], { radius: p.raio, color: cor, weight: 1, fillOpacity: .06 }).addTo(p.tipo === "alvo" ? G.a : G.s);
+    const mk = marcaPonto(p, p.tipo === "alvo" ? G.a : G.s, { drag: !!S.geoEdit, edit: !!S.geoEdit, mapa: m });
+    if (p.raio && p.tipo === "alvo") L.circle([p.lat, p.lng], { radius: p.raio, color: cor, weight: 1, fillOpacity: .06, interactive: false }).addTo(G.a);
     mk.on("click", () => S.geoEdit ? editaPonto(p) : null);
-    mk.bindTooltip(`${esc((PONTO_TIPOS[p.tipo] || [""])[0])}: ${esc(N(p.nome))}${p.obs ? "<br>" + esc(F(p.obs)) : ""}`);
     mk.on("dragend", async ev => { const ll = ev.target.getLatLng(); const nova = s.pontos.map(x => x.id === p.id ? { ...x, lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6) } : x); await salvaSrv({ pontos: nova }, "Ponto movido."); });
   }
   const lista = [];
@@ -4348,7 +4425,7 @@ function desenhaCamadas(ajustar) {
     const sa = v.lat ? situacaoArea(s, v.lat, v.lng) : null;
     lista.push({ v, velho, cor, sa });
     if (!v.lat) continue;
-    const icon = L.divIcon({ className: "", html: `<div class="vpin ${velho ? "old" : ""}${sa && !sa.dentro ? " fora" : ""}" style="--c:${cor}"><b>${esc(v.prefixo)}</b><span>${esc(v.status || "—")}</span></div>`, iconSize: null });
+    const icon = L.divIcon({ className: "", html: `<div class="vpin min ${velho ? "old" : ""}${sa && !sa.dentro ? " fora" : ""}" style="--c:${cor}"><b>${esc(v.prefixo)}</b><span>${esc(v.status || "—")}</span></div>`, iconSize: null });
     L.marker([v.lat, v.lng], { icon, zIndexOffset: 1000 }).addTo(G.v).on("click", () => sheetStatus(S.srv, v, { viatura: v.id }, () => carregaServico(true)))
       .bindTooltip(`${esc(nomeVtr(v))} • ${esc(N(v.opm))}<br>${esc(v.status || "sem status")} ${esc(F(v.status_obs || ""))}<br>Posição: ${esc(hhmm(v.pos_em))} (${esc(desde(v.pos_em))})${sa ? `<br>${sa.dentro ? "Dentro da área (" + esc(sa.bairro) + ")" : "<b>Fora da área do serviço</b>"}` : ""}`);
   }
@@ -4438,7 +4515,7 @@ function gpsLigar(token, onInfo) {
     GPS.pos = p; try { GPS.onPos && GPS.onPos(p); } catch (_) { }
     if (Date.now() - GPS.ultimo < 45000) return;
     GPS.ultimo = Date.now();
-    try { await S.api.pubPosicao(token, p.coords.latitude, p.coords.longitude, Math.round(p.coords.accuracy)); onInfo && onInfo("Localização enviada às " + hhmm(new Date()) + ` (±${Math.round(p.coords.accuracy)} m)`); }
+    try { await S.api.pubPosicao(token, p.coords.latitude, p.coords.longitude, Math.round(p.coords.accuracy)); onInfo && onInfo("Localização enviada às " + hmin(hhmm(new Date())) + ` (±${Math.round(p.coords.accuracy)} m)`); }
     catch (e) { onInfo && onInfo("Falha ao enviar: " + errMsg(e)); }
   }, e => { if (e.code !== 1 && GPS.pos && Date.now() - GPS.pos.timestamp < 120000) return; onInfo && onInfo(e.code === 1 ? "Permissão de localização negada. Libere nas configurações do navegador." : "Não foi possível obter a localização."); }, { enableHighAccuracy: true, maximumAge: 20000, timeout: 30000 });
   LS.set("mf_gps_" + token, true);
@@ -4451,10 +4528,8 @@ function mapaGuarnicao(s, v) {
     const m = L.map(el).setView(CENTRO, 15);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
     const g = L.layerGroup().addTo(m), pts = desenhaArea(g, s, v.setor) || [];
-    for (const p of (s.pontos || []).filter(p => p.tipo === "pr" || p.tipo === "base")) {
-      const cor = (PONTO_TIPOS[p.tipo] || PONTO_TIPOS.setor)[1];
-      L.marker([p.lat, p.lng], { icon: L.divIcon({ className: "", html: `<div class="pin" style="--c:${cor}"><span>${esc(N(p.nome))}</span></div>`, iconSize: null }) }).addTo(g);
-    }
+    for (const p of (s.pontos || []).filter(p => ["pr", "base", "setor"].includes(p.tipo))) marcaPonto(p, g, { mapa: m });
+    controlesMapa(m, () => (s.pontos || []).filter(p => p.tipo !== "alvo"), { semAlvo: true });
     if (pts.length) m.fitBounds(pts, { padding: [16, 16] });
     let eu = null, prec = null, segue = true, antes = null;
     m.on("dragstart", () => { segue = false; });
@@ -4476,7 +4551,7 @@ function mapaGuarnicao(s, v) {
     if (v.lat) mostra(v.lat, v.lng, v.pos_prec, hhmm(v.pos_em));
     if (GPS.pos) mostra(GPS.pos.coords.latitude, GPS.pos.coords.longitude, GPS.pos.coords.accuracy, hhmm(new Date(GPS.pos.timestamp)));
     GPS.onPos = p => mostra(p.coords.latitude, p.coords.longitude, p.coords.accuracy, hhmm(new Date(p.timestamp)));
-    const c = L.control({ position: "topright" }); c.onAdd = () => { const b = L.DomUtil.create("button", "btn sm"); b.textContent = "Minha posição"; b.onclick = ev => { L.DomEvent.stop(ev); segue = true; if (eu) m.setView(eu.getLatLng(), 17); }; return b; }; c.addTo(m);
+    const c = L.control({ position: "bottomleft" }); c.onAdd = () => { const b = L.DomUtil.create("button", "btn sm"); b.textContent = "Minha posição"; b.onclick = ev => { L.DomEvent.stop(ev); segue = true; if (eu) m.setView(eu.getLatLng(), 17); }; return b; }; c.addTo(m);
     setTimeout(() => m.invalidateSize(), 200);
   }).catch(e => { const el = $("#mvMapa"); if (el) el.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; });
 }
