@@ -2864,7 +2864,7 @@ const SV_CODIGOS = [
   ["SV/22", "Recolhimento de viatura PM", "indisp", "pausa"], ["SV/23", "Serviço da OPM", "ocupado", ""], ["SV/24", "Averiguação", "ocupado", "ocorr"], ["SV/25", "Ronda", "livre", ""]
 ].map(([c, d, t, m]) => ({ c, d, t, m }));
 function codInfo(servico, c) {
-  const l = (servico && servico.codigos) || [];
+  const l = servico && servico.codigos && !servico.codigos.some(x => /^1\/\d$/.test(String(x.c))) ? servico.codigos : [];
   return l.find(x => x.c === c) || SV_CODIGOS.find(x => x.c === up(c)) || { c, d: "", t: c ? "neutro" : "" };
 }
 const PROD_GRUPOS = [
@@ -2921,7 +2921,9 @@ function normVtr(d) {
     ...(d.setor_fixo !== undefined ? { setor_fixo: !!d.setor_fixo } : {}), ...(d.gps_off !== undefined ? { gps_off: !!d.gps_off } : {}), ...(d.substituicoes ? { substituicoes: d.substituicoes } : {})
   };
 }
-const CODIGOS_PADRAO = ["1/0", "1/1", "1/2", "1/3", "1/4", "1/5", "1/6", "1/7", "1/8", "1/9"].map(c => ({ c, d: "", t: "neutro" }));
+const CODIGOS_PADRAO = SV_CODIGOS.map(({ c, d, t }) => ({ c, d, t }));
+/* códigos do serviço: os antigos 1/0 a 1/9 foram substituídos pela codificação SV do Manual de Comunicações */
+function codsServico(s) { const l = (s && s.codigos) || []; return !l.length || l.some(x => /^1\/\d$/.test(String(x.c))) ? CODIGOS_PADRAO : l; }
 const FASES = [["antes", "Antes do serviço"], ["montagem", "Montagem"], ["execucao", "Execução"], ["termino", "Término e relatório"]];
 const ROTEIRO_PADRAO = [
   ["antes", -1, "08:00", "Reunião preparatória (briefing), se for a 3ª folga", ""],
@@ -3118,17 +3120,14 @@ function apiDemo() {
     });
     const p = (posto, nome, matricula, telefone, cmt) => ({ posto, nome, matricula, telefone, cmt: !!cmt });
     const vs = [
-      mk("1318", "24ª CICOM", "CPA SUL", "ORLA DO CENTRO", "COMANDO DA OPERAÇÃO", [p("CAP PM", "EXEMPLO", "90001", "92990000001", 1), p("SD PM", "MOTORISTA", "90002", "92990000002")], "1/9", "PATRULHANDO ORLA", 12),
-      mk("1351", "24ª CICOM", "CPA SUL", "MERCADO ADOLPHO LISBOA", "SATURAÇÃO", [p("3º SGT", "SILVA", "90003", "92990000003", 1), p("CB PM", "ALMEIDA", "90004", "92990000004")], "1/2", "DESLOCANDO DIP", 58),
+      mk("1318", "24ª CICOM", "CPA SUL", "ORLA DO CENTRO", "COMANDO DA OPERAÇÃO", [p("CAP PM", "EXEMPLO", "90001", "92990000001", 1), p("SD PM", "MOTORISTA", "90002", "92990000002")], "SV/25", "PATRULHANDO ORLA", 12),
+      mk("1351", "24ª CICOM", "CPA SUL", "MERCADO ADOLPHO LISBOA", "SATURAÇÃO", [p("3º SGT", "SILVA", "90003", "92990000003", 1), p("CB PM", "ALMEIDA", "90004", "92990000004")], "SV/6", "CONDUZINDO À DIP", 58),
       mk("1068", "24ª CICOM", "CPA SUL", "TERMINAL CENTRAL", "ABORDAGENS", [p("1º SGT", "NUNES", "90005", "9299000005", 1), p("SD PM", "XAVIER", "90002", "")], "", "", 0),
-      mk("1369", "1ª CICOM", "CPA SUL", "AV. EDUARDO RIBEIRO", "SATURAÇÃO", [p("SD PM", "EYNER", "90006", "92990000006", 1), p("SD PM", "LIMA", "90007", "92990000007")], "1/0", "", 5),
-      mk("1223", "1º BPM / FORÇA TÁTICA", "FORÇA TÁTICA", "MANAUS MODERNA", "INCURSÃO", [p("2º SGT", "COSTA", "90008", "92990000008", 1), p("CB PM", "ROCHA", "90009", "92990000009"), p("SD PM", "PAIVA", "90010", "92990000010")], "1/9", "", 25),
+      mk("1369", "1ª CICOM", "CPA SUL", "AV. EDUARDO RIBEIRO", "SATURAÇÃO", [p("SD PM", "EYNER", "90006", "92990000006", 1), p("SD PM", "LIMA", "90007", "92990000007")], "SV/12", "", 5),
+      mk("1223", "1º BPM / FORÇA TÁTICA", "FORÇA TÁTICA", "MANAUS MODERNA", "INCURSÃO", [p("2º SGT", "COSTA", "90008", "92990000008", 1), p("CB PM", "ROCHA", "90009", "92990000009"), p("SD PM", "PAIVA", "90010", "92990000010")], "SV/25", "", 25),
       { ...mk("4019 / 4024", "2º BPCHQ / ROCAM", "CPE", "", "PATRULHAMENTO", [p("2º SGT", "ROBSON", "90011", "92990000011", 1), p("CB PM", "YURI", "90012", "92990000012"), p("SD PM", "MATOS", "90013", "92990000013")], "", "", 0), tipo: "MOTO", qtd: 2 }
     ];
     const codigos = CODIGOS_PADRAO.map(x => ({ ...x }));
-    codigos[0] = { c: "1/0", d: "Exemplo: disponível", t: "livre" };
-    codigos[2] = { c: "1/2", d: "Exemplo: deslocamento", t: "ocupado" };
-    codigos[9] = { c: "1/9", d: "Exemplo: patrulhando", t: "livre" };
     return {
       perfis: [{ id: "demo-admin", nome: "ADMINISTRADOR (DEMO)", posto: "CAP PM", matricula: "", telefone: "", papel: "admin", criado_em: now() }],
       servicos: [{ id: sid, operacao: "SATURAÇÃO CENTRO", data: t, turno: "2º TURNO", horario: "23h às 06h", pr: "ESTRELÃO (AV. EDUARDO RIBEIRO X AV. 7 DE SETEMBRO)", cpa_resp: "CPA SUL", coord: "", cmt_operacao: "CAP PM EXEMPLO", cpo: "", setores: ["ORLA DO CENTRO", "MERCADO ADOLPHO LISBOA", "AV. EDUARDO RIBEIRO", "TERMINAL CENTRAL", "MANAUS MODERNA", "PRAÇA DA SAUDADE"], codigos, produtividade: {}, info: "", codigo: "DEMO24", estado: "aberto", criado_em: now(), atualizado_em: now(),
@@ -3648,18 +3647,16 @@ async function telaMinhaVtr(app, token) {
 
 /* --------- folha de status (PM e comando) --------- */
 function sheetStatus(srv, v, who, done) {
-  const cods = (srv.codigos && srv.codigos.length) ? srv.codigos : CODIGOS_PADRAO;
+  const cods = codsServico(srv);
   let sel = v.status || "";
   const sh = openModal(`<div class="sh"><h2>${esc(nomeVtr(v))} — status</h2><button class="ib" data-x>${ic("x")}</button></div>
-    <div class="codes" id="cds">${cods.map(c => `<button type="button" class="code ${c.t || "neutro"} ${c.c === sel ? "on" : ""}" data-c="${esc(c.c)}"><b>${esc(c.c)}</b>${c.d ? `<small>${esc(c.d)}</small>` : ""}</button>`).join("")}</div>
-    <details class="mt2" ${SV_CODIGOS.some(x => x.c === sel) ? "open" : ""}><summary class="f" style="cursor:pointer">Códigos de serviço (SV), Manual de Comunicações</summary>
-      <div class="codes sv" id="svs">${SV_CODIGOS.map(c => `<button type="button" class="code ${c.t} ${c.c === sel ? "on" : ""}" data-c="${c.c}"><b>${c.c}</b><small>${esc(c.d)}</small></button>`).join("")}</div></details>
+    <div class="codes sv" id="cds">${cods.map(c => `<button type="button" class="code ${c.t || "neutro"} ${c.c === sel ? "on" : ""}" data-c="${esc(c.c)}"><b>${esc(c.c)}</b>${c.d ? `<small>${esc(c.d)}</small>` : ""}</button>`).join("")}</div>
     <label class="f mt2">QTH (local) / observação</label>
     <input id="stObs" class="up" maxlength="160" placeholder="Ex.: DESLOCANDO PARA DIP / ORLA" value="${esc(F(v.status_obs || ""))}">
     ${(srv.setores || []).length ? `<div class="chips mt">${srv.setores.map(x => `<button type="button" class="chip" data-s="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}
     <div class="row mt2"><button class="btn sp" data-x>Cancelar</button><button class="btn gold sp" id="stOk">${ic("check")} Confirmar</button></div>`);
   const escolhe = e => { const b = e.target.closest("[data-c]"); if (!b) return; sel = b.dataset.c; $$(".code", sh).forEach(x => x.classList.toggle("on", x === b)); };
-  $("#cds", sh).onclick = escolhe; $("#svs", sh).onclick = escolhe;
+  $("#cds", sh).onclick = escolhe;
   $$(".chip", sh).forEach(ch => ch.onclick = () => { $("#stObs", sh).value = ch.dataset.s; });
   $("#stOk", sh).onclick = async () => {
     if (!sel) return toast("Escolha um código.", "err");
@@ -4236,7 +4233,7 @@ function textoRelatorio() {
 /* --------- aba: AJUSTES --------- */
 function abaCfg(el) {
   const s = S.srv;
-  const cods = (s.codigos && s.codigos.length ? s.codigos : CODIGOS_PADRAO).map(x => ({ ...x }));
+  const cods = codsServico(s).map(x => ({ ...x }));
   const linha = (c, i) => `<div class="row" data-i="${i}" style="margin-bottom:8px;flex-wrap:nowrap">
       <input data-f="c" value="${esc(c.c)}" style="width:76px;flex:none;font-weight:800;text-align:center" maxlength="8">
       <input data-f="d" value="${esc(c.d)}" placeholder="Significado (ex.: em ocorrência)" style="flex:1;min-width:0" maxlength="40">
@@ -4437,9 +4434,9 @@ function situacaoArea(s, lat, lng) {
 }
 const RAIO_SETOR = 100;
 /* cor da viatura no mapa (padrão definido pelo comando):
-   preto = deixou de comunicar antes do término; vermelho = em ocorrência; azul-escuro = 1/0 ou 1/2;
+   preto = deixou de comunicar antes do término; vermelho = em ocorrência; azul-escuro = SV que tira a VTR do patrulhamento (refeição, abastecimento etc.);
    laranja = parada há muito tempo no mesmo lugar; verde = online */
-const CORES_VTR = { on: ["#16a34a", "Online, em deslocamento"], parada: ["#ea7a0c", "Parada há mais de 15 min no mesmo lugar"], pausa: ["#1e3a8a", "Em 1/0, 1/2 ou serviço que tira a VTR do patrulhamento (SV/1, SV/12 etc.)"], ocorr: ["#dc2626", "Em atendimento de ocorrência"], off: ["#111827", "Sem comunicar a localização há mais de 10 min"], fim: ["#94a3b8", "Serviço encerrado"] };
+const CORES_VTR = { on: ["#16a34a", "Online, em deslocamento"], parada: ["#ea7a0c", "Parada há mais de 15 min no mesmo lugar"], pausa: ["#1e3a8a", "Fora do patrulhamento: SV/1, SV/4, SV/10, SV/12, SV/13 a SV/17, SV/19 a SV/22"], ocorr: ["#dc2626", "Em atendimento de ocorrência"], off: ["#111827", "Sem comunicar a localização há mais de 10 min"], fim: ["#94a3b8", "Serviço encerrado"] };
 function fimServico(s) {
   const m = String(s.horario || "").match(/(\d{1,2})\s*h?\s*(\d{0,2}).*?(?:às|as|a|-)\s*(\d{1,2})\s*h?\s*(\d{0,2})/i);
   if (!m || !s.data) return null;
@@ -4455,8 +4452,8 @@ function estadoVtrMapa(s, v, regs) {
   const pf = limpaPrefixo(v.prefixo);
   const emOc = (regs || []).some(r => r.tipo === "ocorrencia" && (r.dados.vtrs || []).some(x => limpaPrefixo(x) === pf) && (r.dados.ciops_and || r.dados.bo_and || r.dados.andamento) && minDesde(r.criado_em || r.dados.em) < 240);
   const sv = SV_CODIGOS.find(x => x.c === up(v.status));
-  if (emOc || (sv && sv.m === "ocorr") || (!sv && v.status && codInfo(s, v.status).t === "ocupado" && !["1/0", "1/2"].includes(v.status))) return "ocorr";
-  if (["1/0", "1/2"].includes(String(v.status || "").trim()) || (sv && sv.m === "pausa")) return "pausa";
+  if (emOc || (sv && sv.m === "ocorr")) return "ocorr";
+  if (sv && sv.m === "pausa") return "pausa";
   if (v.parado_desde && minDesde(v.parado_desde) > 15) return "parada";
   return "on";
 }
