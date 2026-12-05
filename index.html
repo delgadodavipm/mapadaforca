@@ -2637,6 +2637,11 @@ details.pg[open] summary{margin-bottom:4px}
 .cpIt{display:flex;gap:10px;padding:6px 0 6px 10px;border-left:3px solid var(--atv);margin:3px 0;font-size:14px}
 .cpIt .hr{min-width:128px;font-variant-numeric:tabular-nums;color:var(--tx2)}
 .cpIt.feito{opacity:.45}.cpIt.on{background:var(--bg2);font-weight:700;border-radius:0 6px 6px 0}
+.cvIt{padding:9px 0;border-bottom:1px solid var(--line)}
+.obsBan{display:flex;gap:10px;align-items:center;margin-top:12px;padding:10px 12px;border-radius:var(--r);background:var(--accbg);color:var(--tx);border:1px solid var(--line)}
+.obsBan svg{color:var(--acc);flex:none}
+.cartVtr{font-size:14px;padding:8px 10px;border-radius:var(--rc);background:var(--bg2)}
+.dlist{margin:6px 0 10px;padding-left:18px;font-size:14px}.dlist li{margin:5px 0}
 </style>
 </head>
 <body>
@@ -2729,6 +2734,7 @@ function fmtTel(t) {
   return t || "";
 }
 function contatoPM(i) {
+  if (S.obs && !S.obs.ver_telefones) return "";
   const d = digits(i.telefone);
   if (!d) return `<span class="tiny" style="color:var(--warn,#b26a00)">sem telefone</span>`;
   return `<span class="ctt"><a href="tel:${esc(d)}">${ic("phone", 13)} ${esc(fmtTel(i.telefone))}</a> <a href="https://wa.me/55${esc(d)}" target="_blank" rel="noopener" class="tiny">WhatsApp</a></span>`;
@@ -3023,7 +3029,7 @@ function alertasVtr(v, todas) {
   if (!it.length) a.push(["bad", "Sem integrantes"]);
   if (it.length && !it.some(i => i.cmt)) a.push(["warn", "Comandante não marcado"]);
   const c = cmtDe(v);
-  if (c && !telOk(c.telefone)) a.push(["bad", "Telefone do comandante ausente ou incompleto"]);
+  if (c && !telOk(c.telefone) && !(S.obs && !S.obs.ver_telefones)) a.push(["bad", "Telefone do comandante ausente ou incompleto"]);
   const outros = new Map();
   for (const o of todas) if (o.id !== v.id) for (const i of o.integrantes || []) if (i.matricula) outros.set(i.matricula, o);
   for (const i of it) if (i.matricula && outros.has(i.matricula)) a.push(["bad", `${i.posto} ${i.nome} (${i.matricula}) também está em ${nomeVtr(outros.get(i.matricula))}`]);
@@ -3209,6 +3215,10 @@ function apiSupabase(url, key) {
       return chk(await sb.from("registros").insert({ servico_id: o.servico_id, tipo: o.tipo, dados: o.dados, autor: autorAtual() }).select().single());
     },
     async delRegistro(id) { chk(await sb.from("registros").delete().eq("id", id)); },
+    async listConvites(sid) { return chk(await sb.from("convites").select("*").eq("servico_id", sid).order("criado_em", { ascending: false })); },
+    async saveConvite(o) { return chk(await sb.from("convites").insert(o).select().single()); },
+    async revogaConvite(id) { return chk(await sb.from("convites").update({ revogado: true }).eq("id", id).select().single()); },
+    async pubConvite(t, ci) { return chk(await sb.rpc("pub_convite", { p_token: t, p_ci: digits(ci) })); },
     async listModelos() { return chk(await sb.from("modelos").select("*").order("nome")); },
     async isDono() { try { return !!chk(await sb.rpc("is_dono")); } catch { return false; } },
     async saveModelo(o) {
@@ -3378,6 +3388,18 @@ function apiDemo() {
       const r = { id: Date.now(), servico_id: o.servico_id, tipo: o.tipo, dados: o.dados, autor: "COMANDO", criado_em: now() }; d.registros.push(r); save(d); return r;
     },
     async delRegistro(id) { const d = D(); d.registros = (d.registros || []).filter(r => r.id !== id); save(d); },
+    async listConvites(sid) { return (D().convites || []).filter(c => c.servico_id === sid).sort((a, b) => b.criado_em.localeCompare(a.criado_em)); },
+    async saveConvite(o) { const d = D(); d.convites = d.convites || []; const c = { ver_telefones: true, ver_alvos: false, revogado: false, ...o, id: uid(), token: uid(), criado_em: now(), ultimo_acesso: null }; d.convites.push(c); save(d); return c; },
+    async revogaConvite(id) { const d = D(); const c = (d.convites || []).find(x => x.id === id); if (c) { c.revogado = true; save(d); } return c; },
+    async pubConvite(t, ci) {
+      const d = D(), c = (d.convites || []).find(x => x.token === t);
+      if (!c) err("Convite inválido."); if (c.revogado) err("Convite revogado pelo comando."); if (new Date(c.expira_em) < new Date()) err("Convite expirado.");
+      if (digits(ci) !== digits(c.ci)) err("A CI não confere com a do convite.");
+      const s = d.servicos.find(x => x.id === c.servico_id); c.ultimo_acesso = now(); save(d);
+      const sv = { ...s }; delete sv.codigo; if (!c.ver_alvos) sv.pontos = (s.pontos || []).filter(p => p.tipo !== "alvo"); if (!c.ver_telefones) delete sv.contatos;
+      const vs = d.viaturas.filter(v => v.servico_id === s.id).map(v => { const x = { ...v }; delete x.token; if (!c.ver_telefones) x.integrantes = (v.integrantes || []).map(i => { const j = { ...i }; delete j.telefone; return j; }); return x; });
+      return { convite: { posto: c.posto, nome: c.nome, funcao: c.funcao, expira_em: c.expira_em, ver_telefones: c.ver_telefones }, servico: sv, viaturas: vs, registros: (d.registros || []).filter(r => r.servico_id === s.id).sort((a, b) => b.criado_em.localeCompare(a.criado_em)) };
+    },
     async listModelos() { return D().modelos || []; },
     async saveModelo(o) { const d = D(); d.modelos = d.modelos || []; if (o.id) { const m = d.modelos.find(x => x.id === o.id); Object.assign(m, o); save(d); return m; } const m = { ...o, id: uid() }; d.modelos.push(m); save(d); return m; },
     subscribe(sid, cb) { subs.add(cb); return () => subs.delete(cb); },
@@ -3420,6 +3442,7 @@ async function render() {
   closeModal();
   if (S.unsub && rota()[0] !== "cmd") { S.unsub(); S.unsub = null; }
   const r = rota();
+  if (r[0] !== "o") { S.obs = null; if (OBS.t) { clearInterval(OBS.t); OBS.t = null; } }
   const app = $("#app");
   $("#hSub").textContent = CFG.SUBTITULO || "Polícia Militar do Amazonas";
   atualizaUserBtn();
@@ -3427,6 +3450,7 @@ async function render() {
     if (!r.length) return telaInicio(app);
     if (r[0] === "gu") return telaCodigo(app, r[1]);
     if (r[0] === "v") return telaMinhaVtr(app, r[1]);
+    if (r[0] === "o") return telaObservador(app, r[1]);
     if (r[0] === "cmd") {
       if (!S.sess) return telaLogin(app);
       if (!S.perfil) S.perfil = await S.api.meuPerfil();
@@ -4084,12 +4108,12 @@ function desenhaServico(silencioso) {
       <button class="btn sm" id="edS">${ic("edit")}<span class="hide-m">Dados</span></button></div>
     <div class="card mt noprint">
       <div class="row"><span class="sp"><div class="tiny">Código de acesso das guarnições</div><span class="codebox">${esc(s.codigo)}</span></span>
-        <button class="btn sm" id="cpCod">${ic("copy")}</button><button class="btn sm ok" id="shCod">${ic("wa")} Enviar link</button><button class="btn sm gold" id="qrCod">QR code</button></div>
+        <button class="btn sm" id="cpCod">${ic("copy")}</button><button class="btn sm ok" id="shCod">${ic("wa")} Enviar link</button><button class="btn sm gold" id="qrCod">QR code</button><button class="btn sm" id="cvBtn">${ic("users")} Convidar oficial</button></div>
       <div class="seg estado mt" id="estSeg">
         <button data-e="aberto" class="aberto ${s.estado === "aberto" ? "on" : ""}">${ic("unlock", 15)} Aberto</button>
         <button data-e="fechado" class="fechado ${s.estado === "fechado" ? "on" : ""}">${ic("lock", 15)} Fechado</button>
         <button data-e="encerrado" class="encerrado ${s.estado === "encerrado" ? "on" : ""}">Encerrado</button></div>
-      <div class="tiny mt" id="estTxt">${{ aberto: "As guarnições podem cadastrar e corrigir as VTRs pelo código.", fechado: "Cadastro fechado. As guarnições só atualizam status. Edição só pelo comando.", encerrado: "Serviço encerrado: ninguém altera status pelo link. Somente leitura para as guarnições." }[s.estado]}</div>
+      <div class="row mt" style="gap:8px;align-items:flex-start"><div class="tiny sp" id="estTxt">${s.estado === "encerrado" && ex(s).desconectado_em ? `Todos desconectados às ${hmin(hhmm(ex(s).desconectado_em))} (fim da montagem). Links das guarnições, localização e convites desligados. Para voltar a usar, toque em Aberto ou Fechado.` : { aberto: "As guarnições podem cadastrar e corrigir as VTRs pelo código.", fechado: "Cadastro fechado. As guarnições só atualizam status. Edição só pelo comando.", encerrado: "Serviço encerrado: ninguém altera status pelo link. Somente leitura para as guarnições." }[s.estado]}</div>${s.estado !== "encerrado" ? `<button class="btn sm bad" id="descTodos" title="Encerra os links das guarnições, a localização e os convites">${ic("lock", 14)} Desconectar todos</button>` : ""}</div>
     </div>
     <div class="stats mt" id="stats"></div>
     <div class="tabs noprint" id="tabs">
@@ -4103,12 +4127,17 @@ function desenhaServico(silencioso) {
   const link = baseUrl() + "?c=" + s.codigo;
   $("#cpCod").onclick = () => copiar(s.codigo);
   $("#qrCod").onclick = () => mostraQR(link, s);
+  $("#cvBtn").onclick = () => telaConvites();
+  const dT = $("#descTodos"); if (dT) dT.onclick = () => desconectarTodos();
   $("#shCod").onclick = () => whats(`🚨 *OPERAÇÃO ${up(s.operacao)}* – ${fmtData(s.data)} – ${s.horario}\n\nComandantes de guarnição: cadastrem a VTR no Mapa da Força pelo link abaixo (código *${s.codigo}*):\n${link}\n\nApós o cadastro, usem o link da VTR para informar status/destino durante o serviço.`);
   $("#estSeg").onclick = async e => {
     const b = e.target.closest("[data-e]"); if (!b || b.dataset.e === s.estado) return;
     const e2 = b.dataset.e;
     if (e2 === "encerrado" && !(await confirma("Encerrar o serviço? As guarnições não poderão mais alterar status pelo link.", "Encerrar", true))) return;
-    try { await S.api.saveServico({ id: s.id, estado: e2 }); toast(e2 === "aberto" ? "Preenchimento ABERTO." : e2 === "fechado" ? "Preenchimento FECHADO." : "Serviço encerrado.", "ok"); carregaServico(); } catch (x) { toast(errMsg(x), "err"); }
+    const reat = s.estado === "encerrado" && ex(s).desconectado_em;
+    try {
+      if (reat) { const e = { ...ex(s) }; delete e.desconectado_em; await S.api.saveServico({ id: s.id, estado: e2, extras: e }); for (const v of S.vtrs.filter(v => v.gps_off)) await S.api.saveViatura({ ...v, gps_off: false, id: v.id, servico_id: s.id }); toast("Links das guarnições e localização reativados.", "ok"); return carregaServico(); }
+      await S.api.saveServico({ id: s.id, estado: e2 }); toast(e2 === "aberto" ? "Preenchimento ABERTO." : e2 === "fechado" ? "Preenchimento FECHADO." : "Serviço encerrado.", "ok"); carregaServico(); } catch (x) { toast(errMsg(x), "err"); }
   };
   $("#tabs").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; S.tab = b.dataset.t; history.replaceState(null, "", "#/cmd/s/" + s.id + "/" + S.tab); desenhaServico(); };
   const fab = $("#fabAdd"); if (fab) fab.onclick = () => editarVtrStaff(null);
@@ -4761,7 +4790,7 @@ function abaGeo(el) {
       <label class="chk" style="min-height:0"><input type="checkbox" id="lyS" checked> Setores</label>
       <label class="chk" style="min-height:0"><input type="checkbox" id="lyA" checked> Alvos</label>
       ${(ex(s).cartoes || []).length ? `<label class="chk" style="min-height:0"><input type="checkbox" id="lyC" checked> Cartões</label>` : ""}
-      <span class="sp"></span><button class="btn sm" id="geEd">${ic("edit")} Editar pontos</button><button class="btn sm" id="geC">${ic("pin")} Centralizar</button></div>
+      <span class="sp"></span>${S.obs ? "" : `<button class="btn sm" id="geEd">${ic("edit")} Editar pontos</button>`}<button class="btn sm" id="geC">${ic("pin")} Centralizar</button></div>
     <div id="mapa" style="height:62vh;min-height:360px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:var(--bg2)"></div>
     <div class="tiny mt" id="geInfo">Posições enviadas pelo link de cada VTR (botão "Compartilhar localização"). Posição com mais de 15 min fica apagada.</div>
     <div id="geLista" class="mt"></div>`;
@@ -4779,10 +4808,10 @@ function abaGeo(el) {
     $("#lyS", el).onchange = e => e.target.checked ? S.geoLayers.s.addTo(m) : m.removeLayer(S.geoLayers.s);
     $("#lyA", el).onchange = e => e.target.checked ? S.geoLayers.a.addTo(m) : m.removeLayer(S.geoLayers.a);
     const lyC = $("#lyC", el); if (lyC) lyC.onchange = e => e.target.checked ? S.geoLayers.c.addTo(m) : m.removeLayer(S.geoLayers.c);
-    if (S.focoCart) { const fc = (ex(s).cartoes || []).find(x => x.id === S.focoCart); S.focoCart = null; if (fc && fc.lat) { m.setView([fc.lat, fc.lng], 17); setTimeout(() => S.geoLayers.c.eachLayer(l => { if (l._cartId === fc.id && l.openPopup) l.openPopup(); }), 300); } }
-    setTimeout(() => m.invalidateSize(), 200);
+    if (S.focoCart) { const fc = (ex(s).cartoes || []).find(x => x.id === S.focoCart); S.focoCart = null; if (fc && fc.lat) { m.setView([fc.lat, fc.lng], 17, { animate: false }); setTimeout(() => S.geoLayers.c.eachLayer(l => { if (l._cartId === fc.id && l.openPopup) l.openPopup(); }), 300); } }
+    setTimeout(() => { if (S.mapa === m) m.invalidateSize(); }, 200);
   }).catch(e => { $("#mapa").innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; });
-  $("#geEd", el).onclick = () => { S.geoEdit = !S.geoEdit; $("#geEd", el).classList.toggle("gold", S.geoEdit); $("#geInfo", el).textContent = S.geoEdit ? "Modo edição: toque no mapa para criar um ponto; arraste os pontos para corrigir; toque num ponto para renomear ou excluir." : "Posições enviadas pelo link de cada VTR. Posição com mais de 15 min fica apagada."; desenhaCamadas(); };
+  if ($("#geEd", el)) $("#geEd", el).onclick = () => { S.geoEdit = !S.geoEdit; $("#geEd", el).classList.toggle("gold", S.geoEdit); $("#geInfo", el).textContent = S.geoEdit ? "Modo edição: toque no mapa para criar um ponto; arraste os pontos para corrigir; toque num ponto para renomear ou excluir." : "Posições enviadas pelo link de cada VTR. Posição com mais de 15 min fica apagada."; desenhaCamadas(); };
   $("#geC", el).onclick = () => { if (!S.mapa) return; const pts = [...(s.pontos || []).map(p => [p.lat, p.lng]), ...S.vtrs.filter(v => v.lat).map(v => [v.lat, v.lng])]; pts.length ? S.mapa.fitBounds(pts, { padding: [30, 30] }) : S.mapa.setView(CENTRO, 16); };
 }
 function desenhaCamadas(ajustar) {
@@ -4813,12 +4842,12 @@ function desenhaCamadas(ajustar) {
     lista.push({ v, velho, cor, sa, est });
     if (!v.lat) continue;
     const icon = iconeVtr(v, est, sa && !sa.dentro);
-    L.marker([v.lat, v.lng], { icon, zIndexOffset: est === "ocorr" ? 1500 : 1000 }).addTo(G.v).on("click", () => sheetStatus(S.srv, v, { viatura: v.id }, () => carregaServico(true)))
+    L.marker([v.lat, v.lng], { icon, zIndexOffset: est === "ocorr" ? 1500 : 1000 }).addTo(G.v).on("click", () => S.obs ? null : sheetStatus(S.srv, v, { viatura: v.id }, () => carregaServico(true)))
       .bindTooltip(`${esc(nomeVtr(v))} • ${esc(N(v.opm))}<br><b style="color:${cor}">${esc(CORES_VTR[est][1])}</b><br>${esc(v.status || "sem status")} ${esc(F(v.status_obs || ""))}<br>Posição: ${esc(hhmm(v.pos_em))} (${esc(desde(v.pos_em))})${sa ? `<br>${sa.dentro ? "Dentro da área (" + esc(sa.bairro) + ")" : "<b>Fora da área do serviço</b>"}` : ""}`);
   }
   const gl = $("#geLista");
   if (gl) gl.innerHTML = `<div class="card"><h3>${ic("car")} Localização das viaturas</h3>${lista.map(({ v, velho, cor, sa }) => `<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span class="dot" style="color:${cor}"></span><b style="min-width:90px">${esc(nomeVtr(v))}</b><span class="sp tiny">${esc(v.status || "—")} ${esc(F(v.status_obs || ""))}${sa && !sa.dentro && !velho ? ` <span class="bd bad">fora da área</span>` : ""}</span><span class="tiny ${v.lat && !velho ? "" : "late"}">${v.lat ? (velho ? "posição antiga " : "") + esc(hhmm(v.pos_em)) : "sem posição"}</span></div>`).join("") || `<p class="tiny">Sem viaturas.</p>`}</div>`;
-  if (ajustar) { const pts = [...(s.pontos || []).filter(p => p.tipo !== "base").map(p => [p.lat, p.lng]), ...S.vtrs.filter(v => v.lat).map(v => [v.lat, v.lng]), ...(areaPts || [])]; if (pts.length) m.fitBounds(pts, { padding: [30, 30], maxZoom: 17 }); }
+  if (ajustar) { const pts = [...(s.pontos || []).filter(p => p.tipo !== "base").map(p => [p.lat, p.lng]), ...S.vtrs.filter(v => v.lat).map(v => [v.lat, v.lng]), ...(areaPts || [])]; if (pts.length) m.fitBounds(pts, { padding: [30, 30], maxZoom: 17, animate: false }); }
 }
 function novoPonto(ll) { editaPonto({ id: "n" + Date.now(), tipo: "setor", nome: "", lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6), novo: true }); }
 function editaPonto(p) {
@@ -5101,6 +5130,8 @@ function textoCartao(s, c, v) {
 function abaCart(el) {
   const s = S.srv, lista = cartoesDe(s), info = ex(s).cartoes_info || {};
   if (S._cartT) { clearInterval(S._cartT); S._cartT = null; }
+  const ro = !!S.obs;
+  if (!lista.length && ro) { el.innerHTML = `<div class="empty card">${ic("list")}<p>Este serviço não tem cartões-programa.</p></div>`; return; }
   if (!lista.length) {
     el.innerHTML = `<div class="card cartVazio"><h3>${ic("list")} Cartões-programa</h3>
       <p style="margin-top:0">Cada cartão define o ponto, o perímetro de atuação e o quadro de horários de uma equipe. Ao designar a VTR, a guarnição passa a ver o próprio cartão no link, com o que fazer agora, contagem regressiva, aviso a cada mudança de atividade e o perímetro no mapa. Aqui você acompanha, em tempo real, se cada VTR está no seu ponto.</p>
@@ -5118,29 +5149,29 @@ function abaCart(el) {
     return;
   }
   const mesmo = lista.every(c => JSON.stringify((c.itens || []).map(i => [i.ini, i.fim, i.atv])) === JSON.stringify((lista[0].itens || []).map(i => [i.ini, i.fim, i.atv])));
-  const vSel = c => `<select data-vtr="${esc(c.id)}" aria-label="VTR do ${esc(c.nome)}"><option value="">— designar VTR —</option>${S.vtrs.filter(v => ["VTR", "MOTO"].includes(up(v.tipo || "VTR"))).sort((a, b) => nomeVtr(a).localeCompare(nomeVtr(b), "pt-BR", { numeric: true })).map(v => { const o = lista.find(x => x.vtr_id === v.id && x.id !== c.id); return `<option value="${esc(v.id)}" ${c.vtr_id === v.id ? "selected" : ""}>${esc(nomeVtr(v))} • ${esc(N(v.opm || ""))}${o ? " (no " + esc(o.nome) + ")" : ""}</option>`; }).join("")}</select>`;
+  const vSel = c => ro ? (v => `<div class="cartVtr">${ic("car", 14)} ${v ? `<b>${esc(nomeVtr(v))}</b> • ${esc(N(v.opm || ""))}` : `<span class="tiny">Sem VTR designada</span>`}</div>`)(S.vtrs.find(x => x.id === c.vtr_id)) : `<select data-vtr="${esc(c.id)}" aria-label="VTR do ${esc(c.nome)}"><option value="">— designar VTR —</option>${S.vtrs.filter(v => ["VTR", "MOTO"].includes(up(v.tipo || "VTR"))).sort((a, b) => nomeVtr(a).localeCompare(nomeVtr(b), "pt-BR", { numeric: true })).map(v => { const o = lista.find(x => x.vtr_id === v.id && x.id !== c.id); return `<option value="${esc(v.id)}" ${c.vtr_id === v.id ? "selected" : ""}>${esc(nomeVtr(v))} • ${esc(N(v.opm || ""))}${o ? " (no " + esc(o.nome) + ")" : ""}</option>`; }).join("")}</select>`;
   const fal = [...new Set(lista.flatMap(c => falhasCart(s, c)))];
   const aprox = lista.filter(c => c.aprox);
   el.innerHTML = `
     <div class="card cartTopo" id="cTopo"></div>
-    ${fal.length ? `<div class="alert mt">${ic("alert")} <span>Quadro de horários: ${fal.map(esc).join("; ")}. Corrija em Editar, se for o caso.</span></div>` : ""}
-    ${aprox.length ? `<div class="alert mt">${ic("pin")} <span>Ponto aproximado (comércio sem cadastro no mapa) nos cartões ${aprox.map(c => esc(c.id)).join(", ")}. Abra o cartão e arraste o marcador até o local exato.</span></div>` : ""}
+    ${fal.length && !ro ? `<div class="alert mt">${ic("alert")} <span>Quadro de horários: ${fal.map(esc).join("; ")}. Corrija em Editar, se for o caso.</span></div>` : ""}
+    ${aprox.length && !ro ? `<div class="alert mt">${ic("pin")} <span>Ponto aproximado (comércio sem cadastro no mapa) nos cartões ${aprox.map(c => esc(c.id)).join(", ")}. Abra o cartão e arraste o marcador até o local exato.</span></div>` : ""}
     <div class="row mt noprint" style="gap:6px">
-      <button class="btn sm" id="cDist">${ic("car")} Distribuir VTRs</button>
+      ${ro ? "" : `<button class="btn sm" id="cDist">${ic("car")} Distribuir VTRs</button>`}
       <button class="btn sm" id="cPdf">${ic("print")} PDF dos cartões</button>
       <button class="btn sm" id="cTxt">${ic("wa")} Texto para o grupo</button>
-      <button class="btn sm" id="cCab">${ic("edit")} Cabeçalho e assinatura</button>
-      <span class="sp"></span><button class="btn sm gold" id="cNovo">${ic("plus")} Novo cartão</button></div>
+      ${ro ? "" : `<button class="btn sm" id="cCab">${ic("edit")} Cabeçalho e assinatura</button>
+      <span class="sp"></span><button class="btn sm gold" id="cNovo">${ic("plus")} Novo cartão</button>`}</div>
     <div class="cartGrid mt" id="cGrid">${lista.map(c => `<article class="cart" data-c="${esc(c.id)}">
       <div class="cartHd"><span class="cartL" data-letra>${esc(String(c.id).slice(0, 3))}</span>
         <span class="sp" style="min-width:0"><b>${esc(c.nome)}</b><span class="cartLoc">${esc(c.local)}${c.aprox ? ` <span class="bd warn" title="Arraste o marcador no editor para o ponto exato">aproximado</span>` : ""}</span></span>
-        <button class="ib" data-a="ed" title="Editar cartão">${ic("edit")}</button></div>
+        ${ro ? "" : `<button class="ib" data-a="ed" title="Editar cartão">${ic("edit")}</button>`}</div>
       ${vSel(c)}
       <div class="cartNow" data-now></div>
       <div class="cartConf" data-conf></div>
-      <div class="row" style="gap:6px"><button class="chip" data-a="mapa">${ic("pin", 13)} Ver no mapa</button><button class="chip" data-a="wa">${ic("wa", 13)} Enviar à guarnição</button><button class="chip" data-a="pdf">${ic("print", 13)} PDF</button></div>
+      <div class="row" style="gap:6px"><button class="chip" data-a="mapa">${ic("pin", 13)} Ver no mapa</button>${ro ? "" : `<button class="chip" data-a="wa">${ic("wa", 13)} Enviar à guarnição</button>`}<button class="chip" data-a="pdf">${ic("print", 13)} PDF</button></div>
     </article>`).join("")}</div>
-    <p class="tiny mt">A VTR designada recebe o local do cartão como setor fixo. Verde: no perímetro; vermelho: fora; cinza: sem localização recente (a guarnição precisa manter o compartilhamento ligado no link da VTR).</p>`;
+    <p class="tiny mt">${ro ? "" : "A VTR designada recebe o local do cartão como setor fixo. "}Verde: no perímetro; vermelho: fora; cinza: sem localização recente (a guarnição precisa manter o compartilhamento ligado no link da VTR).</p>`;
   const tick = () => {
     if (!el.isConnected || S.tab !== "cart") { clearInterval(S._cartT); S._cartT = null; return; }
     const now = Date.now(), cont = { dentro: 0, fora: 0, sempos: 0, semvtr: 0, semponto: 0 };
@@ -5169,15 +5200,16 @@ function abaCart(el) {
       <div class="tlab"><span>${hmin(hhmm(L[0].a))}</span><span>${[...new Set(L.map(i => i.atv))].map(k => `<em style="--c:${(ATV_CART[k] || ATV_CART.outro).hex}">${esc((ATV_CART[k] || ATV_CART.outro).curto)}</em>`).join("")}</span><span>${hmin(hhmm(fim))}</span></div>` : ""}`;
   };
   tick(); S._cartT = setInterval(tick, 15000);
-  el.onchange = async e => { const sl = e.target.closest("[data-vtr]"); if (!sl) return; const c = lista.find(x => x.id === sl.dataset.vtr); sl.disabled = true; await designaVtrCartao(c, sl.value); };
+  el.onchange = async e => { const sl = e.target.closest("[data-vtr]"); if (!sl || ro) return; const c = lista.find(x => x.id === sl.dataset.vtr); sl.disabled = true; await designaVtrCartao(c, sl.value); };
   el.onclick = e => {
     const b = e.target.closest("[data-a]"); if (!b) return; const c = lista.find(x => x.id === b.closest("[data-c]").dataset.c); if (!c) return;
     const v = S.vtrs.find(x => x.id === c.vtr_id);
     if (b.dataset.a === "ed") editaCartao(c, el);
-    if (b.dataset.a === "mapa") { S.focoCart = c.id; S.tab = "geo"; history.replaceState(null, "", "#/cmd/s/" + s.id + "/geo"); desenhaServico(); }
+    if (b.dataset.a === "mapa") { S.focoCart = c.id; if (ro) return OBS.ir("geo"); S.tab = "geo"; history.replaceState(null, "", "#/cmd/s/" + s.id + "/geo"); desenhaServico(); }
     if (b.dataset.a === "wa") { const cm = v && cmtDe(v); whats(textoCartao(s, c, v), cm && cm.telefone); }
     if (b.dataset.a === "pdf") pdfCartoes([c]);
   };
+  if (ro) { $("#cPdf", el).onclick = () => pdfCartoes(lista); $("#cTxt", el).onclick = () => whats(`📋 *CARTÕES-PROGRAMA – ${up(s.operacao)}* (${fmtData(s.data)})\n\n` + lista.map(c => { const v = S.vtrs.find(x => x.id === c.vtr_id); return `*${c.nome}* – ${v ? nomeVtr(v) : "sem VTR"}\n📍 ${c.local}`; }).join("\n\n")); return; }
   $("#cNovo", el).onclick = () => editaCartao(null, el);
   $("#cPdf", el).onclick = () => pdfCartoes(lista);
   $("#cTxt", el).onclick = () => { const t = `📋 *CARTÕES-PROGRAMA – ${up(s.operacao)}* (${fmtData(s.data)})\n\n` + lista.map(c => { const v = S.vtrs.find(x => x.id === c.vtr_id); return `*${c.nome}* – ${v ? nomeVtr(v) : "sem VTR"}\n📍 ${c.local}`; }).join("\n\n") + (mesmo && lista[0].itens.length ? "\n\n⏱️ *Quadro de horários (todos)*\n" + lista[0].itens.map(i => `${faixaCart(i)} • ${atvNome(i)}${i.local ? " – " + F(i.local) : ""}`).join("\n") : "") + "\n\nCada guarnição acompanha o próprio cartão, com avisos, pelo link da VTR."; whats(t); };
@@ -5404,6 +5436,171 @@ function ligaPainelCartao(s, v, token) {
     if (document.visibilityState !== "visible" || forte) notificaCart(tit, corpo);
   };
   tick(); GPS._cartT = setInterval(tick, 1000);
+}
+
+/* ============================== CONVITE PARA ACOMPANHAR O SERVIÇO ==============================
+   O comando gera um link pessoal (ligado à CI do oficial e com validade). Quem abre confirma a CI e
+   acompanha em tempo real, só leitura: viaturas, mapa, cartões, ocorrências e texto do mapa da força. */
+const FUNCOES_CONVITE = ["COORDENADOR DA OPERAÇÃO", "SUPERVISOR (SSA)", "OFICIAL DE DIA", "COMANDANTE DE CICOM", "COMANDANTE DE BATALHÃO", "COMANDANTE DO CPA", "OFICIAL DE SERVIÇO"];
+function fmtValidade(ts) { const d = new Date(ts); return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)} às ${hmin(hhmm(d))}`; }
+function linkConvite(c) { return baseUrl() + "?o=" + c.token; }
+function textoConvite(s, c) {
+  const autor = (S.perfil && [S.perfil.posto, S.perfil.nome].filter(Boolean).join(" ")) || "Comando da operação";
+  return `Prezado Sr. ${[c.posto, c.nome].filter(Boolean).join(" ")},\n\nSegue o acesso para V. Sa. acompanhar em tempo real a Operação ${up(s.operacao)} (${fmtDataT(s.data)}, ${s.horario}): situação das viaturas, mapa, cartões-programa e ocorrências.\n\n🔗 Link pessoal (ao abrir, confirme a sua CI):\n${linkConvite(c)}\n\nVálido até ${fmtValidade(c.expira_em)}.\n\n${autor}`;
+}
+async function telaConvites() {
+  const s = S.srv, fim = fimServico(s);
+  const vals = [...(fim ? [["fim2", `Até 2 h após o término (${fmtValidade(new Date(fim.getTime() + 7200000))})`]] : []), ["12", "12 horas"], ["24", "24 horas"], ["72", "3 dias"]];
+  const sh = openModal(`<div class="sh"><h2>Convidar oficial para acompanhar</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <p class="tiny" style="margin-top:0">O oficial recebe um link pessoal. Ao abrir, confirma a própria CI e acompanha em tempo real as viaturas, o mapa, os cartões-programa, as ocorrências e o texto do mapa da força, sem poder alterar nada. O acesso termina sozinho na validade ou quando você revogar.</p>
+    <form id="cvF" autocomplete="off">
+      <div class="grid g3"><div><label class="f">CI</label><input name="ci" data-num="ci" inputmode="numeric" maxlength="8" required></div>
+        <div><label class="f">Posto e quadro</label><input name="posto" class="up" placeholder="MAJ QOPM" required></div>
+        <div><label class="f">Nome de guerra</label><input name="nome" class="up" required></div></div>
+      <div class="grid g2 mt"><div><label class="f">Função no serviço</label><input name="funcao" class="up" list="cvFun" placeholder="Escolha ou escreva"><datalist id="cvFun">${FUNCOES_CONVITE.map(f => `<option value="${esc(f)}">`).join("")}</datalist></div>
+        <div><label class="f">Telefone (WhatsApp)</label><input name="tel" type="tel" inputmode="tel" placeholder="(92) 9xxxx-xxxx"></div></div>
+      <label class="f mt">Validade</label><select name="val">${vals.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select>
+      <label class="chk mt"><input type="checkbox" name="tels" checked> Pode ver os telefones das guarnições</label>
+      <label class="chk"><input type="checkbox" name="alvos"> Pode ver os alvos e pontos sensíveis do mapa</label>
+      <button class="btn gold blk mt" id="cvOk">${ic("wa")} Gerar convite e enviar pelo WhatsApp</button>
+    </form>
+    <h3 class="mt2" style="margin-bottom:6px">Convites deste serviço</h3><div id="cvL"><div class="spin"></div></div>`);
+  const f = $("#cvF", sh);
+  let tm = null;
+  f.ci.addEventListener("input", () => { clearTimeout(tm); const d = digits(f.ci.value); if (d.length < 4) return; tm = setTimeout(async () => { const p = await S.api.staffLookup(d).catch(() => null); if (p && digits(f.ci.value) === d) { f.posto.value = up(p.posto || ""); f.nome.value = up(p.nome_guerra || p.nome || ""); if (p.telefone && !f.tel.value) f.tel.value = fmtTel(p.telefone); } }, d.length >= 5 ? 350 : 900); });
+  const lista = async () => {
+    const el = $("#cvL", sh); if (!el) return;
+    let cs = []; try { cs = await S.api.listConvites(s.id); } catch (e) { el.innerHTML = `<div class="alert">${ic("alert")} ${esc(errMsg(e))}</div>`; return; }
+    el.innerHTML = cs.length ? cs.map(c => { const exp = new Date(c.expira_em) < new Date(), st = c.revogado ? ["bad", "Revogado"] : exp ? ["neu", "Expirado"] : ["ok", "Ativo"];
+      return `<div class="cvIt" data-id="${esc(c.id)}"><div class="row" style="gap:6px"><span class="sp"><b>${esc([c.posto, c.nome].filter(Boolean).join(" "))}</b> <span class="tiny">CI ${esc(c.ci)}</span>${c.funcao ? `<div class="tiny">${esc(N(c.funcao))}</div>` : ""}</span><span class="bd ${st[0]}">${st[1]}</span></div>
+        <div class="tiny">Válido até ${esc(fmtValidade(c.expira_em))} • ${c.ver_telefones ? "vê telefones" : "sem telefones"}${c.ver_alvos ? " • vê alvos" : ""} • ${c.ultimo_acesso ? "último acesso " + esc(hmin(hhmm(c.ultimo_acesso))) + " (" + esc(desde(c.ultimo_acesso)) + ")" : "ainda não abriu"}</div>
+        ${!c.revogado && !exp ? `<div class="row" style="gap:6px;margin-top:6px"><button class="chip" data-cv="wa">${ic("wa", 13)} Reenviar</button><button class="chip" data-cv="cp">${ic("copy", 13)} Copiar link</button><button class="chip" data-cv="rv" style="color:var(--bad)">${ic("x", 13)} Revogar</button></div>` : ""}</div>`; }).join("") : `<p class="tiny">Nenhum convite ainda.</p>`;
+    el.onclick = async e => {
+      const b = e.target.closest("[data-cv]"); if (!b) return; const c = cs.find(x => x.id === b.closest("[data-id]").dataset.id); if (!c) return;
+      if (b.dataset.cv === "wa") whats(textoConvite(s, c), c.telefone);
+      if (b.dataset.cv === "cp") copiar(linkConvite(c));
+      if (b.dataset.cv === "rv") { if (!(await confirmaDentro(sh, `Revogar o acesso de ${[c.posto, c.nome].join(" ")}? O link deixa de funcionar na hora.`))) return; try { await S.api.revogaConvite(c.id); toast("Convite revogado.", "ok"); lista(); } catch (x) { toast(errMsg(x), "err"); } }
+    };
+  };
+  lista();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const ci = digits(f.ci.value); if (ci.length < 4) return toast("Informe a CI do oficial.", "err");
+    if (!f.posto.value.trim() || !f.nome.value.trim()) return toast("Informe posto e nome de guerra.", "err");
+    const v = f.val.value, exp = v === "fim2" ? new Date(fim.getTime() + 7200000) : new Date(Date.now() + (+v) * 3600000);
+    const bt = $("#cvOk", sh); bt.disabled = true;
+    try {
+      const c = await S.api.saveConvite({ servico_id: s.id, ci, posto: up(f.posto.value), nome: up(f.nome.value), funcao: up(f.funcao.value), telefone: digits(f.tel.value), ver_telefones: f.tels.checked, ver_alvos: f.alvos.checked, expira_em: exp.toISOString(), criado_por: autorAtual() });
+      whats(textoConvite(s, c), c.telefone); toast("Convite gerado.", "ok");
+      f.reset(); lista();
+    } catch (x) { toast(errMsg(x), "err"); }
+    bt.disabled = false;
+  };
+}
+
+/* ---------- tela do oficial convidado (só leitura) ---------- */
+const OBS = { t: null, token: null, ir: () => { } };
+async function telaObservador(app, token) {
+  if (OBS.t) { clearInterval(OBS.t); OBS.t = null; }
+  OBS.token = token; S.tab = ["vtr", "geo", "cart", "oco", "mapa"].includes(S.tab) ? S.tab : "vtr";
+  const kci = "mf_obs_" + token;
+  let ci = LS.get(kci, "");
+  const pedeCi = msg => {
+    app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("shield")} Acompanhamento do serviço</h3>
+      <p class="muted" style="margin-top:0">Este link é pessoal. Para entrar, confirme a sua CI (Carteira de Identidade Militar).</p>
+      ${msg ? `<div class="alert bad">${ic("alert")} ${esc(msg)}</div>` : ""}
+      <form id="obF"><label class="f">CI</label><input name="ci" data-num="ci" inputmode="numeric" maxlength="8" autofocus required><button class="btn gold blk mt">${ic("unlock")} Entrar</button></form></div></div>`;
+    $("#obF").onsubmit = e => { e.preventDefault(); ci = digits(e.target.ci.value); if (ci.length < 4) return toast("Informe a CI.", "err"); carrega(); };
+  };
+  const carrega = async silencioso => {
+    let r;
+    try { r = await S.api.pubConvite(token, ci); }
+    catch (e) {
+      if (silencioso) { const m = errMsg(e); if (/revogado|expirado|inválido/i.test(m)) { clearInterval(OBS.t); OBS.t = null; app.innerHTML = fimObs(m); } return; }
+      const m = errMsg(e); if (/CI/.test(m) || !ci) { LS.del(kci); return pedeCi(ci ? m : ""); }
+      app.innerHTML = fimObs(m); return;
+    }
+    LS.set(kci, ci); OBS.inicia();
+    S.srv = r.servico; S.vtrs = r.viaturas || []; S.regs = r.registros || []; S.evs = []; S.obs = r.convite;
+    desenha(silencioso);
+  };
+  const fimObs = m => `<div class="wrap narrow"><div class="card mt2"><h3>${ic("lock")} Acesso indisponível</h3><p>${esc(m)}</p><p class="tiny">Se precisar continuar acompanhando, peça um novo convite ao comando da operação.</p><a class="btn" href="#/">Início</a></div></div>`;
+  const abas = () => [["vtr", "car", "Viaturas"], ["geo", "pin", "Mapa"], ...((ex(S.srv).cartoes || []).length ? [["cart", "list", "Cartões"]] : []), ["oco", "alert", "Ocorrências"], ["mapa", "wa", "Texto"]];
+  const limpa = el => { $$("#ocNova, [data-oc], [data-ed], [data-a='ed'], #geEd, .rasc", el).forEach(x => x.remove()); };
+  const corpo = () => {
+    const el = $("#tabBody"); if (!el) return;
+    if (S.tab === "vtr") abaVtrObs(el); else if (S.tab === "geo") abaGeo(el); else if (S.tab === "cart") abaCart(el); else if (S.tab === "oco") abaOco(el); else abaMapa(el);
+    limpa(el);
+  };
+  OBS.ir = t => { S.tab = t; if (S.mapa) { try { S.mapa.remove(); } catch { } S.mapa = null; } desenha(); };
+  const desenha = silencioso => {
+    const s = S.srv, o = S.obs;
+    const ae = document.activeElement, modal = $("#modal").innerHTML;
+    if (silencioso && $("#obsH")) {
+      atualizaCabecalho(totais(S.vtrs), contaCat(), 0);
+      if (modal || (ae && ae.closest && ae.closest("#tabBody") && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) return;
+      if (S.tab === "geo" && S.mapa && $("#mapa")) { desenhaCamadas(); return; }
+      const sy = window.scrollY; corpo(); window.scrollTo(0, sy); $("#obsAt").textContent = "Atualizado às " + hhmm(new Date()); return;
+    }
+    if (S.mapa) { try { S.mapa.remove(); } catch { } S.mapa = null; }
+    app.innerHTML = `<div class="wrap" id="obsH">
+      <div class="obsBan">${ic("shield", 16)}<span class="sp">Acompanhamento autorizado: <b>${esc([o.posto, o.nome].filter(Boolean).join(" "))}</b>${o.funcao ? " • " + esc(N(o.funcao)) : ""}<span class="tiny" style="display:block">Somente leitura • válido até ${esc(fmtValidade(o.expira_em))} • <span id="obsAt">Atualizado às ${hhmm(new Date())}</span></span></span><button class="btn sm" id="obsRf">${ic("refresh")}</button></div>
+      <div class="row mt" style="align-items:flex-start"><span class="sp srvh" style="min-width:0"><div class="tiny">${ex(s).tipo === "ordinario" ? "Serviço" : "Operação"}</div><h1>${esc(N(up(s.operacao)))}</h1>
+        <dl><div><dt>Data</dt><dd>${esc(fmtDataT(s.data))}</dd></div><div><dt>Turno</dt><dd>${esc(N(s.turno))}, ${esc(s.horario)}</dd></div>${s.pr ? `<div><dt>PR</dt><dd>${esc(N(s.pr))}</dd></div>` : ""}${cmdOrdem(s, { cmt_operacao: "Comandante" }).map(c => `<div><dt>${c.rot}</dt><dd>${idPMs(c.val, { fmt: "html" })}</dd></div>`).join("")}</dl></span></div>
+      <div class="stats mt" id="stats"></div>
+      <div class="tabs noprint" id="tabs">${abas().map(([k, i, l]) => `<button data-t="${k}" class="${S.tab === k ? "on" : ""}">${ic(i)} ${l}</button>`).join("")}</div>
+      <div id="tabBody"></div></div>`;
+    atualizaCabecalho(totais(S.vtrs), contaCat(), 0);
+    $("#tabs").onclick = e => { const b = e.target.closest("[data-t]"); if (b) OBS.ir(b.dataset.t); };
+    $("#obsRf").onclick = () => carrega(true).then(() => toast("Atualizado.", "ok"));
+    if (!abas().some(a => a[0] === S.tab)) S.tab = "vtr";
+    corpo();
+  };
+  OBS.inicia = () => { if (OBS.t) return; OBS.t = setInterval(() => { if (rota()[0] !== "o") { clearInterval(OBS.t); OBS.t = null; return; } if (document.visibilityState === "visible") carrega(true); }, 20000); };
+  if (!ci) return pedeCi("");
+  app.innerHTML = `<div class="spin"></div>`;
+  await carrega();
+  if (!OBS.vis) { OBS.vis = true; document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && OBS.t && rota()[0] === "o" && OBS.carrega) OBS.carrega(true); }); }
+  OBS.carrega = carrega;
+}
+function abaVtrObs(el) {
+  const s = S.srv, f = S.filtroObs || "todas";
+  const cats = [["todas", "Todas"], ["livre", "Disponíveis"], ["ocupado", "Empenhadas"], ["indisp", "Indisponíveis"]];
+  const lista = S.vtrs.filter(v => f === "todas" || (v.status && codInfo(s, v.status).t === f));
+  el.innerHTML = `<div class="seg mt" id="obFil" style="flex-wrap:wrap">${cats.map(([k, l]) => `<button data-f="${k}" class="${f === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="board mt">${lista.map(v => { const est = estadoVtrMapa(s, v, S.regs), sa = v.lat ? situacaoArea(s, v.lat, v.lng) : null;
+      return cardVtr(v).replace(/<\/div>\s*$/, `<div class="tiny"><span class="dot" style="color:${CORES_VTR[est][0]}"></span> ${v.lat ? `Posição às ${esc(hhmm(v.pos_em))} (${esc(desde(v.pos_em))})${sa ? (sa.dentro ? " • dentro da área" : " • <b style=\"color:var(--bad)\">fora da área</b>") : ""}` : "Sem localização"}</div></div>`); }).join("") || `<div class="empty card">${ic("car")}<p>Nenhuma viatura neste filtro.</p></div>`}</div>`;
+  $$("[data-a]", el).forEach(b => { if (b.classList.contains("stbtn")) { b.disabled = true; b.style.cursor = "default"; } else if (b.matches(".chip, .ib")) b.remove(); });
+  $$(".vtr .row", el).forEach(r => { if (!r.children.length) r.remove(); });
+  $$(".vtr .alert", el).forEach(x => x.remove());
+  $$(".stbtn .ob", el).forEach(x => { if (x.textContent.trim() === "Definir status / destino") x.textContent = "Sem status informado"; });
+  $("#obFil", el).onclick = e => { const b = e.target.closest("[data-f]"); if (!b) return; S.filtroObs = b.dataset.f; abaVtrObs(el); };
+}
+
+/* fim da montagem: encerra links das guarnições, localização e convites, mantendo tudo salvo */
+async function desconectarTodos() {
+  const s = S.srv; let cs = [];
+  try { cs = (await S.api.listConvites(s.id)).filter(c => !c.revogado && new Date(c.expira_em) > new Date()); } catch (_) { }
+  const nGps = S.vtrs.filter(v => !v.gps_off).length;
+  const sh = openModal(`<div class="sh"><h2>Desconectar todos</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <p style="margin-top:0">Use ao terminar a montagem, quando o serviço não for acompanhado pelo sistema.</p>
+    <ul class="dlist">
+      <li>Os links das <b>${S.vtrs.length} VTR(s)</b> param de funcionar: ninguém cadastra, edita, muda status ou envia produtividade.</li>
+      <li>A localização é encerrada em <b>${nGps} VTR(s)</b>; os celulares param de enviar a posição.</li>
+      <li>O código de acesso deixa de aceitar novos cadastros.</li>
+      ${cs.length ? `<li><label class="chk" style="min-height:0"><input type="checkbox" id="dcCv" checked> Revogar ${cs.length} convite(s) de acompanhamento ativo(s)</label></li>` : ""}
+    </ul>
+    <p class="tiny">A montagem, o texto do mapa da força e os relatórios ficam salvos e você continua vendo tudo. Para voltar a usar, toque em Aberto ou Fechado: os links e a localização são reativados.</p>
+    <div class="row mt2"><span class="sp"></span><button class="btn" data-x>Cancelar</button><button class="btn bad" id="dcOk">${ic("lock")} Desconectar todos</button></div>`);
+  $("#dcOk", sh).onclick = async () => {
+    const bt = $("#dcOk", sh); bt.disabled = true; bt.textContent = "Desconectando…";
+    try {
+      await S.api.saveServico({ id: s.id, estado: "encerrado", extras: { ...ex(s), desconectado_em: new Date().toISOString() } });
+      for (const v of S.vtrs.filter(v => !v.gps_off)) await S.api.saveViatura({ ...v, gps_off: true, id: v.id, servico_id: s.id });
+      if ($("#dcCv", sh) && $("#dcCv", sh).checked) for (const c of cs) await S.api.revogaConvite(c.id);
+      closeModal(); toast("Todos desconectados. Montagem concluída.", "ok"); carregaServico();
+    } catch (x) { toast(errMsg(x), "err"); bt.disabled = false; bt.textContent = "Desconectar todos"; }
+  };
 }
 
 function ex(s) { return (s && s.extras) || {}; }
@@ -5899,8 +6096,8 @@ setInterval(() => { $$("[data-since]").forEach(e => { const ts = e.dataset.since
   S.api.onAuth(async () => { S.sess = await S.api.session(); S.perfil = S.sess ? await S.api.meuPerfil() : null; atualizaUserBtn(); });
   // links curtos: ?c=CODIGO (guarnição) e ?t=TOKEN (minha VTR)
   const q = new URLSearchParams(location.search);
-  if (q.get("c") || q.get("t")) {
-    const h = q.get("t") ? "#/v/" + q.get("t") : "#/gu/" + up(q.get("c"));
+  if (q.get("c") || q.get("t") || q.get("o")) {
+    const h = q.get("o") ? "#/o/" + q.get("o") : q.get("t") ? "#/v/" + q.get("t") : "#/gu/" + up(q.get("c"));
     history.replaceState(null, "", location.pathname + h);
   }
   render();

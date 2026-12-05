@@ -673,3 +673,53 @@ begin
 end $$;
 revoke all on function public.pub_recupera(text, text, text) from public;
 grant execute on function public.pub_recupera(text, text, text) to anon, authenticated;
+
+
+-- ===================== convites para acompanhar o serviço (só leitura) =====================
+create table if not exists public.convites (
+  id            uuid primary key default gen_random_uuid(),
+  token         uuid not null unique default gen_random_uuid(),
+  servico_id    uuid not null references public.servicos(id) on delete cascade,
+  ci            text not null,
+  posto         text,
+  nome          text,
+  funcao        text,
+  telefone      text,
+  ver_telefones boolean not null default true,
+  ver_alvos     boolean not null default false,
+  expira_em     timestamptz not null,
+  revogado      boolean not null default false,
+  criado_por    text,
+  criado_em     timestamptz not null default now(),
+  ultimo_acesso timestamptz
+);
+create index if not exists convites_servico on public.convites(servico_id);
+alter table public.convites enable row level security;
+drop policy if exists convites_all on public.convites;
+create policy convites_all on public.convites for all using (public.is_staff()) with check (public.is_staff());
+
+create or replace function public.pub_convite(p_token uuid, p_ci text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare c public.convites; s public.servicos; vs jsonb; rs jsonb; sv jsonb;
+begin
+  select * into c from public.convites where token = p_token;
+  if not found then raise exception 'Convite inválido.'; end if;
+  if c.revogado then raise exception 'Convite revogado pelo comando.'; end if;
+  if c.expira_em < now() then raise exception 'Convite expirado.'; end if;
+  if regexp_replace(coalesce(p_ci, ''), '\D', '', 'g') <> regexp_replace(c.ci, '\D', '', 'g') then raise exception 'A CI não confere com a do convite.'; end if;
+  select * into s from public.servicos where id = c.servico_id;
+  update public.convites set ultimo_acesso = now() where id = c.id;
+  select coalesce(jsonb_agg(case when c.ver_telefones then to_jsonb(v) - 'token'
+      else (to_jsonb(v) - 'token') || jsonb_build_object('integrantes', (select coalesce(jsonb_agg(i - 'telefone'), '[]'::jsonb) from jsonb_array_elements(v.integrantes) i)) end
+      order by v.comando, v.opm, v.ordem, v.criado_em), '[]'::jsonb)
+    into vs from public.viaturas v where v.servico_id = s.id;
+  select coalesce(jsonb_agg(to_jsonb(r) order by r.criado_em desc), '[]'::jsonb) into rs from public.registros r where r.servico_id = s.id;
+  sv := (to_jsonb(s) - 'codigo') || jsonb_build_object('pontos', case when c.ver_alvos then s.pontos
+          else coalesce((select jsonb_agg(p) from jsonb_array_elements(s.pontos) p where p->>'tipo' <> 'alvo'), '[]'::jsonb) end);
+  if not c.ver_telefones then sv := sv - 'contatos'; end if;
+  return jsonb_build_object(
+    'convite', jsonb_build_object('posto', c.posto, 'nome', c.nome, 'funcao', c.funcao, 'expira_em', c.expira_em, 'ver_telefones', c.ver_telefones),
+    'servico', sv, 'viaturas', vs, 'registros', rs);
+end $$;
+revoke all on function public.pub_convite(uuid, text) from public;
+grant execute on function public.pub_convite(uuid, text) to anon, authenticated;
