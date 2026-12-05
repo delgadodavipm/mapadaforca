@@ -3474,7 +3474,6 @@ function formVtr(v, srv, staff) {
     <datalist id="dlMissao">${MISSOES.map(o => `<option value="${esc(o)}">`).join("")}</datalist>
   </div>
   <div class="card"><h3>${ic("users")} Guarnição <span class="sp"></span><span class="bd neu" id="nPm">${it.length} PM</span></h3>
-    <p class="tiny" style="margin-top:-6px">Digite a CI (Carteira de Identidade Militar): se ela já estiver no cadastro, o nome e o posto são preenchidos sozinhos. Indique a função de cada um: comandante, motorista ou patrulheiro. O telefone do comandante é obrigatório.</p>
     <div id="mems">${it.map(memRow).join("")}</div>
     <button type="button" class="btn blk mt" id="addMem">${ic("plus")} Adicionar policial</button>
   </div>
