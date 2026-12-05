@@ -3018,8 +3018,8 @@ const SV_CODIGOS = [
   ["SV/19", "Substituição da guarnição", "indisp"], ["SV/20", "Substituição da viatura PM", "indisp"], ["SV/21", "Troca de pneus", "indisp"],
   ["SV/22", "Recolhimento de viatura PM", "indisp"], ["SV/23", "Serviço da OPM", "indisp"], ["SV/24", "Averiguação", "ocupado"], ["SV/25", "Ronda", "livre"]
 ].map(([c, d, t]) => ({ c, d, t, m: t === "ocupado" ? "ocorr" : t === "indisp" ? "pausa" : "" }));
-/* até 2 códigos simultâneos (ex.: "SV/24 SV/25"); prevalece o mais restritivo */
-const MAX_CODS = 2;
+/* um código por vez (status antigos com dois códigos ainda são lidos; prevalece o mais restritivo) */
+const MAX_CODS = 1;
 function codsDe(st) { return String(st || "").trim().split(/[\s+,;]+/).filter(Boolean); }
 function codInfo(servico, c) {
   const cs = codsDe(c);
@@ -3940,7 +3940,7 @@ function sheetStatus(srv, v, who, done) {
   let sel = codsDe(v.status).slice(0, MAX_CODS);
   const sh = openModal(`<div class="sh"><h2>${esc(nomeVtr(v))} — status</h2><button class="ib" data-x>${ic("x")}</button></div>
     <div class="tiny" style="margin-bottom:4px"><b style="color:var(--ok)">Verde</b>: disponível (pode atender ocorrência) • <b style="color:var(--bad)">Vermelho</b>: empenhada • <b style="color:#3b5bdb">Azul</b>: indisponível</div>
-    <div class="tiny" id="selCods" style="margin-bottom:8px">${sel.length ? "Selecionado: " + sel.map(x => `${esc(x)} (${esc(codInfo1(srv, x).d)})`).join(" + ") : "Toque em até 2 códigos."}</div>
+    <div class="tiny" id="selCods" style="margin-bottom:8px">${sel.length ? "Selecionado: " + sel.map(x => `${esc(x)} (${esc(codInfo1(srv, x).d)})`).join(" + ") : "Toque no código do status atual."}</div>
     <div class="codes sv" id="cds">${cods.map(c => `<button type="button" class="code ${c.t || "neutro"} ${sel.includes(c.c) ? "on" : ""}" data-c="${esc(c.c)}"><b>${esc(c.c)}</b>${c.d ? `<small>${esc(c.d)}</small>` : ""}</button>`).join("")}</div>
     <label class="f mt2">QTH (local) / observação</label>
     <input id="stObs" class="up" maxlength="160" placeholder="Ex.: DESLOCANDO PARA DIP / ORLA" value="${esc(F(v.status_obs || ""))}">
@@ -3948,11 +3948,9 @@ function sheetStatus(srv, v, who, done) {
     <div class="row mt2"><button class="btn sp" data-x>Cancelar</button><button class="btn gold sp" id="stOk">${ic("check")} Confirmar</button></div>`);
   const escolhe = e => {
     const b = e.target.closest("[data-c]"); if (!b) return; const c = b.dataset.c;
-    if (sel.includes(c)) sel = sel.filter(x => x !== c);
-    else if (sel.length < MAX_CODS) sel = [...sel, c];
-    else sel = [sel[1], c];
+    sel = [c]; /* um status por vez: tocar em outro substitui o atual */
     $$(".code", sh).forEach(x => x.classList.toggle("on", sel.includes(x.dataset.c)));
-    const h = $("#selCods", sh); if (h) h.textContent = sel.length ? "Selecionado: " + sel.map(x => `${x} (${codInfo1(srv, x).d})`).join(" + ") : "Toque em até 2 códigos.";
+    const h = $("#selCods", sh); if (h) h.textContent = sel.length ? "Selecionado: " + sel.map(x => `${x} (${codInfo1(srv, x).d})`).join(" + ") : "Toque no código do status atual.";
   };
   $("#cds", sh).onclick = escolhe;
   $$(".chip", sh).forEach(ch => ch.onclick = () => { $("#stObs", sh).value = ch.dataset.s; });
