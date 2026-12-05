@@ -2701,6 +2701,16 @@ document.addEventListener("input", e => {
   } else n = v.replace(/\D/g, "");
   if (n !== v) { const p = el.selectionStart - (v.length - n.length); el.value = n; try { el.setSelectionRange(p, p); } catch {} }
 }, true);
+/* CI: busca automática enquanto digita (sem precisar sair do campo) */
+const tmCI = new WeakMap();
+document.addEventListener("input", e => {
+  const el = e.target; if (!(el instanceof HTMLInputElement) || el.dataset.num !== "ci") return;
+  clearTimeout(tmCI.get(el));
+  const n = el.value.replace(/\D/g, "").length;
+  if (n < 4) return;
+  tmCI.set(el, setTimeout(() => { if (el.dataset.ult !== el.value) { el.dataset.ult = el.value; el.dispatchEvent(new Event("change", { bubbles: true })); } }, n >= 5 ? 350 : 900));
+});
+document.addEventListener("change", e => { const el = e.target; if (el instanceof HTMLInputElement && el.dataset.num === "ci") { if (e.isTrusted && el.dataset.ult === el.value) e.stopImmediatePropagation(); else el.dataset.ult = el.value; } }, true);
 function maskTel(el) {
   let d = digits(el.value).slice(0, 11), o = d;
   if (d.length > 2) o = `(${d.slice(0, 2)}) ` + d.slice(2);
