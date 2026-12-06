@@ -2827,6 +2827,7 @@ function baseUrl() { return location.origin + location.pathname; }
 
 /* ============================== ÍCONES ============================== */
 const IC = {
+  send: '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
   camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
   car: '<path d="M5 17h14M6 17v2M18 17v2M4 13l2-6h12l2 6v4H4z"/><circle cx="7.5" cy="14" r=".6"/><circle cx="16.5" cy="14" r=".6"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -3270,7 +3271,7 @@ function apiSupabase(url, key) {
     async signOut() { await sb.auth.signOut(); },
     async meuPerfil() { const s = await this.session(); if (!s) return null; return chk(await sb.from("perfis").select("*").eq("id", s.id).maybeSingle()); },
     async listPerfis() { return chk(await sb.from("perfis").select("*").order("criado_em")); },
-    async setPapel(id, papel) { chk(await sb.from("perfis").update({ papel }).eq("id", id)); },
+    async setPapel(id, papel) { if (!isAdmin()) return this.setAcesso(id, { papel }); chk(await sb.from("perfis").update({ papel }).eq("id", id)); },
     async delPerfil(id) { chk(await sb.from("perfis").delete().eq("id", id)); },
     async listServicos() { return chk(await sb.from("servicos").select("*, viaturas(count)").order("data", { ascending: false }).order("criado_em", { ascending: false }).limit(60)).map(s => ({ ...s, nVtr: s.viaturas?.[0]?.count || 0 })); },
     async getServico(id) { return chk(await sb.from("servicos").select("*").eq("id", id).single()); },
@@ -3322,13 +3323,25 @@ function apiSupabase(url, key) {
     async delRegistro(id) { chk(await sb.from("registros").delete().eq("id", id)); },
     async lerServico(sid) { return chk(await sb.rpc("leitor_servico", { p_sid: sid })); },
     async leitorLista() { return chk(await sb.rpc("leitor_lista")); },
-    async setAcesso(id, o) { chk(await sb.from("perfis").update(o).eq("id", id)); },
+    async setAcesso(id, o) {
+      if (isAdmin()) return chk(await sb.from("perfis").update(o).eq("id", id));
+      const p = (await this.listPerfis()).find(x => x.id === id) || {};
+      chk(await sb.rpc("gestor_atualiza", { p_id: id, p_papel: o.papel || p.papel, p_unidade: o.unidade != null ? o.unidade : p.unidade, p_escopo: "escopo" in o ? o.escopo : p.escopo, p_perms: o.perms || p.perms || null }));
+    },
     async listConvAcesso() { return chk(await sb.from("convites_acesso").select("*").order("criado_em", { ascending: false })); },
     async saveConvAcesso(o) { return chk(await sb.from("convites_acesso").insert(o).select().single()); },
     async revogaConvAcesso(id) { return chk(await sb.from("convites_acesso").update({ revogado: true }).eq("id", id).select().single()); },
     async pubConvAcesso(t) { return chk(await sb.rpc("pub_convite_acesso", { p_token: t })); },
     async aceitaConvAcesso(t, ci) { return chk(await sb.rpc("aceita_convite_acesso", { p_token: t, p_ci: digits(ci) })); },
     async confirmaConvAcesso(id, ok) { return chk(await sb.rpc("confirma_convite_acesso", { p_id: id, p_ok: !!ok })); },
+    async getConfig() { const r = chk(await sb.from("app_config").select("chave,valor")); const o = {}; for (const x of r || []) o[x.chave] = x.valor; return o; },
+    async setConfig(k, v) { chk(await sb.from("app_config").upsert({ chave: k, valor: v, atualizado_em: now() })); },
+    async enviaRemessa(sid, payload, texto, modo) { return chk(await sb.rpc("envia_remessa", { p_servico: sid, p_payload: payload, p_texto: texto, p_modo: modo })); },
+    async listRemessas(destino, dIni, dFim) { return chk(await sb.from("remessas").select("*").eq("destino", destino).gte("data", dIni).lte("data", dFim).order("origem")); },
+    async minhaRemessa(sid) { return (chk(await sb.from("remessas").select("id,destino,enviado_nome,enviado_em,modo,envios").eq("servico_id", sid)) || [])[0] || null; },
+    async mfaEstado() { const a = chk(await sb.auth.mfa.getAuthenticatorAssuranceLevel()); const f = chk(await sb.auth.mfa.listFactors()); return { nivel: a.currentLevel, prox: a.nextLevel, totp: (f.totp || []).filter(x => x.status === "verified") }; },
+    async mfaInscreve() { const pend = (chk(await sb.auth.mfa.listFactors()).all || []).filter(x => x.status !== "verified"); for (const x of pend) await sb.auth.mfa.unenroll({ factorId: x.id }); return chk(await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "Mapa da Força " + Date.now() })); },
+    async mfaVerifica(fid, code) { chk(await sb.auth.mfa.challengeAndVerify({ factorId: fid, code })); },
     async listConvites(sid) { return chk(await sb.from("convites").select("*").eq("servico_id", sid).order("criado_em", { ascending: false })); },
     async saveConvite(o) { return chk(await sb.from("convites").insert(o).select().single()); },
     async revogaConvite(id) { return chk(await sb.from("convites").update({ revogado: true }).eq("id", id).select().single()); },
@@ -3515,6 +3528,14 @@ function apiDemo() {
     async pubConvAcesso(t) { const c = (D().conv_acesso || []).find(x => x.token === t); if (!c) err("Convite inválido."); if (c.revogado) err("Convite revogado pelo administrador."); if (c.usado_em) err("Este convite já foi utilizado. Entre com o e-mail e a senha cadastrados."); if (new Date(c.expira_em) < new Date()) err("Convite expirado. Peça um novo ao administrador."); return { posto: c.posto, nome: c.nome, papel: c.papel, expira_em: c.expira_em, telefone: c.telefone, email_dica: c.email ? c.email.slice(0, 2) + "•••@" + c.email.split("@")[1] : null }; },
     async aceitaConvAcesso(t, ci) { const d = D(); const c = (d.conv_acesso || []).find(x => x.token === t); if (!c || digits(ci) !== digits(c.ci)) err("A CI não confere com a do convite."); c.usado_em = now(); c.usado_email = "convidado@gmail.com"; c.usado_nome = "Conta de teste"; if (c.email) c.confirmado_em = now(); save(d); return c.email ? { ok: true } : { ok: true, aguardando: true }; },
     async confirmaConvAcesso(id, ok) { const d = D(); const c = (d.conv_acesso || []).find(x => x.id === id); if (!c) err("Convite não encontrado."); if (ok) c.confirmado_em = now(); else c.revogado = true; save(d); return { ok: true }; },
+    async getConfig() { return { ...(D().config || {}) }; },
+    async setConfig(k, v) { const d = D(); (d.config ||= {})[k] = v; save(d); },
+    async enviaRemessa(sid, payload, texto, modo) { const d = D(); const sv = (d.servicos || []).find(x => x.id === sid); const h = (sv && sv.extras && sv.extras.hier) || {}; if (!h.unidade || !h.superior) err("Defina a unidade e o nível superior na aba Envio."); d.remessas ||= []; let r = d.remessas.find(x => x.servico_id === sid && x.destino === h.superior); if (!r) { r = { id: uid(), servico_id: sid, envios: 0 }; d.remessas.push(r); } Object.assign(r, { data: sv.data, turno: sv.turno, nivel: h.nivel || "", origem: h.unidade, destino: h.superior, payload, texto, modo, enviado_nome: "Conta de teste", enviado_em: now(), envios: r.envios + 1 }); save(d); return r; },
+    async listRemessas(destino, dIni, dFim) { return (D().remessas || []).filter(r => r.destino === destino && r.data >= dIni && r.data <= dFim); },
+    async minhaRemessa(sid) { return (D().remessas || []).find(r => r.servico_id === sid) || null; },
+    async mfaEstado() { return { nivel: "aal2", prox: "aal2", totp: [{ id: "demo" }] }; },
+    async mfaInscreve() { err("Segundo fator só funciona na versão on-line."); },
+    async mfaVerifica() { },
     async listConvites(sid) { return (D().convites || []).filter(c => c.servico_id === sid).sort((a, b) => b.criado_em.localeCompare(a.criado_em)); },
     async saveConvite(o) { const d = D(); d.convites = d.convites || []; const c = { ver_telefones: true, ver_alvos: false, revogado: false, ...o, id: uid(), token: uid(), criado_em: now(), ultimo_acesso: null }; d.convites.push(c); save(d); return c; },
     async revogaConvite(id) { const d = D(); const c = (d.convites || []).find(x => x.id === id); if (c) { c.revogado = true; save(d); } return c; },
@@ -3547,6 +3568,8 @@ const S = {
   pub: null
 };
 const minhas = { get: () => LS.get("mf_minhas", []), add(x) { const l = this.get().filter(i => i.token !== x.token); l.unshift(x); LS.set("mf_minhas", l.slice(0, 20)); }, del(t) { LS.set("mf_minhas", this.get().filter(i => i.token !== t)); } };
+const isGestor = () => !!(S.perfil && S.perfil.papel === "comando" && (S.perfil.escopo || []).length && S.perfil.perms && S.perfil.perms.gerir_acessos);
+const podeAcessos = () => isAdmin() || isGestor();
 const isStaff = () => S.perfil && (S.perfil.papel === "admin" || (S.perfil.papel === "comando" && (!S.perfil.acesso_ate || new Date(S.perfil.acesso_ate) > new Date())));
 const isAdmin = () => S.perfil && S.perfil.papel === "admin";
 const autorAtual = () => (S.perfil && `${S.perfil.posto || ""} ${S.perfil.nome || ""}`.trim()) || "COMANDO";
@@ -3583,10 +3606,11 @@ async function render() {
       if (!S.sess) return telaLogin(app);
       if (!S.perfil) S.perfil = await S.api.meuPerfil();
       atualizaUserBtn();
+      if (S.perfil && S.perfil.papel !== "admin" && ["comando", "leitor"].includes(S.perfil.papel) && !S._mfaOk && !(await mfaPassa(app))) return;
       if (S.perfil && S.perfil.papel === "leitor" && (!S.perfil.acesso_ate || new Date(S.perfil.acesso_ate) > new Date())) return telaLeitorHome(app);
       if (!isStaff()) return telaPendente(app);
       if (r[1] === "s" && r[2]) return telaServico(app, r[2], r[3]);
-      if (r[1] === "usuarios" && isAdmin()) return telaUsuarios(app);
+      if (r[1] === "usuarios" && podeAcessos()) return telaUsuarios(app);
       return telaServicos(app);
     }
     telaInicio(app);
@@ -4101,11 +4125,15 @@ async function telaUsuarios(app) {
   const pend = ps.filter(p => p.papel === "pendente");
   const linha = p => `<div class="card"><div class="row"><span class="sp"><b>${esc(N(p.posto))} ${esc(N(p.nome))}</b>
       <div class="tiny">${p.matricula ? "CI " + esc(p.matricula) + " • " : ""}${p.telefone ? esc(fmtTel(p.telefone)) : ""}</div>
-      <div class="tiny">${esc(resumoPerms(p))}${p.servicos ? ` • ${p.servicos.length} serviço(s)` : ""}${p.acesso_ate ? ` • até ${esc(fmtValidade(p.acesso_ate))}${new Date(p.acesso_ate) < new Date() ? " (vencido)" : ""}` : ""}</div></span>
-      ${p.id === S.perfil.id ? `<span class="bd acc">VOCÊ</span>` : `<button class="btn sm" data-ax="${esc(p.id)}">${ic("shield", 14)} Permissões</button><select data-p="${esc(p.id)}" style="width:auto">${["pendente", "leitor", "comando", "admin", "bloqueado"].map(x => `<option value="${x}" ${x === p.papel ? "selected" : ""}>${up(x)}</option>`).join("")}</select>`}
+      <div class="tiny">${p.unidade ? esc(N(p.unidade)) + " • " : ""}${p.perms && p.perms.gerir_acessos && p.escopo ? `<b>Administra ${esc((p.escopo || []).join(", "))}</b> • ` : ""}${esc(resumoPerms(p))}${p.servicos ? ` • ${p.servicos.length} serviço(s)` : ""}${p.acesso_ate ? ` • até ${esc(fmtValidade(p.acesso_ate))}${new Date(p.acesso_ate) < new Date() ? " (vencido)" : ""}` : ""}</div></span>
+      ${p.id === S.perfil.id ? `<span class="bd acc">VOCÊ</span>` : `<button class="btn sm" data-ax="${esc(p.id)}">${ic("shield", 14)} Permissões</button><select data-p="${esc(p.id)}" style="width:auto">${["pendente", "leitor", "comando", ...(isAdmin() ? ["admin"] : []), "bloqueado"].map(x => `<option value="${x}" ${x === p.papel ? "selected" : ""}>${up(x)}</option>`).join("")}</select>`}
     </div></div>`;
   app.innerHTML = `<div class="wrap narrow"><div class="row mt"><a class="ib" href="#/cmd">${ic("back")}</a><h2 style="margin:0" class="sp">Acessos</h2></div>
     <p class="muted">Funções: <b>LEITOR</b> só acompanha; <b>COMANDO</b> opera conforme as permissões; <b>ADMIN</b> também libera acessos e apaga serviços; <b>BLOQUEADO</b> perde o acesso. Toque em Permissões para definir o que cada um pode fazer, quais serviços vê e até quando.</p>
+    ${isAdmin() ? `<div class="card"><h3>${ic("shield")} Configuração geral</h3>
+      <label class="chip"><input type="checkbox" id="cfMfa"> Segundo fator obrigatório (código do aplicativo autenticador) para todos, exceto o administrador geral</label>
+      <label class="chip mt"><input type="checkbox" id="cfEnv"> Envio automático da montagem ao nível superior (desmarcado: envia ao tocar em Enviar)</label>
+      <div class="tiny mt">Uma conta por CI: o sistema recusa liberar duas contas ativas com a mesma CI.</div></div>` : `<div class="alert mt">Você administra: <b>${esc((S.perfil.escopo || []).join(", "))}</b> e as unidades subordinadas.</div>`}
     <button class="btn gold blk" id="convAc">${ic("plus")} Convidar oficial</button>
     <h3 class="mt2" style="margin-bottom:0">Convites</h3><div id="cvLista">${htmlListaConvites(cvs)}</div>
     <h3 class="mt2" style="margin-bottom:0">Usuários</h3>
@@ -4128,6 +4156,10 @@ async function telaUsuarios(app) {
     } catch (x) { st("Erro: " + errMsg(x)); toast(errMsg(x), "err"); }
     e.target.value = "";
   };
+  if (isAdmin()) { S.api.getConfig().then(c => { S._cfg = c; const m = $("#cfMfa", app), e = $("#cfEnv", app); if (!m) return; m.checked = c.mfa === true; e.checked = c.envio_auto === true;
+      m.onchange = async () => { if (m.checked && !(await confirma("Ligar o segundo fator obrigatório? Cada usuário cadastrará o código no aplicativo autenticador (Google Authenticator, Microsoft Authenticator) no próximo acesso.", "Ligar"))) { m.checked = false; return; } try { await S.api.setConfig("mfa", m.checked); S._cfg.mfa = m.checked; toast(m.checked ? "Segundo fator obrigatório ligado." : "Segundo fator desligado.", "ok"); } catch (x) { m.checked = !m.checked; toast(errMsg(x), "err"); } };
+      e.onchange = async () => { try { await S.api.setConfig("envio_auto", e.checked); S._cfg.envio_auto = e.checked; toast(e.checked ? "Envio automático ligado." : "Envio somente ao tocar em Enviar.", "ok"); } catch (x) { e.checked = !e.checked; toast(errMsg(x), "err"); } };
+    }).catch(() => { }); }
   $("#convAc", app).onclick = () => telaConvitesAcesso(() => telaUsuarios(app), null, "acompanhar");
   ligaListaConvites($("#cvLista", app), cvs, () => telaUsuarios(app));
   $$("[data-ax]", app).forEach(b => b.onclick = () => editaAcesso(ps.find(x => x.id === b.dataset.ax), () => telaUsuarios(app)));
@@ -4143,7 +4175,7 @@ async function telaServicos(app) {
   const est = s => ({ aberto: `<span class="bd ok"><span class="dot pulse"></span>Aberto</span>`, fechado: `<span class="bd warn">${ic("lock", 12)} Fechado</span>`, encerrado: `<span class="bd neu">Encerrado</span>` }[s.estado]);
   app.innerHTML = `<div class="wrap">
     <div class="row mt"><h2 style="margin:0" class="sp">Serviços</h2>
-      ${isAdmin() ? `<a class="btn sm" href="#/cmd/usuarios">${ic("users")} Acessos</a>` : ""}
+      ${podeAcessos() ? `<a class="btn sm" href="#/cmd/usuarios">${ic("users")} Acessos</a>` : ""}
       <button class="btn pri sm" id="novo">${ic("plus")} Novo serviço</button></div>
     <div id="cfBan"></div>
     ${l.length ? (() => {
@@ -4172,7 +4204,7 @@ async function telaServicos(app) {
   };
   $("#novo").onclick = () => formServico(null, l[0]);
   aplicaPermsUI(app);
-  if (isAdmin()) S.api.listConvAcesso().then(cs => { const n = cs.filter(convAguarda).length, el = $("#cfBan", app); if (n && el) el.innerHTML = `<a class="alert warn mt" style="display:flex;text-decoration:none;color:inherit" href="#/cmd/usuarios">${ic("users", 16)}<span class="sp">${n === 1 ? "Um oficial usou o convite e aguarda" : n + " oficiais usaram o convite e aguardam"} a sua confirmação. Toque para conferir a conta.</span></a>`; }).catch(() => { });
+  if (podeAcessos()) S.api.listConvAcesso().then(cs => { const n = cs.filter(convAguarda).length, el = $("#cfBan", app); if (n && el) el.innerHTML = `<a class="alert warn mt" style="display:flex;text-decoration:none;color:inherit" href="#/cmd/usuarios">${ic("users", 16)}<span class="sp">${n === 1 ? "Um oficial usou o convite e aguarda" : n + " oficiais usaram o convite e aguardam"} a sua confirmação. Toque para conferir a conta.</span></a>`; }).catch(() => { });
 }
 
 /* --------- criar/editar serviço --------- */
@@ -4278,6 +4310,7 @@ async function carregaServico(silencioso) {
     S.srv = s; S.vtrs = vs; S.evs = evs; S.regs = regs;
   } catch (e) { if (!silencioso) throw e; return; }
   desenhaServico(silencioso);
+  envioAutomatico();
 }
 function desenhaServico(silencioso) {
   const app = $("#app"), s = S.srv;
@@ -4308,7 +4341,7 @@ function desenhaServico(silencioso) {
     </div>
     <div class="stats mt" id="stats"></div>
     <div class="tabs noprint" id="tabs">
-      ${[["rot", "check", "Roteiro"], ["vtr", "car", "Viaturas"], ["geo", "pin", "Mapa"], ["cart", "list", "Cartões"], ["oco", "alert", "Ocorrências"], ["prod", "chart", "Produtividade"], ["mapa", "wa", "Texto"], ["rel", "chart", "Relatório"], ["hist", "clock", "Histórico"], ["cfg", "cog", "Ajustes"]].map(([k, i, l]) => `<button data-t="${k}" class="${S.tab === k ? "on" : ""}">${ic(i)} ${l}</button>`).join("")}
+      ${[["rot", "check", "Roteiro"], ["vtr", "car", "Viaturas"], ["geo", "pin", "Mapa"], ["cart", "list", "Cartões"], ["oco", "alert", "Ocorrências"], ["prod", "chart", "Produtividade"], ["mapa", "wa", "Texto"], ["env", "send", "Envio"], ["rel", "chart", "Relatório"], ["hist", "clock", "Histórico"], ["cfg", "cog", "Ajustes"]].map(([k, i, l]) => `<button data-t="${k}" class="${S.tab === k ? "on" : ""}">${ic(i)} ${l}</button>`).join("")}
     </div>
     <div id="tabBody"></div>
   </div>
@@ -4318,7 +4351,7 @@ function desenhaServico(silencioso) {
   const link = baseUrl() + "?c=" + s.codigo;
   $("#cpCod").onclick = () => copiar(s.codigo);
   $("#qrCod").onclick = () => mostraQR(link, s);
-  $("#cvBtn").onclick = () => isAdmin() ? telaConvitesAcesso(null, s, "acompanhar") : toast("Somente o administrador convida oficiais.", "err");
+  $("#cvBtn").onclick = () => podeAcessos() ? telaConvitesAcesso(null, s, "acompanhar") : toast("Somente administradores convidam oficiais.", "err");
   const dT = $("#descTodos"); if (dT) dT.onclick = () => desconectarTodos();
   const mG = $("#modsGu"); if (mG) mG.onclick = () => telaModsGu();
   const aB = $("#autoBtn"); if (aB) aB.onclick = async () => {
@@ -4339,7 +4372,7 @@ function desenhaServico(silencioso) {
   };
   $("#tabs").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; S.tab = b.dataset.t; history.replaceState(null, "", "#/cmd/s/" + s.id + "/" + S.tab); desenhaServico(); };
   const fab = $("#fabAdd"); if (fab) fab.onclick = () => editarVtrStaff(null);
-  (({ rot: abaRot, vtr: abaVtr, geo: abaGeo, cart: abaCart, oco: abaOco, mapa: abaMapa, prod: abaProd, hist: abaHist, rel: abaRel, cfg: abaCfg })[S.tab] || abaRot)($("#tabBody"));
+  (({ rot: abaRot, vtr: abaVtr, geo: abaGeo, cart: abaCart, oco: abaOco, mapa: abaMapa, env: abaEnv, prod: abaProd, hist: abaHist, rel: abaRel, cfg: abaCfg })[S.tab] || abaRot)($("#tabBody"));
   aplicaPermsUI(app);
   if (silencioso) window.scrollTo(0, sy);
 }
@@ -6178,6 +6211,7 @@ async function telaConvitesAcesso(voltar, sAtual, preset) {
       <div class="grid g2 mt"><div><label class="f">E-mail da conta Google (opcional)</label><input name="email" type="email" placeholder="Se não souber, deixe em branco"></div>
         <div><label class="f">Telefone (WhatsApp)</label><input name="tel" type="tel" inputmode="tel" placeholder="(92) 9xxxx-xxxx"></div></div>
       <div id="caAx"><div class="spin"></div></div>
+      ${htmlEscopo({})}
       <label class="f mt">O link do convite vale por</label><select name="val"><option value="24">24 horas</option><option value="72" selected>3 dias</option><option value="168">7 dias</option></select>
       <button class="btn gold blk mt" id="caOk">${ic("wa")} Gerar convite e enviar pelo WhatsApp</button>
     </form>
@@ -6194,14 +6228,54 @@ async function telaConvitesAcesso(voltar, sAtual, preset) {
     const ci = digits(f.ci.value); if (ci.length < 4) return toast("Informe a CI.", "err");
     if (!f.posto.value.trim() || !f.nome.value.trim()) return toast("Informe posto e nome de guerra.", "err");
     const email = f.email.value.trim().toLowerCase() || null; if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast("O e-mail informado não é válido. Corrija ou deixe em branco.", "err");
-    let ax; try { ax = leAx(); } catch (x) { return toast(errMsg(x), "err"); }
+    let ax, es; try { ax = leAx(); es = leEscopo(sh); } catch (x) { return toast(errMsg(x), "err"); }
+    if (es.gerir) ax.perms = { ...(ax.perms || {}), gerir_acessos: true };
     const bt = $("#caOk", sh); bt.disabled = true;
     try {
-      const c = await S.api.saveConvAcesso({ ci, posto: up(f.posto.value), nome: up(f.nome.value), telefone: digits(f.tel.value), email, papel: ax.papel, perms: ax.perms, servicos: ax.servicos, acesso_ate: ax.acesso_ate, expira_em: new Date(Date.now() + (+f.val.value) * 3600000).toISOString(), criado_por: autorAtual() });
+      const c = await S.api.saveConvAcesso({ ci, posto: up(f.posto.value), nome: up(f.nome.value), telefone: digits(f.tel.value), email, papel: ax.papel, perms: ax.perms, servicos: ax.servicos, acesso_ate: ax.acesso_ate, unidade: es.unidade, escopo: es.escopo, expira_em: new Date(Date.now() + (+f.val.value) * 3600000).toISOString(), criado_por: autorAtual() });
       whats(textoConvAcesso(c), c.telefone); closeModal(); toast(typeof voltar === "function" ? "Convite gerado e enviado." : "Convite gerado e enviado. Acompanhe em Acessos.", "ok"); if (typeof voltar === "function") voltar();
     } catch (x) { toast(errMsg(x), "err"); }
     bt.disabled = false;
   };
+}
+/* segundo fator (TOTP): obrigatório quando o administrador geral liga */
+async function mfaPassa(app) {
+  try {
+    const c = S._cfg || (S._cfg = await S.api.getConfig());
+    if (c.mfa !== true) { S._mfaOk = true; return true; }
+    const m = await S.api.mfaEstado();
+    if (m.nivel === "aal2") { S._mfaOk = true; return true; }
+    if (m.totp.length) {
+      app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h2>${ic("shield")} Código de verificação</h2><p>Abra o aplicativo autenticador e digite o código de 6 dígitos do Mapa da Força.</p>
+        <input id="mfC" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="font-size:24px;text-align:center;letter-spacing:6px"><button class="btn gold blk mt" id="mfOk">Confirmar</button></div></div>`;
+      $("#mfOk", app).onclick = async () => { try { await S.api.mfaVerifica(m.totp[0].id, digits($("#mfC", app).value)); S._mfaOk = true; render(); } catch (x) { toast("Código inválido ou vencido. Tente o código atual.", "err"); } };
+      return false;
+    }
+    const e = await S.api.mfaInscreve();
+    app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h2>${ic("shield")} Ative o segundo fator</h2>
+      <p>O acesso exige um código do aplicativo autenticador (Google Authenticator ou Microsoft Authenticator). Leia o QR code com o aplicativo e digite o código gerado.</p>
+      <div style="background:#fff;padding:10px;border-radius:8px;width:max-content;margin:auto"><img alt="QR code do segundo fator" src="${e.totp.qr_code}" width="200" height="200"></div>
+      <div class="tiny mt">Sem câmera? Digite a chave no aplicativo: <b style="word-break:break-all">${esc(e.totp.secret)}</b></div>
+      <input id="mfC" class="mt" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="font-size:24px;text-align:center;letter-spacing:6px"><button class="btn gold blk mt" id="mfOk">Ativar e entrar</button></div></div>`;
+    $("#mfOk", app).onclick = async () => { try { await S.api.mfaVerifica(e.id, digits($("#mfC", app).value)); S._mfaOk = true; toast("Segundo fator ativado.", "ok"); render(); } catch (x) { toast("Código inválido. Confira o horário do celular e tente o código atual.", "err"); } };
+    return false;
+  } catch (x) { app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("alert")} Segundo fator</h3><p>${esc(errMsg(x))}</p></div></div>`; return false; }
+}
+/* unidade e escopo de administração (comandantes e P3) */
+function htmlEscopo(o) {
+  const es = (o.escopo || []).join(", "), meu = isAdmin() ? "" : ` Somente dentro de: ${esc((S.perfil.escopo || []).join(", "))}.`;
+  return `<details class="pg mt" ${o.escopo && o.escopo.length ? "open" : ""}><summary>Unidade e administração da unidade</summary><div class="grid mt">
+    <div><label class="f">Unidade do oficial</label><input id="esU" class="up" list="dlUnidE" value="${esc(o.unidade || (isAdmin() ? "" : (S.perfil.escopo || [])[0] || ""))}" placeholder="Ex.: CPA SUL, 24ª CICOM, ROCAM"></div>
+    <label class="chip"><input type="checkbox" id="esG" ${o.perms && o.perms.gerir_acessos ? "checked" : ""}> Administra acessos (comandante ou P3): convida, confirma, bloqueia e ajusta permissões</label>
+    <div><label class="f">Unidades que administra (separadas por vírgula)</label><input id="esE" class="up" list="dlUnidE" value="${esc(es)}" placeholder="Ex.: CPA SUL"><div class="tiny">Inclui automaticamente as subordinadas (cadeia definida na aba Envio dos serviços).${meu}</div></div>
+    <datalist id="dlUnidE">${[...new Set([...COMANDOS.filter(c => c !== "OUTRO"), "CPM", "CPE", "CPAmb", "CPI", "DCT", "SPM", ...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`)])].map(u => `<option value="${esc(u)}">`).join("")}</datalist></div></details>`;
+}
+function leEscopo(root) {
+  const u = up(($("#esU", root) || {}).value || "").trim(), g = !!($("#esG", root) || {}).checked;
+  const e = g ? up(($("#esE", root) || {}).value || "").split(",").map(x => x.trim()).filter(Boolean) : [];
+  if (g && !e.length) throw new Error("Informe as unidades que esta pessoa vai administrar.");
+  if (!isAdmin() && !u) throw new Error("Informe a unidade do oficial.");
+  return { unidade: u, escopo: e.length ? e : null, gerir: g };
 }
 /* lista de convites (tela Acessos) */
 function nomeConv(c) { return [N(c.posto || ""), N(c.nome || "")].filter(Boolean).join(" "); }
@@ -6365,9 +6439,9 @@ function ligaBlocoAcesso(root, o, sAtual, presetIni) {
 async function editaAcesso(p, depois) {
   const sh = openModal(`<div class="sh"><h2>Acesso de ${esc([p.posto, p.nome].filter(Boolean).join(" ") || "usuário")}</h2><button class="ib" data-x>${ic("x")}</button></div><div id="axB"><div class="spin"></div></div>
     <div class="row mt2"><button type="button" class="btn bad" id="axBloq">${ic("lock")} Bloquear</button><span class="sp"></span><button class="btn" data-x>Cancelar</button><button class="btn gold" id="axOk">${ic("check")} Salvar</button></div>`);
-  $("#axB", sh).innerHTML = await blocoAcesso(p, null);
+  $("#axB", sh).innerHTML = await blocoAcesso(p, null) + htmlEscopo(p);
   const le = ligaBlocoAcesso(sh, p, null);
-  $("#axOk", sh).onclick = async () => { try { await S.api.setAcesso(p.id, le()); toast("Acesso atualizado.", "ok"); closeModal(); depois && depois(); } catch (x) { toast(errMsg(x), "err"); } };
+  $("#axOk", sh).onclick = async () => { try { const o = le(), es = leEscopo(sh); o.perms = { ...(o.perms || {}) }; if (es.gerir) o.perms.gerir_acessos = true; else delete o.perms.gerir_acessos; o.unidade = es.unidade; o.escopo = es.escopo; await S.api.setAcesso(p.id, o); toast("Acesso atualizado.", "ok"); closeModal(); depois && depois(); } catch (x) { toast(errMsg(x), "err"); } };
   $("#axBloq", sh).onclick = async () => { if (!(await confirmaDentro(sh, "Bloquear o acesso desta pessoa?"))) return; try { await S.api.setAcesso(p.id, { papel: "bloqueado" }); toast("Acesso bloqueado.", "ok"); closeModal(); depois && depois(); } catch (x) { toast(errMsg(x), "err"); } };
 }
 /* tela inicial de quem só acompanha */
@@ -6705,7 +6779,7 @@ function textoConsolidado() {
     return B;
   };
   const Gt = gruposMapa(S.vtrs.filter(v => !/VISIBILIDADE/.test(up(v.modalidade)))), vvis = S.vtrs.filter(v => /VISIBILIDADE/.test(up(v.modalidade)));
-  if (AREAS_MAPA.some(a => Gt[a].length) || vvis.length) {
+  if (!S._resumo && (AREAS_MAPA.some(a => Gt[a].length) || vvis.length)) {
     L.push(linhaS, "", "*Guarnições e contatos*");
     for (const a of AREAS_MAPA) {
       if (!Gt[a].length) continue;
@@ -6724,6 +6798,82 @@ function textoConsolidado() {
   if (s.info) L.push(`*Observações:* ${F(s.info)}`);
   L.push(linhaS, "", `_${e.rodape || "Bom serviço a todos."}_`);
   return L.join("\n");
+}
+
+/* ===================== pirâmide: envio ao nível superior e mapa unificado ===================== */
+const NIVEIS = [["CICOM", "CICOM (SSA)"], ["CPA", "CPA (CPO/SA)"], ["UNIDADE", "Unidade/batalhão"], ["GRANDE", "Grande comando (CPM, CPE, CPAmb, CPI)"], ["SPM", "SPM"]];
+const SUP_PADRAO = { CICOM: "", CPA: "CPM", UNIDADE: "", GRANDE: "SPM", SPM: "" };
+function hier(s) { return ex(s).hier || {}; }
+function payloadServico() {
+  const lim = v => { const o = { ...v }; for (const k of ["token", "link_token", "chave", "lat", "lng", "pos_em", "precisao"]) delete o[k]; return o; };
+  const s = S.srv, rec = S._recebidas || [];
+  const vtrs = S.vtrs.map(lim), regs = S.regs.filter(r => ["falta", "atraso", "dispensa", "funcao", "nao_montada", "ssa"].includes(r.tipo)).map(r => ({ tipo: r.tipo, dados: r.dados }));
+  for (const r of rec) { const p = r.payload || {}; for (const v of p.vtrs || []) if (!vtrs.some(x => x.id === v.id)) vtrs.push(v); for (const g of p.regs || []) regs.push(g); }
+  return { srv: { operacao: s.operacao, data: s.data, turno: s.turno, horario: s.horario, unidade: hier(s).unidade || "" }, vtrs, regs, origens: [hier(s).unidade, ...rec.map(r => r.origem)].filter(Boolean) };
+}
+function comContexto(p, fn) { const bk = [S.vtrs, S.regs]; try { S.vtrs = p.vtrs; S.regs = p.regs; return fn(); } finally { [S.vtrs, S.regs] = bk; } }
+function textoUnificado(resumo) { const p = payloadServico(); S._resumo = !!resumo; try { return comContexto(p, textoConsolidado); } finally { S._resumo = false; } }
+async function carregaRecebidas() {
+  const h = hier(S.srv); if (!h.unidade) return (S._recebidas = []);
+  const d0 = new Date(S.srv.data + "T12:00"), f = n => { const x = new Date(d0); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  try { S._recebidas = (await S.api.listRemessas(h.unidade, f(-1), f(1))).filter(r => r.servico_id !== S.srv.id && r.data === S.srv.data); } catch { S._recebidas = []; }
+  return S._recebidas;
+}
+async function enviaSuperior(modo) {
+  const p = payloadServico(), txt = textoUnificado(false);
+  const r = await S.api.enviaRemessa(S.srv.id, p, txt, modo || "manual");
+  LS.set("mf_env_h_" + S.srv.id, hashTxt(JSON.stringify(p.vtrs) + JSON.stringify(p.regs)));
+  return r;
+}
+function hashTxt(t) { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return h; }
+async function envioAutomatico() {
+  try {
+    if (!S.srv || !isStaff() || S.srv.estado === "encerrado" && ex(S.srv).desconectado_em) return;
+    const h = hier(S.srv); if (!h.unidade || !h.superior) return;
+    S._cfg ||= await S.api.getConfig();
+    if (!(S._cfg.envio_auto === true || h.auto === true)) return;
+    if (Date.now() - (S._envAt || 0) < 60000) return;
+    await carregaRecebidas();
+    const p = payloadServico(), k = hashTxt(JSON.stringify(p.vtrs) + JSON.stringify(p.regs));
+    if (LS.get("mf_env_h_" + S.srv.id, 0) === k) return;
+    S._envAt = Date.now(); await enviaSuperior("auto");
+  } catch { }
+}
+async function abaEnv(body) {
+  const s = S.srv, h = hier(s), cfg = S._cfg || (S._cfg = await S.api.getConfig().catch(() => ({})));
+  const unidades = [...new Set([...COMANDOS.filter(c => c !== "OUTRO"), ...AREAS_MAPA.filter(a => a !== "OUTRAS"), "SPM", ...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`)])];
+  body.innerHTML = `<div class="card mt"><h3>Esta montagem na cadeia de comando</h3>
+    <div class="tiny">O SSA envia a montagem do CICOM ao CPO (SA) do CPA; o CPO unifica e envia ao SPM. No CPE e nos demais grandes comandos, o fluxo é o mesmo.</div>
+    <datalist id="dlUnid">${unidades.map(u => `<option value="${esc(u)}">`).join("")}</datalist>
+    <div class="grid g3 mt"><div><label class="f">Nível</label><select id="hN">${NIVEIS.map(([k, l]) => `<option value="${k}" ${h.nivel === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+      <div><label class="f">Unidade desta montagem</label><input id="hU" class="up" list="dlUnid" value="${esc(h.unidade || "")}" placeholder="Ex.: 24ª CICOM"></div>
+      <div><label class="f">Envia para</label><input id="hS" class="up" list="dlUnid" value="${esc(h.superior || "")}" placeholder="Ex.: CPA SUL"></div></div>
+    <label class="chip mt"><input type="checkbox" id="hA" ${h.auto ? "checked" : ""} ${cfg.envio_auto ? "disabled checked" : ""}> Enviar automaticamente a cada alteração${cfg.envio_auto ? " (definido pelo administrador geral)" : ""}</label>
+    <div class="row mt"><button class="btn" id="hSv">${ic("check")} Salvar</button><span class="sp"></span><button class="btn gold" id="hEnv" ${h.superior ? "" : "disabled"}>${ic("send")} Enviar ${h.superior ? "ao " + esc(N(h.superior)) : ""}</button></div>
+    <div class="tiny mt" id="hUlt"></div></div>
+  <div class="card mt" id="recBox"><div class="spin"></div></div>`;
+  $("#hN", body).onchange = e => { const sp = SUP_PADRAO[e.target.value]; if (sp && !$("#hS", body).value) $("#hS", body).value = sp; };
+  $("#hSv", body).onclick = async () => {
+    const n = { nivel: $("#hN", body).value, unidade: up($("#hU", body).value.trim()), superior: up($("#hS", body).value.trim()), auto: $("#hA", body).checked && !cfg.envio_auto };
+    if (!n.unidade) return toast("Informe a unidade desta montagem.", "err");
+    if (n.superior === n.unidade) return toast("A unidade superior deve ser diferente desta.", "err");
+    const extras = { ...ex(s), hier: n }; if (!n.auto) delete extras.hier.auto;
+    try { await S.api.saveServico({ id: s.id, extras }); toast("Cadeia de envio salva.", "ok"); await carregaServico(true); } catch (x) { toast(errMsg(x), "err"); }
+  };
+  $("#hEnv", body).onclick = async () => { try { await carregaRecebidas(); await enviaSuperior("manual"); toast("Enviado ao " + N(h.superior) + ".", "ok"); abaEnv(body); } catch (x) { toast(errMsg(x), "err"); } };
+  S.api.minhaRemessa(s.id).then(r => { const el = $("#hUlt", body); if (el) el.textContent = r ? `Último envio ao ${N(r.destino)}: ${fmtDataT(r.enviado_em.slice(0, 10))}, às ${hmin(hhmm(r.enviado_em))}, por ${r.enviado_nome || "—"} (${r.modo === "auto" ? "automático" : "manual"}; ${r.envios} envio${r.envios > 1 ? "s" : ""}).` : "Ainda não enviado."; }).catch(() => { });
+  const rec = await carregaRecebidas(), box = $("#recBox", body); if (!box) return;
+  const q = r => { const p = r.payload || {}; return { v: (p.vtrs || []).reduce((t, v) => t + (+v.qtd || 1), 0), pm: (p.vtrs || []).reduce((t, v) => t + (v.integrantes || []).length, 0) }; };
+  box.innerHTML = `<h3>Recebidas das unidades subordinadas</h3>
+    ${!h.unidade ? `<div class="tiny">Informe a unidade desta montagem para receber os envios das subordinadas.</div>` : !rec.length ? `<div class="tiny">Nenhum envio recebido para ${esc(N(h.unidade))} nesta data.</div>` :
+    rec.map(r => { const c = q(r); return `<div class="row" style="border-bottom:1px solid var(--line);padding:6px 0"><span class="sp"><b>${esc(N(r.origem))}</b><div class="tiny">${n2(c.v)} VTR, ${n2(c.pm)} PM · ${hmin(hhmm(r.enviado_em))}, ${esc(r.enviado_nome || "")} (${r.modo === "auto" ? "automático" : "manual"})</div></span><button class="btn sm" data-rv="${esc(r.id)}">Ver texto</button></div>`; }).join("")}
+    <div class="row mt"><select id="uM"><option value="1">Unificado resumido</option><option value="0">Unificado completo</option></select><span class="sp"></span><button class="btn sm" id="uCp">${ic("copy")} Copiar</button><button class="btn sm" id="uWa">${ic("wa")} WhatsApp</button></div>
+    <pre class="txt mt" id="uTx" style="white-space:pre-wrap;max-height:50vh;overflow:auto"></pre>`;
+  const gera = () => { $("#uTx", box).textContent = textoUnificado($("#uM", box).value === "1"); };
+  gera(); $("#uM", box).onchange = gera;
+  $("#uCp", box).onclick = () => copiar($("#uTx", box).textContent);
+  $("#uWa", box).onclick = () => whats($("#uTx", box).textContent);
+  box.onclick = e => { const b = e.target.closest("[data-rv]"); if (!b) return; const r = rec.find(x => x.id === b.dataset.rv); if (r) { $("#uTx", box).textContent = r.texto; } };
 }
 async function pdfMapa() {
   try {
