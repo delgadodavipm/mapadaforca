@@ -4113,11 +4113,30 @@ async function telaServicos(app) {
       ${isAdmin() ? `<a class="btn sm" href="#/cmd/usuarios">${ic("users")} Acessos</a>` : ""}
       <button class="btn pri sm" id="novo">${ic("plus")} Novo serviço</button></div>
     <div id="cfBan"></div>
-    ${l.length ? `<div class="board mt">${l.map(s => `<a class="vtr ${s.estado === "aberto" ? "livre" : s.estado === "fechado" ? "ocupado" : ""}" style="text-decoration:none;color:inherit" href="#/cmd/s/${esc(s.id)}">
+    ${l.length ? (() => {
+      const arq = x => !!(x.extras && x.extras.arquivado), dt = x => String(x.data || "") + String(x.criado_em || "");
+      const abertos = l.filter(x => x.estado === "aberto" && !arq(x)).sort((a, b) => dt(b).localeCompare(dt(a)));
+      const fechados = l.filter(x => x.estado !== "aberto" && !arq(x)).sort((a, b) => dt(a).localeCompare(dt(b)));
+      const arquivados = l.filter(arq).sort((a, b) => dt(a).localeCompare(dt(b)));
+      const card = s => `<a class="vtr ${s.estado === "aberto" ? "livre" : s.estado === "fechado" ? "ocupado" : ""}" style="text-decoration:none;color:inherit" href="#/cmd/s/${esc(s.id)}">
         <div class="hd"><span class="sp"><span class="pf" style="font-size:17px">${esc(N(up(s.operacao)))}</span><div class="opm">${esc(fmtDataT(s.data))}, ${esc(N(s.turno))}, ${esc(s.horario)}</div></span>${est(s)}</div>
-        <div class="meta"><span class="bd neu">${ic("car", 13)} ${s.nVtr} ${s.nVtr === 1 ? "viatura" : "viaturas"}</span><span class="bd acc">Código ${esc(s.codigo)}</span></div></a>`).join("")}</div>`
+        <div class="meta"><span class="bd neu">${ic("car", 13)} ${s.nVtr} ${s.nVtr === 1 ? "viatura" : "viaturas"}</span><span class="bd acc">Código ${esc(s.codigo)}</span></div>
+        ${s.estado !== "aberto" && podeUI("editar_servico") ? `<div class="row" style="gap:6px;margin-top:8px">${arq(s) ? `<button class="chip" data-sa="desarq" data-id="${esc(s.id)}">${ic("back", 13)} Desarquivar</button>` : `<button class="chip" data-sa="arq" data-id="${esc(s.id)}">${ic("lock", 13)} Arquivar</button>`}${isAdmin() ? `<button class="chip" data-sa="del" data-id="${esc(s.id)}" style="color:var(--bad)">${ic("x", 13)} Excluir</button>` : ""}</div>` : ""}</a>`;
+      return `${abertos.length ? `<div class="grp mt">Em aberto (${abertos.length})</div><div class="board">${abertos.map(card).join("")}</div>` : ""}
+        ${fechados.length ? `<div class="grp mt">Fechados e encerrados, do mais antigo ao mais recente (${fechados.length})</div><div class="board">${fechados.map(card).join("")}</div>` : ""}
+        ${arquivados.length ? `<details class="mt"><summary class="tiny" style="cursor:pointer">Arquivados (${arquivados.length})</summary><div class="board mt">${arquivados.map(card).join("")}</div></details>` : ""}`;
+    })()
       : `<div class="empty card mt">${ic("list")}<p>Nenhum serviço ainda.<br>Crie o primeiro para gerar o código de acesso das guarnições.</p></div>`}
   </div>`;
+  app.onclick = async e => {
+    const b = e.target.closest("[data-sa]"); if (!b) return; e.preventDefault(); e.stopPropagation();
+    const sv = l.find(x => x.id === b.dataset.id); if (!sv) return; const nome = `Operação ${N(up(sv.operacao))} de ${fmtDataT(sv.data)}`;
+    try {
+      if (b.dataset.sa === "del") { if (!(await confirma(`Excluir definitivamente a ${nome}, com ${sv.nVtr} viatura(s), registros e histórico? Não é possível desfazer. Para guardar, use Arquivar.`, "Excluir", true))) return; await S.api.delServico(sv.id); toast("Serviço excluído.", "ok"); }
+      else { const extras = { ...(sv.extras || {}) }; if (b.dataset.sa === "arq") extras.arquivado = true; else delete extras.arquivado; await S.api.saveServico({ id: sv.id, extras }); toast(b.dataset.sa === "arq" ? "Serviço arquivado." : "Serviço desarquivado.", "ok"); }
+      telaServicos(app);
+    } catch (x) { toast(errMsg(x), "err"); }
+  };
   $("#novo").onclick = () => formServico(null, l[0]);
   aplicaPermsUI(app);
   if (isAdmin()) S.api.listConvAcesso().then(cs => { const n = cs.filter(convAguarda).length, el = $("#cfBan", app); if (n && el) el.innerHTML = `<a class="alert warn mt" style="display:flex;text-decoration:none;color:inherit" href="#/cmd/usuarios">${ic("users", 16)}<span class="sp">${n === 1 ? "Um oficial usou o convite e aguarda" : n + " oficiais usaram o convite e aguardam"} a sua confirmação. Toque para conferir a conta.</span></a>`; }).catch(() => { });
