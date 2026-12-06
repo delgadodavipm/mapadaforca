@@ -3321,6 +3321,9 @@ function apiSupabase(url, key) {
       return chk(await sb.from("registros").insert({ servico_id: o.servico_id, tipo: o.tipo, dados: o.dados, autor: autorAtual() }).select().single());
     },
     async delRegistro(id) { chk(await sb.from("registros").delete().eq("id", id)); },
+    async frotaGet(t) { return chk(await sb.rpc("pub_frota_get", { p_token: t })); },
+    async frotaSalva(t, d) { return chk(await sb.rpc("pub_frota_salva", { p_token: t, p_dados: d })); },
+    async frotaDel(t, id) { return chk(await sb.rpc("pub_frota_del", { p_token: t, p_id: id })); },
     async lerServico(sid) { return chk(await sb.rpc("leitor_servico", { p_sid: sid })); },
     async leitorLista() { return chk(await sb.rpc("leitor_lista")); },
     async setAcesso(id, o) {
@@ -3519,6 +3522,9 @@ function apiDemo() {
       const r = { id: Date.now(), servico_id: o.servico_id, tipo: o.tipo, dados: o.dados, autor: "COMANDO", criado_em: now() }; d.registros.push(r); save(d); return r;
     },
     async delRegistro(id) { const d = D(); d.registros = (d.registros || []).filter(r => r.id !== id); save(d); },
+    async frotaGet(t) { const d = D(), sv = (d.servicos || []).find(x => x.extras && x.extras.frota_token === t); if (!sv) err("Link inválido ou serviço encerrado."); return { servico: { operacao: sv.operacao, data: sv.data, turno: sv.turno, horario: sv.horario, unidade: (sv.extras.hier || {}).unidade || "" }, frota: (d.registros || []).filter(r => r.servico_id === sv.id && r.tipo === "frota") }; },
+    async frotaSalva(t, x) { const d = D(), sv = (d.servicos || []).find(y => y.extras && y.extras.frota_token === t); if (!sv) err("Link inválido."); const pf = up(String(x.prefixo || "")).replace(/\s/g, ""); if (!pf) err("Informe o prefixo."); if (x.situacao === "indisp" && !x.motivo) err("Informe o motivo da indisponibilidade."); d.registros ||= []; const dd = { ...x, prefixo: pf, origem: "armeiro" }; const r = d.registros.find(y => y.servico_id === sv.id && y.tipo === "frota" && y.dados.prefixo === pf); if (r) r.dados = dd; else d.registros.push({ id: Date.now(), servico_id: sv.id, tipo: "frota", dados: dd, autor: "ARMEIRO", criado_em: now() }); save(d); return { ok: true }; },
+    async frotaDel(t, id) { const d = D(); d.registros = (d.registros || []).filter(r => !(r.id === id && r.tipo === "frota")); save(d); return { ok: true }; },
     async lerServico(sid) { const d = D(), s = d.servicos.find(x => x.id === sid); if (!s) err("Serviço não encontrado."); return { convite: { posto: "", nome: "MODO LOCAL", funcao: "", expira_em: null, ver_telefones: true }, servico: s, viaturas: d.viaturas.filter(v => v.servico_id === sid).map(v => { const x = { ...v }; delete x.token; return x; }), registros: (d.registros || []).filter(r => r.servico_id === sid) }; },
     async leitorLista() { return D().servicos.map(s => ({ id: s.id, operacao: s.operacao, data: s.data, turno: s.turno, horario: s.horario, estado: s.estado })); },
     async setAcesso(id, o) { const d = D(); const p = (d.perfis || []).find(x => x.id === id); if (p) { Object.assign(p, o); save(d); } },
@@ -3602,6 +3608,7 @@ async function render() {
     if (r[0] === "v") return telaMinhaVtr(app, r[1]);
     if (r[0] === "o") return telaObservador(app, r[1]);
     if (r[0] === "ac") return telaAceiteAcesso(app, r[1]);
+    if (r[0] === "fr") return telaFrotaPub(app, r[1]);
     if (r[0] === "cmd") {
       if (!S.sess) return telaLogin(app);
       if (!S.perfil) S.perfil = await S.api.meuPerfil();
@@ -4211,7 +4218,7 @@ async function telaServicos(app) {
 async function formServico(s, base) {
   const novo = !s;
   let modelos = [];
-  if (novo) { try { modelos = await S.api.listModelos(); } catch {} }
+  if (novo) { try { modelos = (await S.api.listModelos()).filter(m => !(m.dados && m.dados.equipe)); } catch {} }
   const deServico = x => x ? { operacao: x.operacao, turno: x.turno, horario: x.horario, pr: x.pr, cpa_resp: x.cpa_resp, coord: x.coord, cpo: x.cpo, setores: x.setores, codigos: x.codigos, previsto: x.previsto, roteiro: x.roteiro, pontos: x.pontos, contatos: x.contatos, extras: x.extras } : {};
   const fontes = novo ? [...modelos.map(m => ({ id: "m:" + m.id, nome: "Modelo: " + m.nome, dados: m.dados })), ...MODELOS_PADRAO, ...(base ? [{ id: "b", nome: "Copiar de: OP. " + up(base.operacao) + " " + fmtData(base.data), dados: deServico(base) }] : []), { id: "", nome: "Em branco", dados: {} }] : [];
   let fonte = fontes[0] || { dados: {} };
@@ -4219,6 +4226,7 @@ async function formServico(s, base) {
   const xv = k => esc(xb[k] != null ? xb[k] : (!s && fonte.dados[k] != null ? fonte.dados[k] : ""));
   const sh = openModal(`<div class="sh"><h2>${novo ? "Novo serviço" : "Dados do serviço"}</h2><button class="ib" data-x>${ic("x")}</button></div>
     <form id="fs" class="grid">
+      <div class="row"><label class="btn sm" style="cursor:pointer">${ic("camera")} Preencher pela OS ou escala (foto ou arquivo)<input type="file" id="osF" accept="image/*,application/pdf,.txt" hidden></label><span class="tiny sp" id="osSt">Lido no próprio aparelho. Confira e ajuste os campos depois.</span></div>
       ${novo && fontes.length > 1 ? `<div><label class="f">Criar a partir de</label><select name="fonte">${fontes.map(x => `<option value="${esc(x.id)}">${esc(N(x.nome))}</option>`).join("")}</select></div>` : ""}
       <div><label class="f">Operação *</label><input name="operacao" class="up" required value="${esc(b.operacao || "")}" placeholder="Ex.: SATURAÇÃO CENTRO"></div>
       <div class="grid g3"><div><label class="f">Data (início do turno) *</label><input name="data" type="date" required value="${esc(s ? s.data : hoje())}"></div>
@@ -4245,6 +4253,12 @@ async function formServico(s, base) {
       <datalist id="dlTurno"><option value="1º TURNO"><option value="2º TURNO"><option value="TURNO ÚNICO"></datalist>
       <button class="btn pri blk">${ic("check")} ${novo ? "Criar serviço" : "Salvar"}</button>
     </form>`);
+  { const osF = $("#osF", sh); if (osF) osF.onchange = async e => { const st = t => { $("#osSt", sh).textContent = t; }; const fl = e.target.files[0]; if (!fl) return;
+    try { const t = await lerDocumento(fl, st), o = parseOS(t), fm = $("#fs", sh), feitos = [];
+      for (const k of ["operacao", "data", "turno", "horario", "pr", "coord", "cmt_operacao", "cpo"]) if (o[k] && fm[k]) { fm[k].value = o[k]; feitos.push(k); }
+      if (o.setores && fm.setores) { fm.setores.value = o.setores.join("\n"); feitos.push("setores"); }
+      st(feitos.length ? `Preenchido: ${feitos.join(", ").replace("cmt_operacao", "comandante").replace("coord", "coordenador")}. Confira antes de salvar.` : "Não encontrei os dados do serviço no documento. Preencha manualmente.");
+    } catch (x) { st("Não foi possível ler: " + errMsg(x)); } e.target.value = ""; }; }
   const f = $("#fs", sh);
   const aplicaEscala = () => {
     const d = fonte.dados || {}; const dt = f.data.value; const info = [];
@@ -4341,7 +4355,7 @@ function desenhaServico(silencioso) {
     </div>
     <div class="stats mt" id="stats"></div>
     <div class="tabs noprint" id="tabs">
-      ${[["rot", "check", "Roteiro"], ["vtr", "car", "Viaturas"], ["geo", "pin", "Mapa"], ["cart", "list", "Cartões"], ["oco", "alert", "Ocorrências"], ["prod", "chart", "Produtividade"], ["mapa", "wa", "Texto"], ["env", "send", "Envio"], ["rel", "chart", "Relatório"], ["hist", "clock", "Histórico"], ["cfg", "cog", "Ajustes"]].map(([k, i, l]) => `<button data-t="${k}" class="${S.tab === k ? "on" : ""}">${ic(i)} ${l}</button>`).join("")}
+      ${[["rot", "check", "Roteiro"], ["vtr", "car", "Viaturas"], ["geo", "pin", "Mapa"], ["cart", "list", "Cartões"], ["oco", "alert", "Ocorrências"], ["prod", "chart", "Produtividade"], ["mapa", "wa", "Texto"], ["frota", "car", "Frota"], ["env", "send", "Envio"], ["rel", "chart", "Relatório"], ["hist", "clock", "Histórico"], ["cfg", "cog", "Ajustes"]].map(([k, i, l]) => `<button data-t="${k}" class="${S.tab === k ? "on" : ""}">${ic(i)} ${l}</button>`).join("")}
     </div>
     <div id="tabBody"></div>
   </div>
@@ -4372,7 +4386,7 @@ function desenhaServico(silencioso) {
   };
   $("#tabs").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; S.tab = b.dataset.t; history.replaceState(null, "", "#/cmd/s/" + s.id + "/" + S.tab); desenhaServico(); };
   const fab = $("#fabAdd"); if (fab) fab.onclick = () => editarVtrStaff(null);
-  (({ rot: abaRot, vtr: abaVtr, geo: abaGeo, cart: abaCart, oco: abaOco, mapa: abaMapa, env: abaEnv, prod: abaProd, hist: abaHist, rel: abaRel, cfg: abaCfg })[S.tab] || abaRot)($("#tabBody"));
+  (({ rot: abaRot, vtr: abaVtr, geo: abaGeo, cart: abaCart, oco: abaOco, mapa: abaMapa, env: abaEnv, frota: abaFrota, prod: abaProd, hist: abaHist, rel: abaRel, cfg: abaCfg })[S.tab] || abaRot)($("#tabBody"));
   aplicaPermsUI(app);
   if (silencioso) window.scrollTo(0, sy);
 }
@@ -4395,7 +4409,7 @@ function abaVtr(el) {
   const grupos = [...new Set(S.vtrs.map(v => v.comando || "SEM GRANDE COMANDO"))].sort();
   const rascV = RASC.lista().filter(r => r.id === "st_novo_" + S.srv.id || S.vtrs.some(v => r.id === "st_" + v.id));
   el.innerHTML = `${rascV.map(r => { const v = S.vtrs.find(x => r.id === "st_" + x.id); return `<div class="rasc">${ic("clock", 15)}<span class="sp">${v ? "Edição da " + esc(nomeVtr(v)) : "Cadastro de viatura"} em andamento, salvo às <b>${hmin(hhmm(new Date(r.em)))}</b>.</span><button class="btn sm gold" data-cont="${esc(v ? v.id : "")}">Continuar</button></div>`; }).join("")}${cardPrevisto()}${cardFaltas()}${cardFuncoes()}<div class="row noprint mt">
-      ${podeUI("editar_vtr") ? `<button class="btn" id="impCpe" title="Cole a relação enviada pelas unidades do CPE (WhatsApp) e adicione ao mapa">${ic("plus")} Importar VTRs (CPE e outras)</button>` : ""}
+      ${podeUI("editar_vtr") ? `<button class="btn" id="impCpe" title="Cole a relação enviada pelas unidades do CPE (WhatsApp) e adicione ao mapa">${ic("plus")} Importar VTRs (mensagem, foto ou arquivo)</button><button class="btn" id="eqUsa">${ic("users")} Equipes salvas</button>` : ""}
       ${S.vtrs.length ? `<button class="btn" id="distSet">${ic("pin")} Distribuir setores</button>` : ""}
       <input id="fq" placeholder="Buscar VTR, nome, CI, setor..." value="${esc(f.q)}" style="flex:2;min-width:180px">
       <select id="fg" style="flex:1;min-width:140px"><option value="">Todos os comandos</option>${grupos.map(g => `<option value="${esc(g)}" ${g === f.grupo ? "selected" : ""}>${esc(N(g))}</option>`).join("")}</select>
@@ -4439,6 +4453,7 @@ function abaVtr(el) {
   };
   const ds = $("#distSet", el); if (ds) ds.onclick = () => definirSetor(S.vtrs);
   const ic2 = $("#impCpe", el); if (ic2) ic2.onclick = () => importaCpe();
+  const eq = $("#eqUsa", el); if (eq) eq.onclick = () => telaEquipes();
   $$("[data-cont]", el).forEach(b => b.onclick = () => editarVtrStaff(b.dataset.cont ? S.vtrs.find(v => v.id === b.dataset.cont) : null));
 }
 /* ---- substituição de viatura: mantém o registro (guarnição, status, produtividade) e não altera o quantitativo ---- */
@@ -5592,7 +5607,7 @@ function abaCart(el) {
     el.innerHTML = `<div class="card cartVazio"><h3>${ic("list")} Cartões-programa</h3>
       <p style="margin-top:0">Cada cartão define o ponto, o perímetro de atuação e o quadro de horários de uma equipe. Ao designar a VTR, a guarnição passa a ver o próprio cartão no link, com o que fazer agora, contagem regressiva, aviso a cada mudança de atividade e o perímetro no mapa. Aqui você acompanha, em tempo real, se cada VTR está no seu ponto.</p>
       <div class="row" id="cMods"><button class="btn" id="cNovo">${ic("plus")} Criar cartão em branco</button></div></div>`;
-    S.api.listModelos().then(ms => {
+    S.api.listModelos().then(ms0 => { const ms = ms0.filter(m => !(m.dados && m.dados.equipe));
       const box = $("#cMods", el); if (!box) return;
       ms.filter(m => ((m.dados && m.dados.extras && m.dados.extras.cartoes) || []).length).forEach(m => {
         const b = document.createElement("button"); b.className = "btn gold"; const n = m.dados.extras.cartoes.length;
@@ -6676,10 +6691,11 @@ function parseCpe(txt) {
   });
 }
 function importaCpe() {
-  const sh = openModal(`<div class="sh"><h2>Importar VTRs enviadas por mensagem</h2><button class="ib" data-x>${ic("x")}</button></div>
+  const sh = openModal(`<div class="sh"><h2>Importar VTRs (mensagem, foto ou arquivo)</h2><button class="ib" data-x>${ic("x")}</button></div>
     <p class="tiny" style="margin-top:0">Para as unidades que enviam a relação por mensagem. Escolha a unidade, cole o texto recebido e confira antes de adicionar. Cada VTR começa com o prefixo; cada policial em uma linha, com posto/graduação, nome, CI e telefone.</p>
     <div class="grid"><div><label class="f">Grande comando</label><select id="icC"><option value="CPE">CPE – Comando de Policiamento Especializado</option><option value="BPAMB (AMBIENTAL)">CPAmb – Comando de Policiamento Ambiental</option>${COMANDOS.filter(c => !["CPE", "BPAMB (AMBIENTAL)", "OUTRO"].includes(c)).map(c => `<option value="${c}">${N(c)}</option>`).join("")}</select></div>
     <div><label class="f">Unidade</label><input id="icU" class="up" list="dlCpe" placeholder="Ex.: ROCAM"><datalist id="dlCpe">${UNID_CPE.map(u => `<option value="${u}">`).join("")}</datalist></div>
+    <div class="row"><label class="btn sm" style="cursor:pointer">${ic("camera")} Foto ou arquivo (escala, OS, relação)<input type="file" id="icF" accept="image/*,application/pdf,.txt" multiple hidden></label><span class="tiny sp" id="icFs">A leitura é feita no próprio aparelho; o documento não é enviado a terceiros.</span></div>
     <div><label class="f">Texto recebido</label><textarea id="icT" rows="9" placeholder="VTR 4016 – ROCAM COMANDO&#10;1º SGT QPPM COSTA 16000 (92) 99123-4567&#10;SD QPPM LIMA 26000 (92) 99123-0000"></textarea></div></div>
     <div id="icP" class="mt"></div>
     <div class="row mt2"><button class="btn gold sp" id="icOk" disabled>${ic("check")} Adicionar ao mapa</button></div>`);
@@ -6696,6 +6712,9 @@ function importaCpe() {
     $("#icOk", sh).disabled = lista.some(v => !v.prefixo || !v.integrantes.length);
   };
   $("#icT", sh).oninput = prev;
+  $("#icF", sh).onchange = async e => { const st = t => { $("#icFs", sh).textContent = t; };
+    for (const f of e.target.files) { try { const t = await lerDocumento(f, st); $("#icT", sh).value = ($("#icT", sh).value ? $("#icT", sh).value + "\n" : "") + t; prev(); st(`${f.name}: texto lido. Confira e corrija o que for preciso antes de adicionar.`); } catch (x) { st("Não foi possível ler " + f.name + ": " + errMsg(x)); } }
+    e.target.value = ""; };
   $("#icOk", sh).onclick = async () => {
     const u = up($("#icU", sh).value.trim()); if (!u) return toast("Informe a unidade.", "err");
     const dup = lista.filter(v => S.vtrs.some(x => limpaPrefixo(x.prefixo) === limpaPrefixo(v.prefixo)));
@@ -6793,6 +6812,7 @@ function textoConsolidado() {
     if (vvis.length) { L.push("", "_Op. Visibilidade_"); ordemVtrs(vvis).forEach(v => L.push("", ...blocoVtr(v))); }
   }
   const inc = tipo => { const r = S.regs.filter(x => x.tipo === tipo); return r.length ? r.map(x => `${dPM(x.dados)}${x.dados.opm ? ", " + N(x.dados.opm) : ""}${tipo === "atraso" && x.dados.atraso ? ", " + x.dados.atraso : ""}${tipo === "dispensa" && x.dados.obs ? ", " + F(x.dados.obs).toLocaleLowerCase("pt-BR") : ""}`).join("; ").replace(/ {2,}/g, " ") : "sem alteração"; };
+  L.push(...textoFrota(linhaS));
   L.push(linhaS, "", `*Faltas:* ${inc("falta")}`, `*Atrasos:* ${inc("atraso")}`, `*Dispensas:* ${inc("dispensa")}`);
   const nm = S.regs.filter(r => r.tipo === "nao_montada"); if (nm.length) L.push(`*VTR não montadas:* ${nm.map(r => `${r.dados.prefixo} (${F(r.dados.motivo).toLocaleLowerCase("pt-BR")})`).join("; ")}`);
   if (s.info) L.push(`*Observações:* ${F(s.info)}`);
@@ -6800,6 +6820,173 @@ function textoConsolidado() {
   return L.join("\n");
 }
 
+
+
+/* ===================== leitura de documentos (foto, PDF, texto) no próprio aparelho ===================== */
+async function lerDocumento(f, st) {
+  st = st || (() => { });
+  if (/^text\//.test(f.type) || /\.txt$/i.test(f.name)) return await f.text();
+  if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
+    st("Lendo o PDF...");
+    await carregaScript("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js");
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    const pdf = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise; const T = [];
+    for (let i = 1; i <= Math.min(pdf.numPages, 15); i++) {
+      const pg = await pdf.getPage(i);
+      const c = await pg.getTextContent(); let y = null, linha = [];
+      for (const it of c.items) { const yy = Math.round(it.transform[5]); if (y !== null && Math.abs(yy - y) > 3) { T.push(linha.join(" ")); linha = []; } y = yy; linha.push(it.str); }
+      T.push(linha.join(" "));
+      if (c.items.length < 5) { // página escaneada: reconhece a imagem
+        const vp = pg.getViewport({ scale: 2 }), cv = document.createElement("canvas"); cv.width = vp.width; cv.height = vp.height;
+        await pg.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise; T.push(await ocrImagem(cv, st, i));
+      }
+    }
+    return T.join("\n").replace(/[ \t]{2,}/g, " ");
+  }
+  if (/^image\//.test(f.type)) return await ocrImagem(f, st);
+  throw new Error("Formato não suportado. Use foto, PDF ou texto.");
+}
+async function ocrImagem(img, st, pag) {
+  st(`Reconhecendo o texto${pag ? " da página " + pag : " da foto"} (pode levar alguns segundos)...`);
+  await carregaScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
+  const r = await Tesseract.recognize(img, "por", { logger: m => { if (m.status === "recognizing text") st(`Reconhecendo o texto: ${Math.round(m.progress * 100)}%`); } });
+  return r.data.text;
+}
+/* dados do serviço a partir da ordem de serviço / escala */
+function parseOS(t) {
+  const T = up(t).replace(/\r/g, ""), o = {};
+  const d = T.match(/\b(\d{1,2})\s*[\/.]\s*(\d{1,2})\s*[\/.]\s*(\d{2,4})\b/); if (d) { const a = d[3].length === 2 ? "20" + d[3] : d[3]; o.data = `${a}-${d[2].padStart(2, "0")}-${d[1].padStart(2, "0")}`; }
+  const h = T.match(/\b(\d{1,2})\s*H\s*(\d{2})?\s*(?:MIN)?\s*(?:ÀS|AS|A|-|–)\s*(\d{1,2})\s*H\s*(\d{2})?/); if (h) o.horario = `${h[1].padStart(2, "0")}h${h[2] && h[2] !== "00" ? h[2] : ""} às ${h[3].padStart(2, "0")}h${h[4] && h[4] !== "00" ? h[4] : ""}`;
+  const tu = T.match(/\b([1-4])\s*[ºO°]\s*TURNO\b/); if (tu) o.turno = tu[1] + "º TURNO";
+  const lin = (re) => { const m = T.match(re); return m ? m[1].replace(/\s{2,}/g, " ").trim().replace(/[.;]$/, "") : ""; };
+  o.operacao = lin(/OPERA[CÇ][AÃ]O\s*[:\-–]?\s*([A-ZÀ-Ú0-9 ]{3,60})/).replace(/\b(DATA|DIA|HOR[AÁ]RIO)\b.*$/, "").trim();
+  o.pr = lin(/(?:PONTO DE REUNI[AÃ]O|\bPR\b)\s*[:\-–]\s*([^\n]{3,80})/);
+  o.coord = lin(/COORDENADOR[A-Z ]*\s*[:\-–]\s*([^\n]{3,80})/);
+  o.cmt_operacao = lin(/(?:COMANDANTE|CMT)\s+D[AO]\s+OPERA[CÇ][AÃ]O\s*[:\-–]\s*([^\n]{3,80})/);
+  o.cpo = lin(/\b(?:CPO|SUPERVISOR DE [AÁ]REA)\b\s*(?:\/\s*SA)?\s*[:\-–]\s*([^\n]{3,80})/);
+  const st = T.match(/SETORES?(?: DE ATUA[CÇ][AÃ]O)?\s*[:\-–]?\s*\n?([\s\S]{3,600}?)(?:\n\s*\n|$)/);
+  if (st) o.setores = st[1].split(/\n|;/).map(x => x.replace(/^[\s\d.)\-–•]+/, "").trim()).filter(x => x.length > 2 && x.length < 80).slice(0, 30);
+  for (const k of Object.keys(o)) if (!o[k] || (Array.isArray(o[k]) && !o[k].length)) delete o[k];
+  return o;
+}
+/* equipes de serviço salvas (repetem-se com poucas alterações) */
+async function telaEquipes() {
+  const ms = (await S.api.listModelos().catch(() => [])).filter(m => m.dados && m.dados.equipe);
+  const sh = openModal(`<div class="sh"><h2>Equipes salvas</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <p class="tiny" style="margin-top:0">Salve as viaturas e guarnições deste serviço como equipe. Nos próximos serviços, aplique a equipe e altere só o que mudou.</p>
+    <div class="row"><input id="eqN" class="up sp" placeholder="Nome da equipe (ex.: 24ª CICOM – ALFA)" value="${esc(hier(S.srv).unidade || "")}"><button class="btn gold" id="eqSv" ${S.vtrs.length ? "" : "disabled"}>${ic("check")} Salvar as ${n2(S.vtrs.length)} VTR deste serviço</button></div>
+    <div class="mt">${ms.length ? ms.map(m => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="sp"><b>${esc(N(m.nome.replace(/^EQUIPE:\s*/, "")))}</b><div class="tiny">${n2(m.dados.equipe.length)} VTR, ${n2(m.dados.equipe.reduce((t, v) => t + (v.integrantes || []).length, 0))} PM${m.atualizado_em ? " • atualizada em " + esc(fmtDataT(String(m.atualizado_em).slice(0, 10))) : ""}</div></span><button class="btn sm pri" data-eqa="${esc(m.id)}">Aplicar</button><button class="btn sm" data-eqs="${esc(m.id)}" title="Substituir pela equipe atual">Atualizar</button></div>`).join("") : `<p class="tiny">Nenhuma equipe salva ainda.</p>`}</div>`);
+  const snap = () => S.vtrs.map(v => ({ prefixo: v.prefixo, tipo: v.tipo, qtd: v.qtd, opm: v.opm, comando: v.comando, setor: v.setor, missao: v.missao, modalidade: v.modalidade, horario: v.horario, integrantes: (v.integrantes || []).map(i => ({ posto: i.posto, nome: i.nome, nome_completo: i.nome_completo, matricula: i.matricula, telefone: i.telefone, cmt: i.cmt, funcao: i.funcao })) }));
+  $("#eqSv", sh).onclick = async () => { const n = up($("#eqN", sh).value.trim()); if (!n) return toast("Dê um nome à equipe.", "err");
+    const ex0 = ms.find(m => up(m.nome) === "EQUIPE: " + n); if (ex0 && !(await confirmaDentro(sh, "Já existe uma equipe com esse nome. Substituir?"))) return;
+    try { await S.api.saveModelo({ id: ex0 && ex0.id, nome: "EQUIPE: " + n, dados: { equipe: snap(), unidade: hier(S.srv).unidade || "" } }); toast("Equipe salva.", "ok"); closeModal(); } catch (x) { toast(errMsg(x), "err"); } };
+  sh.onclick = async e => {
+    const a = e.target.closest("[data-eqa]"), u = e.target.closest("[data-eqs]");
+    if (u) { const m = ms.find(x => x.id === u.dataset.eqs); if (!(await confirmaDentro(sh, `Substituir a equipe ${N(m.nome.replace(/^EQUIPE:\s*/, ""))} pelas ${S.vtrs.length} VTR deste serviço?`))) return; try { await S.api.saveModelo({ id: m.id, nome: m.nome, dados: { ...m.dados, equipe: snap() } }); toast("Equipe atualizada.", "ok"); closeModal(); } catch (x) { toast(errMsg(x), "err"); } }
+    if (a) { const m = ms.find(x => x.id === a.dataset.eqa), eq = m.dados.equipe;
+      const nov = eq.filter(v => !S.vtrs.some(x => limpaPrefixo(x.prefixo) === limpaPrefixo(v.prefixo)));
+      if (!nov.length) return toast("Todas as VTRs dessa equipe já estão no serviço.", "err");
+      if (!(await confirmaDentro(sh, `Adicionar ${nov.length} VTR da equipe ${N(m.nome.replace(/^EQUIPE:\s*/, ""))}? Depois é só alterar o que mudou.${nov.length < eq.length ? ` (${eq.length - nov.length} já estão no serviço e ficam como estão.)` : ""}`))) return;
+      let ok = 0, er = []; for (const v of nov) { try { await S.api.saveViatura({ ...v, servico_id: S.srv.id, origem: "comando", obs: "" }); ok++; } catch (x) { er.push(v.prefixo + ": " + errMsg(x)); } }
+      closeModal(); toast(`${ok} VTR adicionada(s).${er.length ? " Não adicionadas: " + er.join("; ") : ""}`, er.length ? "err" : "ok"); carregaServico(true); }
+  };
+}
+/* ===================== disponibilidade da frota (armeiro, SSA, CPO/SA) ===================== */
+const MOTIVOS_FROTA = ["BAIXADA (OFICINA/MANUTENÇÃO)", "AGUARDANDO REVISÃO", "AVARIADA / ACIDENTADA", "SEM COMBUSTÍVEL", "SEM RÁDIO", "PNEU / BATERIA", "DOCUMENTAÇÃO", "SEM EFETIVO", "OUTRO"];
+const INFORMANTES = ["ARMEIRO (RESERVA DE ARMAMENTO)", "SSA", "CPO (SA)", "P4 / TRANSPORTE", "OUTRO"];
+function frotaRegs(regs) { const m = {}; for (const r of (regs || S.regs).filter(r => r.tipo === "frota")) { const k = limpaPrefixo(r.dados.prefixo || ""); if (!m[k] || String(r.atualizado_em || r.criado_em || "") >= String(m[k].atualizado_em || m[k].criado_em || "")) m[k] = r; } return Object.values(m).sort((a, b) => String(a.dados.prefixo).localeCompare(String(b.dados.prefixo), "pt", { numeric: true })); }
+function frotaResumo(regs, vtrs) {
+  const fr = frotaRegs(regs), mont = new Set((vtrs || S.vtrs).map(v => limpaPrefixo(v.prefixo || "")));
+  const disp = fr.filter(r => r.dados.situacao !== "indisp"), ind = fr.filter(r => r.dados.situacao === "indisp");
+  const dispNao = disp.filter(r => !mont.has(limpaPrefixo(r.dados.prefixo))), indMont = ind.filter(r => mont.has(limpaPrefixo(r.dados.prefixo)));
+  const porMot = {}; for (const r of ind) (porMot[r.dados.motivo || "SEM MOTIVO"] ||= []).push(r);
+  return { fr, disp, ind, dispNao, indMont, porMot, mont };
+}
+function textoFrota(linhaS) {
+  const R2 = frotaResumo(); if (!R2.fr.length) return [];
+  const L = [linhaS, "", "*Frota*", `Disponíveis: ${n2(R2.disp.length)}`, `Indisponíveis: ${n2(R2.ind.length)}`];
+  for (const [m, l] of Object.entries(R2.porMot)) L.push(`   ${N(m)}: ${l.map(r => r.dados.prefixo + (r.dados.unidade ? " (" + N(r.dados.unidade) + ")" : "")).join(", ")}`);
+  if (R2.dispNao.length) L.push(`Disponíveis e não montadas: ${R2.dispNao.map(r => r.dados.prefixo).join(", ")}`);
+  return L;
+}
+function abaFrota(body) {
+  const s = S.srv, R2 = frotaResumo(), tok = ex(s).frota_token, link = tok ? baseUrl() + "?f=" + tok : "";
+  const item = r => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="sp"><b>${esc(r.dados.prefixo)}</b> ${r.dados.situacao === "indisp" ? `<span class="bd bad">Indisponível</span>` : `<span class="bd ok">Disponível</span>`}${R2.mont.has(limpaPrefixo(r.dados.prefixo)) ? ` <span class="bd acc">Montada</span>` : ""}
+      <div class="tiny">${[r.dados.unidade && N(r.dados.unidade), r.dados.motivo && N(r.dados.motivo), r.dados.obs && F(r.dados.obs), r.dados.informante && "Informado por " + N(r.dados.informante)].filter(Boolean).map(esc).join(" • ")}</div></span>
+      <button class="ib" data-fe="${esc(r.id)}">${ic("edit")}</button><button class="ib" data-fd="${esc(r.id)}">${ic("x")}</button></div>`;
+  body.innerHTML = `<div class="stats mt"><div class="stat"><b>${n2(R2.disp.length)}</b><span>Disponíveis</span></div><div class="stat"><b>${n2(R2.ind.length)}</b><span>Indisponíveis</span></div><div class="stat"><b>${n2(R2.dispNao.length)}</b><span>Disponíveis não montadas</span></div></div>
+    ${R2.indMont.length ? `<div class="alert bad mt">Constam como indisponíveis, mas foram montadas: ${esc(R2.indMont.map(r => r.dados.prefixo).join(", "))}. Confira com o armeiro.</div>` : ""}
+    <div class="card mt"><div class="row"><h3 class="sp" style="margin:0">Viaturas informadas</h3><button class="btn sm" id="frLote">${ic("list")} Colar lista</button><button class="btn pri sm" id="frAdd">${ic("plus")} VTR</button></div>
+      ${R2.fr.length ? R2.fr.map(item).join("") : `<p class="tiny">Nenhuma viatura informada. O armeiro, o SSA ou o CPO (SA) informam quais VTRs estão disponíveis e quais não estão, com o motivo.</p>`}</div>
+    <div class="card mt"><h3>${ic("users")} Link do armeiro</h3><p class="tiny">O armeiro (reserva de armamento) informa a frota sem precisar de conta. O link só permite lançar a disponibilidade das VTRs deste serviço e para de funcionar quando o serviço é encerrado.</p>
+      <div class="row">${link ? `<button class="btn sm" id="frCp">${ic("copy")} Copiar link</button><button class="btn ok sm" id="frWa">${ic("wa")} Enviar ao armeiro</button><button class="btn sm" id="frNv">Gerar novo link</button>` : `<button class="btn gold sm" id="frNv">Gerar link do armeiro</button>`}</div></div>`;
+  $("#frAdd", body).onclick = () => formFrota(null);
+  $("#frLote", body).onclick = () => formFrotaLote();
+  const nv = $("#frNv", body); nv.onclick = async () => { if (tok && !(await confirma("Gerar novo link? O link anterior deixa de funcionar.", "Gerar"))) return; const extras = { ...ex(s), frota_token: uid().replace(/-/g, "").slice(0, 20) }; try { await S.api.saveServico({ id: s.id, extras }); toast("Link do armeiro gerado.", "ok"); await carregaServico(true); } catch (x) { toast(errMsg(x), "err"); } };
+  if (link) { $("#frCp", body).onclick = () => copiar(link); $("#frWa", body).onclick = () => whats(`*Disponibilidade da frota – ${N(up(s.operacao))}*\n${fmtDataT(s.data)}, ${N(s.turno)}\n\nInforme pelo link abaixo as viaturas disponíveis e as indisponíveis, com o motivo:\n${link}`); }
+  body.onclick = async e => {
+    const ed = e.target.closest("[data-fe]"), dl = e.target.closest("[data-fd]");
+    if (ed) formFrota(S.regs.find(r => String(r.id) === ed.dataset.fe));
+    if (dl) { if (!(await confirma("Remover esta viatura da lista da frota?", "Remover", true))) return; try { await S.api.delRegistro(S.regs.find(r => String(r.id) === dl.dataset.fd).id); carregaServico(true); } catch (x) { toast(errMsg(x), "err"); } }
+  };
+}
+function htmlFormFrota(d) {
+  return `<div class="grid g2"><div><label class="f">Prefixo *</label><input name="prefixo" class="up" required value="${esc(d.prefixo || "")}"></div>
+    <div><label class="f">Unidade</label><input name="unidade" class="up" value="${esc(d.unidade || "")}" placeholder="Ex.: 24ª CICOM"></div></div>
+    <div class="chips mt"><label class="chip"><input type="radio" name="situacao" value="disp" ${d.situacao !== "indisp" ? "checked" : ""}> Disponível</label><label class="chip"><input type="radio" name="situacao" value="indisp" ${d.situacao === "indisp" ? "checked" : ""}> Indisponível</label></div>
+    <div class="mt"><label class="f">Motivo (se indisponível)</label><input name="motivo" class="up" list="dlMotF" value="${esc(d.motivo || "")}"></div>
+    <div class="mt"><label class="f">Observação</label><input name="obs" class="up" value="${esc(d.obs || "")}" placeholder="Ex.: previsão de retorno, local da oficina"></div>
+    <div class="mt"><label class="f">Informado por</label><input name="informante" class="up" list="dlInfF" value="${esc(d.informante || "")}" placeholder="Ex.: ARMEIRO SD QPPM SILVA"></div>
+    <datalist id="dlMotF">${MOTIVOS_FROTA.map(m => `<option value="${m}">`).join("")}</datalist><datalist id="dlInfF">${INFORMANTES.map(m => `<option value="${m}">`).join("")}</datalist>`;
+}
+function leFormFrota(f) {
+  const d = { prefixo: limpaPrefixo(f.prefixo.value), unidade: up(f.unidade.value.trim()), situacao: f.situacao.value, motivo: up(f.motivo.value.trim()), obs: up(f.obs.value.trim()), informante: up(f.informante.value.trim()) };
+  if (!d.prefixo) throw new Error("Informe o prefixo.");
+  if (d.situacao === "indisp" && !d.motivo) throw new Error("Informe o motivo da indisponibilidade.");
+  if (d.situacao !== "indisp") d.motivo = "";
+  return d;
+}
+function formFrota(r) {
+  const sh = openModal(`<div class="sh"><h2>${r ? "Editar" : "Informar"} viatura</h2><button class="ib" data-x>${ic("x")}</button></div><form id="ff">${htmlFormFrota(r ? r.dados : { unidade: hier(S.srv).unidade || "" })}<button class="btn pri blk mt">${ic("check")} Salvar</button></form>`);
+  $("#ff", sh).onsubmit = async e => { e.preventDefault(); try { const d = leFormFrota(e.target); const ex0 = r || frotaRegs().find(x => limpaPrefixo(x.dados.prefixo) === d.prefixo); await S.api.saveRegistro({ id: ex0 && ex0.id, servico_id: S.srv.id, tipo: "frota", dados: { ...d, origem: "comando" } }); closeModal(); carregaServico(true); } catch (x) { toast(errMsg(x), "err"); } };
+}
+/* lista colada: "0123 disponível" / "0456 baixada oficina" / "0789 indisponível sem rádio" */
+function parseFrota(txt) {
+  const out = [];
+  for (const l0 of String(txt).split(/\n/)) {
+    const l = up(l0).replace(/[*_•\-–]/g, " ").trim(); const m = l.match(/(?:VTR|VIATURA|PREFIXO|MOTO)?\s*(\d{3,6}[A-Z]?)\b(.*)/); if (!m) continue;
+    let resto = m[2].replace(/^[\s:.,;=]+/, "").trim();
+    const disp = /^(DISPON[IÍ]VEL|OK|PRONTA|EM CONDI[CÇ][OÕ]ES|ATIVA)\b/.test(resto) && !/INDISPON/.test(resto);
+    let motivo = disp ? "" : resto.replace(/^(INDISPON[IÍ]VEL|N[AÃ]O DISPON[IÍ]VEL)\b[\s:.,;-]*/, "").trim();
+    if (!disp && /^BAIXADA$/.test(motivo)) motivo = "BAIXADA (OFICINA/MANUTENÇÃO)";
+    if (!disp && !motivo && !resto) continue;
+    out.push({ prefixo: m[1], situacao: disp ? "disp" : "indisp", motivo: disp ? "" : (motivo || "OUTRO") });
+  }
+  return out;
+}
+function formFrotaLote() {
+  const sh = openModal(`<div class="sh"><h2>Colar lista da frota</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <p class="tiny" style="margin-top:0">Uma viatura por linha, com o prefixo e a situação. Exemplos: "0123 disponível", "0456 baixada oficina", "0789 indisponível sem rádio".</p>
+    <textarea id="flT" rows="8"></textarea><div class="grid g2 mt"><div><label class="f">Unidade</label><input id="flU" class="up" value="${esc(hier(S.srv).unidade || "")}"></div><div><label class="f">Informado por</label><input id="flI" class="up" list="dlInfL"></div></div>
+    <datalist id="dlInfL">${INFORMANTES.map(m => `<option value="${m}">`).join("")}</datalist><div class="tiny mt" id="flP"></div><button class="btn pri blk mt" id="flOk">${ic("check")} Lançar</button>`);
+  const prev = () => { const l = parseFrota($("#flT", sh).value); $("#flP", sh).textContent = l.length ? l.map(x => `${x.prefixo}: ${x.situacao === "disp" ? "disponível" : "indisponível, " + x.motivo.toLocaleLowerCase("pt-BR")}`).join("; ") : "Nenhuma viatura reconhecida."; return l; };
+  $("#flT", sh).oninput = prev;
+  $("#flOk", sh).onclick = async () => { const l = prev(); if (!l.length) return toast("Nenhuma viatura reconhecida na lista.", "err");
+    try { for (const x of l) { const ex0 = frotaRegs().find(r => limpaPrefixo(r.dados.prefixo) === limpaPrefixo(x.prefixo)); await S.api.saveRegistro({ id: ex0 && ex0.id, servico_id: S.srv.id, tipo: "frota", dados: { ...x, prefixo: limpaPrefixo(x.prefixo), unidade: up($("#flU", sh).value.trim()), informante: up($("#flI", sh).value.trim()), obs: "", origem: "comando" } }); }
+      toast(`${l.length} viatura(s) lançada(s).`, "ok"); closeModal(); carregaServico(true); } catch (x) { toast(errMsg(x), "err"); } };
+}
+/* página do armeiro (sem conta, pelo link do serviço) */
+async function telaFrotaPub(app, tok) {
+  app.innerHTML = `<div class="spin"></div>`;
+  let d; try { d = await S.api.frotaGet(tok); } catch (e) { app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("lock")} Link indisponível</h3><p>${esc(errMsg(e))}</p></div></div>`; return; }
+  const sv = d.servico, fr = (d.frota || []).slice().sort((a, b) => String(a.dados.prefixo).localeCompare(String(b.dados.prefixo), "pt", { numeric: true }));
+  const nInf = LS.get("mf_armeiro", "");
+  app.innerHTML = `<div class="wrap narrow"><h2 class="mt">Disponibilidade da frota</h2><p class="tiny">${esc(N(up(sv.operacao)))} • ${esc(fmtDataT(sv.data))}, ${esc(N(sv.turno || ""))} ${esc(sv.horario || "")}${sv.unidade ? " • " + esc(N(sv.unidade)) : ""}</p>
+    <div class="card"><form id="fp">${htmlFormFrota({ unidade: sv.unidade || "", informante: nInf })}<button class="btn pri blk mt">${ic("check")} Salvar viatura</button></form></div>
+    <div class="card"><h3>Lançadas (${fr.length})</h3>${fr.length ? fr.map(r => `<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span class="sp"><b>${esc(r.dados.prefixo)}</b> ${r.dados.situacao === "indisp" ? `<span class="bd bad">Indisponível</span> <span class="tiny">${esc(N(r.dados.motivo || ""))}</span>` : `<span class="bd ok">Disponível</span>`}</span><button class="ib" data-pd="${esc(r.id)}">${ic("x")}</button></div>`).join("") : `<p class="tiny">Nenhuma viatura lançada ainda.</p>`}</div></div>`;
+  $("#fp", app).onsubmit = async e => { e.preventDefault(); try { const x = leFormFrota(e.target); LS.set("mf_armeiro", x.informante); await S.api.frotaSalva(tok, x); toast("Viatura " + x.prefixo + " salva.", "ok"); telaFrotaPub(app, tok); } catch (y) { toast(errMsg(y), "err"); } };
+  app.onclick = async e => { const b = e.target.closest("[data-pd]"); if (!b) return; if (!(await confirma("Remover esta viatura da lista?", "Remover", true))) return; try { await S.api.frotaDel(tok, +b.dataset.pd); telaFrotaPub(app, tok); } catch (y) { toast(errMsg(y), "err"); } };
+}
 /* ===================== pirâmide: envio ao nível superior e mapa unificado ===================== */
 const NIVEIS = [["CICOM", "CICOM (SSA)"], ["CPA", "CPA (CPO/SA)"], ["UNIDADE", "Unidade/batalhão"], ["GRANDE", "Grande comando (CPM, CPE, CPAmb, CPI)"], ["SPM", "SPM"]];
 const SUP_PADRAO = { CICOM: "", CPA: "CPM", UNIDADE: "", GRANDE: "SPM", SPM: "" };
@@ -6807,7 +6994,7 @@ function hier(s) { return ex(s).hier || {}; }
 function payloadServico() {
   const lim = v => { const o = { ...v }; for (const k of ["token", "link_token", "chave", "lat", "lng", "pos_em", "precisao"]) delete o[k]; return o; };
   const s = S.srv, rec = S._recebidas || [];
-  const vtrs = S.vtrs.map(lim), regs = S.regs.filter(r => ["falta", "atraso", "dispensa", "funcao", "nao_montada", "ssa"].includes(r.tipo)).map(r => ({ tipo: r.tipo, dados: r.dados }));
+  const vtrs = S.vtrs.map(lim), regs = S.regs.filter(r => ["falta", "atraso", "dispensa", "funcao", "nao_montada", "ssa", "frota"].includes(r.tipo)).map(r => ({ tipo: r.tipo, dados: r.dados }));
   for (const r of rec) { const p = r.payload || {}; for (const v of p.vtrs || []) if (!vtrs.some(x => x.id === v.id)) vtrs.push(v); for (const g of p.regs || []) regs.push(g); }
   return { srv: { operacao: s.operacao, data: s.data, turno: s.turno, horario: s.horario, unidade: hier(s).unidade || "" }, vtrs, regs, origens: [hier(s).unidade, ...rec.map(r => r.origem)].filter(Boolean) };
 }
@@ -7138,8 +7325,8 @@ setInterval(() => { $$("[data-since]").forEach(e => { const ts = e.dataset.since
     await aplicaConvitePendente(); }
   // links curtos: ?c=CODIGO (guarnição) e ?t=TOKEN (minha VTR)
   const q = new URLSearchParams(location.search);
-  if (q.get("c") || q.get("t") || q.get("o") || q.get("ac")) {
-    const h = q.get("ac") ? "#/ac/" + q.get("ac") : q.get("o") ? "#/o/" + q.get("o") : q.get("t") ? "#/v/" + q.get("t") : "#/gu/" + up(q.get("c"));
+  if (q.get("c") || q.get("t") || q.get("o") || q.get("ac") || q.get("f")) {
+    const h = q.get("f") ? "#/fr/" + q.get("f") : q.get("ac") ? "#/ac/" + q.get("ac") : q.get("o") ? "#/o/" + q.get("o") : q.get("t") ? "#/v/" + q.get("t") : "#/gu/" + up(q.get("c"));
     history.replaceState(null, "", location.pathname + h);
   }
   render();
