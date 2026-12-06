@@ -2895,6 +2895,8 @@ function rotFuncao(i) { return (FUNCOES_GU.find(f => f[0] === funcaoDe(i)) || FU
 function ehSeg(v) { return /SEG|EXTRA/.test(up(v.modalidade)); }
 function modRot(v) { return ehSeg(v) ? "SEG" : /VISIBILIDADE/.test(up(v.modalidade)) ? "Op. Visibilidade" : "Ordinário"; }
 const TIPOS = [["VTR", "Viatura"], ["MOTO", "Moto(s)"], ["A PÉ", "A pé"], ["OUTRO", "Outro"]];
+/* tipos que o serviço aceita (extras.tipos); sem configuração, todos */
+function tiposPerm(srv) { const t = srv && srv.extras && srv.extras.tipos; return Array.isArray(t) && t.length ? t : TIPOS.map(x => x[0]); }
 /* Disponível: pode atender ocorrência. Empenhada: em ocorrência, incursão, operação barreira, PRCV etc.
    Indisponível: sem condições de atender ocorrência (refeição, abastecimento, manutenção etc.) */
 const CATS = { livre: "Disponível", ocupado: "Empenhada", indisp: "Indisponível", neutro: "Informativo" };
@@ -3700,10 +3702,10 @@ function telaEnviado(app, token, srv, d) {
 /* --------- formulário de viatura (compartilhado PM / comando) --------- */
 function formVtr(v, srv, staff) {
   const it = (v.integrantes && v.integrantes.length) ? v.integrantes : [{ cmt: true, funcao: "cmt" }, { funcao: "mot" }];
-  const tipo = up(v.tipo || "VTR");
+  const tipo = up(v.tipo || tiposPerm(srv)[0] || "VTR");
   const setores = [...new Set([...((srv && srv.pontos) || []).filter(p => p.tipo === "setor").map(p => up(p.nome)), ...((srv && srv.setores) || [])])];
   return `<div class="card"><h3>${ic("car")} Viatura</h3>
-    <div class="seg" id="tipoSeg">${TIPOS.map(([k, l]) => `<button type="button" data-tipo="${k}" class="${k === tipo ? "on" : ""}">${l}</button>`).join("")}</div>
+    ${(() => { const ok = tiposPerm(srv), ts = TIPOS.filter(([k]) => ok.includes(k) || k === tipo); return ts.length > 1 ? `<div class="seg" id="tipoSeg">${ts.map(([k, l]) => `<button type="button" data-tipo="${k}" class="${k === tipo ? "on" : ""}">${l}</button>`).join("")}</div>` : `<div id="tipoSeg" class="hide"></div>`; })()}
     <input type="hidden" name="tipo" value="${esc(tipo)}">
     <div class="grid g2 mt">
       <div><label class="f" id="lbPf">${tipo === "MOTO" ? "Prefixo(s) das motos" : tipo === "A PÉ" ? "Identificação (ex.: PO 01)" : "Prefixo da viatura"} *</label>
@@ -4114,6 +4116,7 @@ async function formServico(s, base) {
         <div><label class="f">CPO / SA</label><input name="cpo" class="up" value="${esc(b.cpo || "")}"></div></div>
       <div id="escInfo" class="tiny"></div>
       <div><label class="f">Setores de atuação (um por linha)</label><textarea name="setores" class="up" rows="5" placeholder="ORLA DO CENTRO&#10;MERCADO ADOLPHO LISBOA">${esc((b.setores || []).join("\n"))}</textarea></div>
+      <div><label class="f">Tipos de policiamento permitidos neste serviço</label><div class="chips" id="tpPerm">${TIPOS.map(([k, l]) => `<label class="chip"><input type="checkbox" name="tp_perm" value="${k}" ${tiposPerm(s || { extras: xb }).includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div><div class="tiny">Os tipos desmarcados não aparecem no cadastro das VTRs.</div></div>
       <details class="pg"><summary>Cabeçalho e modelo dos textos (opcional)</summary><div class="grid mt">
         <div class="grid g2"><div><label class="f">Tipo de serviço</label><select name="x_tipo">${[["operacao", "Operação"], ["ordinario", "Serviço ordinário"], ["evento", "Evento / segurança"]].map(([v, l]) => `<option value="${v}" ${(xb.tipo || fonte.dados.tipo || "operacao") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
           <div><label class="f">Texto padrão</label><select name="x_estilo">${ESTILOS.slice(0, 4).map(([v, l]) => `<option value="${v}" ${(xb.estilo || fonte.dados.estilo || "lista") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
@@ -4165,6 +4168,7 @@ async function formServico(s, base) {
     const d = { operacao: up(f.operacao.value), data: f.data.value, turno: up(f.turno.value), horario: f.horario.value.trim(), pr: up(f.pr.value), cpa_resp: up(f.cpa_resp.value), coord: up(f.coord.value), cmt_operacao: up(f.cmt_operacao.value), cpo: up(f.cpo.value), setores: [...new Set(f.setores.value.split("\n").map(up).filter(Boolean))] };
     d.extras = { ...((s && s.extras) || (fonte.dados && fonte.dados.extras) || {}) };
     for (const k of ["tipo", "estilo", "cabecalho", "cmt_grande_rot", "cmt_grande", "cmt_opm_rot", "cmt_opm", "ssa", "tel_func", "rodape", "area", "gps_tol"]) { const v = f["x_" + k].value.trim(); if (v) d.extras[k] = ["cabecalho"].includes(k) ? up(v) : v; else delete d.extras[k]; }
+    { const tp = $$('[name="tp_perm"]:checked', f).map(x => x.value); if (!tp.length) return toast("Marque ao menos um tipo de policiamento.", "err"); if (tp.length === TIPOS.length) delete d.extras.tipos; else d.extras.tipos = tp; }
     if (s) d.id = s.id;
     else {
       const x = fonte.dados || {};
