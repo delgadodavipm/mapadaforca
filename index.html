@@ -2863,14 +2863,14 @@ const ic = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" f
 /* ============================== DOMÍNIO ============================== */
 /* posto/graduação + quadro, como aparecem nos BG 2026 (QOPM, QOAPM, QOSPM, QPEPM, QPPM, QPSPM) */
 const POSTOS = ["CEL QOPM", "TC QOPM", "TC QOSPM", "MAJ QOPM", "MAJ QOAPM", "MAJ QOSPM", "CAP QOPM", "CAP QOAPM", "CAP QOSPM", "1º TEN QOPM", "1º TEN QOAPM", "1º TEN QOSPM", "2º TEN QOPM", "2º TEN QOAPM", "2º TEN QOSPM", "ASP OF QPEPM", "AL OF QPEPM", "ST QPPM", "ST QPSPM", "1º SGT QPPM", "2º SGT QPPM", "3º SGT QPPM", "CB QPPM", "SD QPPM", "AL SD QPPM"];
-const COMANDOS = ["CPA NORTE", "CPA SUL", "CPA CENTRO-SUL", "CPA LESTE", "CPA OESTE", "CPA CENTRO-OESTE", "FORÇA TÁTICA", "CPE", "BPAMB (AMBIENTAL)", "BPTRAN", "CPM (SEDE)", "POLITUR", "CPI", "APM", "UADM", "CFAP", "HPM", "OUTRO"];
+const COMANDOS = ["CPA NORTE", "CPA SUL", "CPA CENTRO-SUL", "CPA LESTE", "CPA OESTE", "CPA CENTRO-OESTE", "FORÇA TÁTICA", "CPE", "BPAMB (AMBIENTAL)", "BPTRAN", "CPM (SEDE)", "POLITUR", "CPI", "DCT (APM/CFAP)", "UADM", "HPM", "OUTRO"];
 const OPMS = [...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`), "1º BPM / FORÇA TÁTICA", "1º BPCHQ (CHOQUE)", "2º BPCHQ / ROCAM", "BOPE", "CIPCÃES", "MARTE", "GRAER", "RPMON", "BPAMB (AMBIENTAL)", "BPTRAN", "BTL LESTE", "POLITUR"];
 /* funções de comando, da mais alta para a mais baixa (ordem hierárquica); depois as funções de execução */
 /* nomes conforme BG/BI, Manual de Doutrina Operacional (M-02) e a O. Op. nº 053 – P-3 CPA Sul (Saturação Centro) e BI do BPAmb/CPAmb 2026 */
 /* valor gravado = abreviação usada nos documentos; o nome por extenso aparece como dica na lista */
-const MISSOES_DESC = { "CGPO": "Coord. Geral de Policiamento Ostensivo", "SPM": "Supervisor de Policiamento Metropolitano", "COORD. DAS OPERAÇÕES": "Coordenador das Operações", "CMT DA OPERAÇÃO": "Comandante da Operação", "CPO": "Supervisor de Área / S.A. (CPA)", "COPAMB": "CPO da Ambiental", "ITAÚBA": "Supervisor da Ambiental", "SSA": "Supervisor de Subárea (CICOM)", "ROCAM COMANDO": "ROCAM Comando", "FORÇA COMANDO": "Força Tática – Força Comando", "VTR DE ÁREA": "VTR de Área" };
+const MISSOES_DESC = { "CGPO": "Coord. Geral de Policiamento Ostensivo", "SPM": "Supervisor de Policiamento Metropolitano", "COORD. DAS OPERAÇÕES": "Coordenador das Operações", "CMT DA OPERAÇÃO": "Comandante da Operação", "CPO": "Supervisor de Área / S.A. (CPA)", "COPAMB": "CPO da Ambiental", "ITAÚBA": "Supervisor da Ambiental", "SSA": "Supervisor de Subárea (CICOM)", "ROCAM COMANDO": "ROCAM Comando", "FORÇA COMANDO": "Força Tática – Força Comando", "VTR DE ÁREA": "VTR de Área", "RONDA ESCOLAR": "Patrulhamento e contato com as escolas (CICOM ou CPA)" };
 const MISSOES_CMD = ["CGPO", "SPM", "COORD. DAS OPERAÇÕES", "CMT DA OPERAÇÃO", "CPO", "COPAMB", "ITAÚBA", "SSA", "ROCAM COMANDO", "FORÇA COMANDO"];
-const MISSOES = [...MISSOES_CMD, "VTR DE ÁREA"];
+const MISSOES = [...MISSOES_CMD, "VTR DE ÁREA", "RONDA ESCOLAR"];
 function rankMissao(v) {
   const m = up(v.missao || v.funcao || "").replace(/\s+/g, " ").trim(); if (!m) return 99;
   const i = MISSOES_CMD.indexOf(m); if (i >= 0) return i;
@@ -2939,6 +2939,7 @@ function sugereComando(opm) {
   if (/CHOQUE|BPCHQ|ROCAM|RPMON|MONTAD|CIPC|C[ÃA]ES|CANIL|\bCOE\b|OPERA[ÇC][ÕO]ES ESPECIAIS|MARTE|GMAE|EXPLOSIV|GRAER|RADIOPATRULHAMENTO A[ÉE]REO|BOPE|\bCPE\b/.test(o)) return "CPE";
   if (/CICLOPATRULHA|\bRMP\b|MARIA DA PENHA|BPGDA|\bBPG\b|GUARDAS/.test(o)) return "CPM (SEDE)";
   if (/POLITUR|CPTUR/.test(o)) return "POLITUR";
+  if (/\bAPM\b|ACADEMIA|\bCFAP\b/.test(o)) return "DCT (APM/CFAP)";
   if (/AMBIENTAL|BPAMB|CPAMB/.test(o)) return "BPAMB (AMBIENTAL)";
   if (/BPTRAN/.test(o)) return "BPTRAN";
   if (/LESTE/.test(o)) return "CPA LESTE";
@@ -2968,7 +2969,7 @@ function limpaPrefixo(p) { return up(p).replace(/^(VTR|VIATURA|MT|MOTO)\s*[-:]?\
    N() nomes próprios, unidades e locais: iniciais maiúsculas, preposições minúsculas, siglas preservadas;
    F() frases: só a primeira letra maiúscula, mantendo siglas e nomes conhecidos. */
 const SIGLAS = new Set(("PM PMAM QOPM QOAPM QOSPM QOEPM QPPM QPEPM QPSPM QOPMAM CPA CPM CPE CPC CICOM CIOPS BO TCO GU OPM ADM SSA SA CPO PR VTR VTRS MT RP " +
-  "BPM BPCHOQUE BPCHQ BOPE GRAER BPAMB CPAMB BPRV BPTRAN CIPCÃES ROCAM RAIO FT CGPO SPM COPAMB APM CPAMB BPCHQ AIO EMG CPI TC DIP PRCV CNH CRLV CI SUB CPF RG GPS SOS UPA SAMU SEMULSP IML DP DIP DEIC DERFV DECA DEPCA CEPOL OP OPE " +
+  "BPM BPCHOQUE BPCHQ BOPE GRAER BPAMB CPAMB BPRV BPTRAN CIPCÃES ROCAM RAIO FT CGPO SPM COPAMB APM DCT CFAP CPAMB BPCHQ AIO EMG CPI TC DIP PRCV CNH CRLV CI SUB CPF RG GPS SOS UPA SAMU SEMULSP IML DP DIP DEIC DERFV DECA DEPCA CEPOL OP OPE " +
   "SSP SSPAM CIOPS SIOPS COPOM CTA DML HPS SPA ATR PCAM GCM BI BG BE BA NIP S/A II III IV VI VII VIII IX XI XII AV").split(" "));
 const POSTO_FMT = { CAP: "Cap", MAJ: "Maj", TC: "TC", CEL: "Cel", TEN: "Ten", SGT: "Sgt", CB: "Cb", SD: "Sd", ST: "Subten", SUBTEN: "Subten", ASP: "Asp", AL: "Al", CAD: "Cad", MAJOR: "Major", CORONEL: "Coronel", CAPITÃO: "Capitão", TENENTE: "Tenente", SARGENTO: "Sargento", CABO: "Cabo", SOLDADO: "Soldado" };
 const MINUSC = new Set("turno a à ao aos as às com da das de do dos e em na nas no nos o os ou para pela pelas pelo pelos por sem sob x".split(" "));
@@ -6583,9 +6584,9 @@ function importaCpe() {
 /* grandes comandos (BG 2026: CPM, CPI, CPE, CPAmb) e a quem pertence cada opção de "Grande comando".
    Subordinação conferida em BG/BI 2026: CPM/CPA, CPM/1º BPM (Força Tática), CPM/BPTRAN, POLITUR/CPM, CPM/SEDE; CPE/ROCAM, CPE/CHOQUE.
    O que não está confirmado fica em "Outras unidades" para o comando conferir. */
-const AREA_COMANDO = { "CPA NORTE": "CPM", "CPA SUL": "CPM", "CPA CENTRO-SUL": "CPM", "CPA LESTE": "CPM", "CPA OESTE": "CPM", "CPA CENTRO-OESTE": "CPM", "FORÇA TÁTICA": "CPM", "BPTRAN": "CPM", "POLITUR": "CPM", "CPM (SEDE)": "CPM", "CPI": "CPI", "CPE": "CPE", "BPAMB (AMBIENTAL)": "CPAmb", "CPAMB": "CPAmb" };
-const AREAS_MAPA = ["CPM", "CPE", "CPAmb", "CPI", "OUTRAS"];
-const AREA_EXT = { CPM: "Comando de Policiamento Metropolitano", CPE: "Comando de Policiamento Especializado", CPAmb: "Comando de Policiamento Ambiental", CPI: "Comando de Policiamento do Interior", OUTRAS: "Outras unidades" };
+const AREA_COMANDO = { "CPA NORTE": "CPM", "CPA SUL": "CPM", "CPA CENTRO-SUL": "CPM", "CPA LESTE": "CPM", "CPA OESTE": "CPM", "CPA CENTRO-OESTE": "CPM", "FORÇA TÁTICA": "CPM", "BPTRAN": "CPM", "POLITUR": "CPM", "CPM (SEDE)": "CPM", "CPI": "CPI", "DCT (APM/CFAP)": "DCT", "APM": "DCT", "CFAP": "DCT", "CPE": "CPE", "BPAMB (AMBIENTAL)": "CPAmb", "CPAMB": "CPAmb" };
+const AREAS_MAPA = ["CPM", "CPE", "CPAmb", "CPI", "DCT", "OUTRAS"];
+const AREA_EXT = { CPM: "Comando de Policiamento Metropolitano", CPE: "Comando de Policiamento Especializado", CPAmb: "Comando de Policiamento Ambiental", CPI: "Comando de Policiamento do Interior", DCT: "Diretoria de Capacitação e Treinamento", OUTRAS: "Outras unidades" };
 function grupoMapa(v) {
   const o = up(v.opm || ""), c = up(v.comando || "") || sugereComando(o), area = AREA_COMANDO[c] || (/^CPI\b/.test(c) ? "CPI" : "OUTRAS");
   if (/^CPA\b/.test(c)) {
