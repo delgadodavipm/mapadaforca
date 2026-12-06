@@ -2897,12 +2897,12 @@ function modRot(v) { return ehSeg(v) ? "SEG" : /VISIBILIDADE/.test(up(v.modalida
 const TIPOS = [["VTR", "Viatura"], ["MOTO", "Moto(s)"], ["A PÉ", "A pé"], ["OUTRO", "Outro"]];
 /* funções da guarnição que o comando libera por serviço (extras.mods); sem configuração, todas liberadas.
    Cadastro da VTR (mapa da força) e produtividade ficam sempre disponíveis. */
-const MODS_GU = [["status", "Status / destino pela guarnição"], ["gps", "Localização (GPS) para o comando"], ["cartoes", "Cartões-programa e avisos de horário"], ["mapa", "Mapa da área do serviço"]];
+const MODS_GU = [["status", "Status / destino pela guarnição"], ["gps", "Localização (GPS) para o comando"], ["cartoes", "Cartões-programa e avisos de horário"], ["mapa", "Mapa da área do serviço"], ["autofill", "Preenchimento automático (nome e posto pela CI)"]];
 function modOn(srv, k) { const m = srv && srv.extras && srv.extras.mods; return !(m && m[k] === false); }
 function telaModsGu() {
   const s = S.srv, m = { ...((s.extras || {}).mods || {}) };
   const sh = openModal(`<div class="sh"><h2>Funções da guarnição</h2><button class="ib" data-x>${ic("x")}</button></div>
-    <p class="tiny" style="margin-top:0">O cadastro da VTR (mapa da força) e a produtividade ficam sempre liberados. Marque o que mais a guarnição pode usar neste serviço. A mudança vale na hora e pode ser feita a qualquer momento da operação.</p>
+    <p class="tiny" style="margin-top:0">O cadastro da VTR (mapa da força) e a produtividade ficam sempre liberados. Marque o que mais pode ser usado neste serviço. O preenchimento automático vale também para o cadastro feito pelo comando. A mudança vale na hora e pode ser feita a qualquer momento da operação.</p>
     <div class="grid">${MODS_GU.map(([k, l]) => `<label class="chk"><input type="checkbox" data-md="${k}" ${m[k] === false ? "" : "checked"}> ${l}</label>`).join("")}</div>
     <div class="row mt2"><button class="btn sp" id="mdSo">Só mapa da força e produtividade</button><button class="btn gold sp" id="mdOk">${ic("check")} Salvar</button></div>`);
   $("#mdSo", sh).onclick = () => $$("[data-md]", sh).forEach(x => x.checked = false);
@@ -3813,7 +3813,7 @@ function ligaFormVtr(form, srv, opt) {
     clearTimeout(tmB);
     tmB = setTimeout(async () => {
       const q = inp.value.trim();
-      if (q.length < 4) { box.innerHTML = ""; return; }
+      if (q.length < 4 || !modOn(srv, "autofill")) { box.innerHTML = ""; return; }
       try {
         const l = await S.api.buscaNome(opt.publico ? opt.codigo : null, q) || [];
         box.innerHTML = l.length ? l.map(p => `<button type="button" data-n="${esc(N(p.nome))}" data-p="${esc(N(p.posto))}" data-ci="${esc(p.ci || "")}" data-g="${esc(p.nome_guerra || "")}" data-o="${esc(p.lotacao || "")}">${esc(N(p.nome))}<small>${esc(N(p.posto))}${p.ci ? " • CI " + esc(p.ci) : ""}${p.lotacao ? " • " + esc(N(p.lotacao)) : ""}</small></button>`).join("") : `<div class="tiny">Nenhum PM ativo encontrado com esse nome.</div>`;
@@ -3848,6 +3848,7 @@ function ligaFormVtr(form, srv, opt) {
     const trocou = (el.dataset.prev || "") !== m; el.dataset.prev = m; if (m.length < 3) return;
     const dup = $$('[data-k="matricula"]', form).filter(x => x !== el && digits(x.value) === m);
     if (dup.length) toast("Essa CI já está nesta guarnição.", "err");
+    if (!modOn(srv, "autofill")) return;
     try {
       const p = opt.publico ? await S.api.pubLookup(opt.codigo, m) : await S.api.staffLookup(m);
       const lk = $(".lk", row);
@@ -4241,7 +4242,7 @@ function desenhaServico(silencioso) {
         <button data-e="aberto" class="aberto ${s.estado === "aberto" ? "on" : ""}">${ic("unlock", 15)} Aberto</button>
         <button data-e="fechado" class="fechado ${s.estado === "fechado" ? "on" : ""}">${ic("lock", 15)} Fechado</button>
         <button data-e="encerrado" class="encerrado ${s.estado === "encerrado" ? "on" : ""}">Encerrado</button></div>
-      <div class="row mt" style="gap:8px;align-items:flex-start"><div class="tiny sp" id="estTxt">${s.estado === "encerrado" && ex(s).desconectado_em ? `Todos desconectados às ${hmin(hhmm(ex(s).desconectado_em))} (fim da montagem). Links das guarnições, localização e convites desligados. Para voltar a usar, toque em Aberto ou Fechado.` : { aberto: "As guarnições podem cadastrar e corrigir as VTRs pelo código.", fechado: "Cadastro fechado. As guarnições só atualizam status. Edição só pelo comando.", encerrado: "Serviço encerrado: ninguém altera status pelo link. Somente leitura para as guarnições." }[s.estado]}</div>${s.estado !== "encerrado" ? `<button class="btn sm" id="modsGu" title="Escolha o que a guarnição pode usar neste serviço">${ic("lock", 14)} Funções da guarnição${ex(s).mods ? " (restritas)" : ""}</button>` : ""}${s.estado !== "encerrado" ? `<button class="btn sm bad" id="descTodos" title="Encerra os links das guarnições, a localização e os convites">${ic("lock", 14)} Desconectar todos</button>` : ""}</div>
+      <div class="row mt" style="gap:8px;align-items:flex-start"><div class="tiny sp" id="estTxt">${s.estado === "encerrado" && ex(s).desconectado_em ? `Todos desconectados às ${hmin(hhmm(ex(s).desconectado_em))} (fim da montagem). Links das guarnições, localização e convites desligados. Para voltar a usar, toque em Aberto ou Fechado.` : { aberto: "As guarnições podem cadastrar e corrigir as VTRs pelo código.", fechado: "Cadastro fechado. As guarnições só atualizam status. Edição só pelo comando.", encerrado: "Serviço encerrado: ninguém altera status pelo link. Somente leitura para as guarnições." }[s.estado]}</div>${s.estado !== "encerrado" ? `<button class="btn sm${modOn(s, "autofill") ? "" : " bad"}" id="autoBtn" title="Preenchimento de nome e posto pela CI ou nome">${ic(modOn(s, "autofill") ? "check" : "x", 14)} Preenchimento automático: ${modOn(s, "autofill") ? "ligado" : "desligado"}</button>` : ""}${s.estado !== "encerrado" ? `<button class="btn sm" id="modsGu" title="Escolha o que a guarnição pode usar neste serviço">${ic("lock", 14)} Funções da guarnição${ex(s).mods ? " (restritas)" : ""}</button>` : ""}${s.estado !== "encerrado" ? `<button class="btn sm bad" id="descTodos" title="Encerra os links das guarnições, a localização e os convites">${ic("lock", 14)} Desconectar todos</button>` : ""}</div>
     </div>
     <div class="stats mt" id="stats"></div>
     <div class="tabs noprint" id="tabs">
@@ -4258,6 +4259,12 @@ function desenhaServico(silencioso) {
   $("#cvBtn").onclick = () => isAdmin() ? telaConvitesAcesso(null, s, "acompanhar") : toast("Somente o administrador convida oficiais.", "err");
   const dT = $("#descTodos"); if (dT) dT.onclick = () => desconectarTodos();
   const mG = $("#modsGu"); if (mG) mG.onclick = () => telaModsGu();
+  const aB = $("#autoBtn"); if (aB) aB.onclick = async () => {
+    const lig = modOn(S.srv, "autofill"), extras = { ...ex(S.srv) }, mods = { ...(extras.mods || {}) };
+    if (lig) mods.autofill = false; else delete mods.autofill;
+    if (Object.keys(mods).length) extras.mods = mods; else delete extras.mods;
+    try { await S.api.saveServico({ id: S.srv.id, extras }); toast(lig ? "Preenchimento automático desligado: nome e posto serão digitados." : "Preenchimento automático ligado.", "ok"); carregaServico(true); } catch (x) { toast(errMsg(x), "err"); }
+  };
   $("#shCod").onclick = () => whats(`🚨 *OPERAÇÃO ${up(s.operacao)}* – ${fmtData(s.data)} – ${s.horario}\n\nComandantes de guarnição: cadastrem a VTR no Mapa da Força pelo link abaixo (código *${s.codigo}*):\n${link}\n\nApós o cadastro, usem o link da VTR para informar status/destino durante o serviço.`);
   $("#estSeg").onclick = async e => {
     const b = e.target.closest("[data-e]"); if (!b || b.dataset.e === s.estado) return;

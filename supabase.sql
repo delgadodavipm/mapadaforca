@@ -1338,3 +1338,49 @@ begin
   values (s.id, v.id, left(trim(coalesce(p_codigo,'')), 12), left(trim(coalesce(p_obs,'')), 160), autor);
   return jsonb_build_object('ok', true, 'em', now());
 end $$;
+
+-- preenchimento automático pela CI/nome para a guarnição: desligável por serviço (extras.mods.autofill)
+create or replace function public.pub_lookup(p_codigo text, p_matricula text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare p public.policiais;
+begin
+  if not exists (select 1 from public.servicos s where s.codigo = upper(trim(p_codigo)) and s.estado <> 'encerrado' and public.mod_on(s, 'autofill')) then
+    return null;
+  end if;
+  select * into p from public.policiais
+   where matricula = regexp_replace(coalesce(p_matricula,''), '[^0-9A-Za-z]', '', 'g');
+  if not found then return null; end if;
+  return jsonb_build_object('nome', coalesce(nullif(p.nome_guerra,''), ''), 'nome_completo', p.nome, 'posto', p.posto, 'opm', p.opm);
+end $$;
+
+create or replace function public.pub_busca_nome(p_codigo text, p_q text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare q text := upper(trim(translate(coalesce(p_q,''),
+  'áàâãäéèêëíìîïóòôõöúùûüçÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ',
+  'aaaaaeeeeiiiiooooouuuucAAAAAEEEEIIIIOOOOOUUUUC')));
+begin
+  if not public.is_staff() and not exists (select 1 from public.servicos s where s.codigo = upper(trim(p_codigo)) and s.estado <> 'encerrado' and public.mod_on(s, 'autofill')) then
+    return '[]'::jsonb;
+  end if;
+  if length(q) < 4 then return '[]'::jsonb; end if;
+  -- 1º: cadastro com CI (boletins); 2º: efetivo do Portal da Transparência (sem CI)
+  return coalesce((
+    select jsonb_agg(r) from (
+      select * from (
+        select jsonb_build_object('ci', p.matricula, 'nome', p.nome, 'nome_guerra', p.nome_guerra, 'posto', p.posto, 'lotacao', p.opm) r, 0 o, p.nome n
+        from public.policiais p
+        where (select bool_and(upper(translate(p.nome, 'áàâãäéèêëíìîïóòôõöúùûüçÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ', 'aaaaaeeeeiiiiooooouuuucAAAAAEEEEIIIIOOOOOUUUUC')) like '%' || x || '%')
+               from unnest(string_to_array(q, ' ')) x where x <> '')
+        order by p.nome limit 8
+      ) a
+      union all
+      select * from (
+        select jsonb_build_object('ci', '', 'nome', e.nome, 'nome_guerra', '', 'posto', e.posto, 'lotacao', e.lotacao) r, 1 o, e.nome n
+        from public.efetivo e
+        where (select bool_and(e.busca like '%' || x || '%') from unnest(string_to_array(q, ' ')) x where x <> '')
+          and not exists (select 1 from public.policiais p where upper(p.nome) = upper(e.nome))
+        order by e.nome limit 8
+      ) b
+      order by o, n limit 8
+    ) t), '[]'::jsonb);
+end $$;
