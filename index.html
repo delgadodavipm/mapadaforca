@@ -2675,6 +2675,7 @@ body.comFixo{padding-top:62px}
       <span class="logo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
       <span style="min-width:0"><b id="hTitulo">Mapa da Força</b><small id="hSub">Polícia Militar do Amazonas</small></span>
     </a>
+    <button class="ib" id="btnSug" title="Sugestões, elogios e críticas" aria-label="Enviar sugestão"></button>
     <button class="ib" id="btnTema" title="Tema claro/escuro"></button>
     <button class="ib hide" id="btnUser" title="Conta"></button>
   </div>
@@ -2830,6 +2831,7 @@ function baseUrl() { return location.origin + location.pathname; }
 
 /* ============================== ÍCONES ============================== */
 const IC = {
+  msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
   send: '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
   camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
   car: '<path d="M5 17h14M6 17v2M18 17v2M4 13l2-6h12l2 6v4H4z"/><circle cx="7.5" cy="14" r=".6"/><circle cx="16.5" cy="14" r=".6"/>',
@@ -3337,6 +3339,10 @@ function apiSupabase(url, key) {
     async pubConvAcesso(t) { return chk(await sb.rpc("pub_convite_acesso", { p_token: t })); },
     async aceitaConvAcesso(t, ci) { return chk(await sb.rpc("aceita_convite_acesso", { p_token: t, p_ci: digits(ci) })); },
     async confirmaConvAcesso(id, ok) { return chk(await sb.rpc("confirma_convite_acesso", { p_id: id, p_ok: !!ok })); },
+    async enviaSugestao(o) { return chk(await sb.rpc("envia_sugestao", { p_tipo: o.tipo, p_texto: o.texto, p_nome: o.nome, p_contato: o.contato, p_origem: o.origem })); },
+    async listSugestoes() { return chk(await sb.from("sugestoes").select("*").order("criado_em", { ascending: false })); },
+    async updSugestao(id, o) { chk(await sb.from("sugestoes").update(o).eq("id", id)); },
+    async delSugestao(id) { chk(await sb.from("sugestoes").delete().eq("id", id)); },
     async getConfig() { const r = chk(await sb.from("app_config").select("chave,valor")); const o = {}; for (const x of r || []) o[x.chave] = x.valor; return o; },
     async setConfig(k, v) { chk(await sb.from("app_config").upsert({ chave: k, valor: v, atualizado_em: now() })); },
     async enviaRemessa(sid, payload, texto, modo) { return chk(await sb.rpc("envia_remessa", { p_servico: sid, p_payload: payload, p_texto: texto, p_modo: modo })); },
@@ -3534,6 +3540,10 @@ function apiDemo() {
     async pubConvAcesso(t) { const c = (D().conv_acesso || []).find(x => x.token === t); if (!c) err("Convite inválido."); if (c.revogado) err("Convite revogado pelo administrador."); if (c.usado_em) err("Este convite já foi utilizado. Entre com o e-mail e a senha cadastrados."); if (new Date(c.expira_em) < new Date()) err("Convite expirado. Peça um novo ao administrador."); return { posto: c.posto, nome: c.nome, papel: c.papel, expira_em: c.expira_em, telefone: c.telefone, email_dica: c.email ? c.email.slice(0, 2) + "•••@" + c.email.split("@")[1] : null }; },
     async aceitaConvAcesso(t, ci) { const d = D(); const c = (d.conv_acesso || []).find(x => x.token === t); if (!c || digits(ci) !== digits(c.ci)) err("A CI não confere com a do convite."); c.usado_em = now(); c.usado_email = "convidado@gmail.com"; c.usado_nome = "Conta de teste"; if (c.email) c.confirmado_em = now(); save(d); return c.email ? { ok: true } : { ok: true, aguardando: true }; },
     async confirmaConvAcesso(id, ok) { const d = D(); const c = (d.conv_acesso || []).find(x => x.id === id); if (!c) err("Convite não encontrado."); if (ok) c.confirmado_em = now(); else c.revogado = true; save(d); return { ok: true }; },
+    async enviaSugestao(o) { const d = D(); if (String(o.texto || "").trim().length < 5) err("Escreva a sua mensagem."); (d.sugestoes ||= []).unshift({ ...o, id: Date.now(), situacao: "nova", resposta: "", criado_em: now() }); save(d); return { ok: true }; },
+    async listSugestoes() { return (D().sugestoes || []).slice(); },
+    async updSugestao(id, o) { const d = D(); const x = (d.sugestoes || []).find(y => y.id === id); if (x) Object.assign(x, o); save(d); },
+    async delSugestao(id) { const d = D(); d.sugestoes = (d.sugestoes || []).filter(y => y.id !== id); save(d); },
     async getConfig() { return { ...(D().config || {}) }; },
     async setConfig(k, v) { const d = D(); (d.config ||= {})[k] = v; save(d); },
     async enviaRemessa(sid, payload, texto, modo) { const d = D(); const sv = (d.servicos || []).find(x => x.id === sid); const h = (sv && sv.extras && sv.extras.hier) || {}; if (!h.unidade || !h.superior) err("Defina a unidade e o nível superior na aba Envio."); d.remessas ||= []; let r = d.remessas.find(x => x.servico_id === sid && x.destino === h.superior); if (!r) { r = { id: uid(), servico_id: sid, envios: 0 }; d.remessas.push(r); } Object.assign(r, { data: sv.data, turno: sv.turno, nivel: h.nivel || "", origem: h.unidade, destino: h.superior, payload, texto, modo, enviado_nome: "Conta de teste", enviado_em: now(), envios: r.envios + 1 }); save(d); return r; },
@@ -3592,6 +3602,8 @@ function aplicaTema() {
   $("#btnTema").innerHTML = ic(t === "escuro" ? "sun" : "moon");
   $('meta[name="theme-color"]').content = t === "escuro" ? "#18212b" : "#ffffff";
 }
+$("#btnSug").innerHTML = ic("msg");
+$("#btnSug").onclick = () => formSugestao();
 $("#btnTema").onclick = () => { LS.set("mf_tema", document.documentElement.dataset.tema === "escuro" ? "claro" : "escuro"); aplicaTema(); };
 
 /* ============================== RENDER PRINCIPAL ============================== */
@@ -3619,6 +3631,7 @@ async function render() {
       if (!isStaff()) return telaPendente(app);
       if (r[1] === "s" && r[2]) return telaServico(app, r[2], r[3]);
       if (r[1] === "usuarios" && podeAcessos()) return telaUsuarios(app);
+      if (r[1] === "sugestoes" && isAdmin()) return telaSugestoes(app);
       return telaServicos(app);
     }
     telaInicio(app);
@@ -3635,7 +3648,7 @@ $("#btnUser").onclick = () => {
   openModal(`<div class="sh"><h2>Minha conta</h2><button class="ib" data-x>${ic("x")}</button></div>
     <div class="card"><b>${esc((p.posto || "") + " " + (p.nome || ""))}</b><div class="tiny">${esc(S.sess?.email || "")}</div>
     <div class="mt"><span class="bd ${p.papel === "admin" ? "acc" : p.papel === "comando" ? "ok" : "warn"}">${esc(up(p.papel || "-"))}</span></div></div>
-    <div class="grid mt">${isAdmin() ? `<a class="btn" href="#/cmd/usuarios">${ic("users")} Gerenciar acessos</a>` : ""}
+    <div class="grid mt">${podeAcessos() ? `<a class="btn" href="#/cmd/usuarios">${ic("users")} Gerenciar acessos</a>` : ""}${isAdmin() ? `<a class="btn" href="#/cmd/sugestoes">${ic("msg")} Sugestões recebidas</a>` : ""}
     <a class="btn" href="#/cmd">${ic("list")} Meus serviços</a>
     ${S.api.demo && S.api.local ? `<button class="btn" id="bkExp">${ic("file")} Exportar backup</button><label class="btn">${ic("refresh")} Importar backup<input type="file" id="bkImp" accept=".json" hidden></label>` : ""}
     ${S.api.demo && !S.api.local ? `<button class="btn" id="demoReset">${ic("refresh")} Restaurar dados de demonstração</button>` : ""}
@@ -4212,7 +4225,8 @@ async function telaServicos(app) {
   };
   $("#novo").onclick = () => formServico(null, l[0]);
   aplicaPermsUI(app);
-  if (podeAcessos()) S.api.listConvAcesso().then(cs => { const n = cs.filter(convAguarda).length, el = $("#cfBan", app); if (n && el) el.innerHTML = `<a class="alert warn mt" style="display:flex;text-decoration:none;color:inherit" href="#/cmd/usuarios">${ic("users", 16)}<span class="sp">${n === 1 ? "Um oficial usou o convite e aguarda" : n + " oficiais usaram o convite e aguardam"} a sua confirmação. Toque para conferir a conta.</span></a>`; }).catch(() => { });
+  if (isAdmin()) S.api.listSugestoes().then(l => { const n = l.filter(x => x.situacao === "nova").length, el = $("#cfBan", app); if (n && el) el.insertAdjacentHTML("beforeend", `<a class="alert mt" style="display:flex;text-decoration:none;color:inherit" href="#/cmd/sugestoes">${ic("msg", 16)}<span class="sp">${n === 1 ? "Uma nova mensagem" : n + " novas mensagens"} de sugestões, elogios ou críticas.</span></a>`); }).catch(() => { });
+  if (podeAcessos()) S.api.listConvAcesso().then(cs => { const n = cs.filter(convAguarda).length, el = $("#cfBan", app); if (n && el) el.insertAdjacentHTML("afterbegin", `<a class="alert warn mt" style="display:flex;text-decoration:none;color:inherit" href="#/cmd/usuarios">${ic("users", 16)}<span class="sp">${n === 1 ? "Um oficial usou o convite e aguarda" : n + " oficiais usaram o convite e aguardam"} a sua confirmação. Toque para conferir a conta.</span></a>`); }).catch(() => { });
 }
 
 /* --------- criar/editar serviço --------- */
@@ -6827,6 +6841,48 @@ function textoConsolidado() {
 
 
 
+
+/* ===================== sugestões, elogios, melhorias e críticas ===================== */
+const TIPOS_SUG = [["sugestao", "Sugestão"], ["melhoria", "Melhoria"], ["elogio", "Elogio"], ["critica", "Crítica"], ["erro", "Problema encontrado"]];
+function formSugestao() {
+  const p = S.perfil, nm = p ? [N(p.posto || ""), N(p.nome || "")].filter(Boolean).join(" ") : LS.get("mf_sug_nome", "");
+  const sh = openModal(`<div class="sh"><h2>Fale com a equipe do sistema</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <p class="tiny" style="margin-top:0">Envie sugestões, elogios, melhorias ou críticas. Toda mensagem é lida pelo administrador do sistema.</p>
+    <form id="sgF" class="grid"><div class="chips" role="radiogroup" aria-label="Tipo">${TIPOS_SUG.map(([k, l], i) => `<label class="chip"><input type="radio" name="tipo" value="${k}" ${i ? "" : "checked"}> ${l}</label>`).join("")}</div>
+      <div><label class="f">Mensagem *</label><textarea name="texto" rows="5" maxlength="2000" required placeholder="Descreva com detalhes. Se for um problema, diga em qual tela aconteceu."></textarea></div>
+      <div class="grid g2"><div><label class="f">Nome (opcional)</label><input name="nome" value="${esc(nm)}" placeholder="Posto/graduação e nome de guerra"></div>
+        <div><label class="f">Contato para retorno (opcional)</label><input name="contato" placeholder="Telefone ou e-mail"></div></div>
+      <button class="btn pri blk">${ic("check")} Enviar</button></form>`);
+  $("#sgF", sh).onsubmit = async e => { e.preventDefault(); const f = e.target, bt = $("button.pri", f);
+    const o = { tipo: f.tipo.value, texto: f.texto.value.trim(), nome: f.nome.value.trim(), contato: f.contato.value.trim(), origem: (location.hash.split("/").slice(0, 3).join("/") || "#/").slice(0, 60) };
+    if (o.texto.length < 5) return toast("Escreva a sua mensagem.", "err");
+    bt.disabled = true; try { await S.api.enviaSugestao(o); if (!p && o.nome) LS.set("mf_sug_nome", o.nome); closeModal(); toast("Mensagem enviada. Obrigado pela contribuição.", "ok"); } catch (x) { toast(errMsg(x), "err"); bt.disabled = false; } };
+}
+async function telaSugestoes(app) {
+  app.innerHTML = `<div class="spin"></div>`;
+  const l = await S.api.listSugestoes(), rot = Object.fromEntries(TIPOS_SUG), filtro = S._sugF || "abertas";
+  const vis = l.filter(x => filtro === "todas" || (filtro === "abertas" ? x.situacao !== "resolvida" : x.tipo === filtro));
+  const cor = { elogio: "ok", critica: "bad", erro: "bad", melhoria: "acc", sugestao: "acc" };
+  app.innerHTML = `<div class="wrap narrow"><div class="row mt"><a class="ib" href="#/cmd">${ic("back")}</a><h2 style="margin:0" class="sp">Sugestões recebidas</h2></div>
+    <div class="chips mt">${[["abertas", "Em aberto"], ["todas", "Todas"], ...TIPOS_SUG].map(([k, t]) => `<button class="chip ${filtro === k ? "on" : ""}" data-sf="${k}">${t} (${k === "todas" ? l.length : k === "abertas" ? l.filter(x => x.situacao !== "resolvida").length : l.filter(x => x.tipo === k).length})</button>`).join("")}</div>
+    ${vis.length ? vis.map(x => `<div class="card mt" style="${x.situacao === "nova" ? "border-left:3px solid var(--acc)" : ""}"><div class="row"><span class="bd ${cor[x.tipo]}">${esc(rot[x.tipo] || x.tipo)}</span>${x.situacao === "nova" ? `<span class="bd warn">Nova</span>` : x.situacao === "resolvida" ? `<span class="bd neu">Resolvida</span>` : ""}<span class="sp tiny" style="text-align:right">${esc(fmtDataT(String(x.criado_em).slice(0, 10)))}, ${esc(hmin(hhmm(x.criado_em)))}</span></div>
+      <p style="white-space:pre-wrap;margin:10px 0">${esc(x.texto)}</p>
+      <div class="tiny">${[x.nome && esc(x.nome), x.contato && esc(x.contato), x.origem && "Tela: " + esc(x.origem)].filter(Boolean).join(" • ") || "Anônima"}</div>
+      <div class="row mt">${x.situacao !== "resolvida" ? `<button class="btn sm" data-sr="${x.id}">${ic("check")} Marcar como resolvida</button>` : `<button class="btn sm" data-sa="${x.id}">Reabrir</button>`}${x.contato && /\d{10,}/.test(x.contato.replace(/\D/g, "")) ? `<button class="btn sm ok" data-sw="${x.id}">${ic("wa")} Responder</button>` : ""}<span class="sp"></span><button class="ib" data-sd="${x.id}" title="Excluir">${ic("x")}</button></div></div>`).join("") : `<div class="empty card mt">${ic("msg")}<p>Nenhuma mensagem aqui.</p></div>`}</div>`;
+  const nov = l.filter(x => x.situacao === "nova"); if (nov.length) Promise.all(nov.map(x => S.api.updSugestao(x.id, { situacao: "lida" }))).catch(() => { });
+  app.onclick = async e => {
+    const b = e.target.closest("[data-sf],[data-sr],[data-sa],[data-sd],[data-sw]"); if (!b) return;
+    const id = +(b.dataset.sr || b.dataset.sa || b.dataset.sd || b.dataset.sw), x = l.find(y => y.id === id);
+    try {
+      if (b.dataset.sf) { S._sugF = b.dataset.sf; return telaSugestoes(app); }
+      if (b.dataset.sr) await S.api.updSugestao(id, { situacao: "resolvida" });
+      if (b.dataset.sa) await S.api.updSugestao(id, { situacao: "lida" });
+      if (b.dataset.sw) return whats(`Olá${x.nome ? ", " + x.nome : ""}. Recebemos a sua mensagem no Mapa da Força: "${x.texto.slice(0, 200)}${x.texto.length > 200 ? "..." : ""}"\n\n`, x.contato.replace(/\D/g, ""));
+      if (b.dataset.sd) { if (!(await confirma("Excluir esta mensagem?", "Excluir", true))) return; await S.api.delSugestao(id); }
+      telaSugestoes(app);
+    } catch (y) { toast(errMsg(y), "err"); }
+  };
+}
 /* ===================== leitura de documentos (foto, PDF, texto) no próprio aparelho ===================== */
 async function lerDocumento(f, st) {
   st = st || (() => { });
