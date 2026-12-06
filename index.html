@@ -3743,7 +3743,7 @@ function formVtr(v, srv, staff) {
         ${staff ? `<label class="chk" style="min-height:0"><input type="checkbox" name="setor_fixo" ${v.setor_fixo ? "checked" : ""}> Setor definido pelo comando (a guarnição não altera)</label>` : ""}</div>
       <div><label class="f">Função da VTR</label><input name="missao" class="up" list="dlMissao" autocomplete="off" placeholder="Ex.: VTR DE ÁREA" value="${esc(N(v.missao || ""))}"></div>
       <div><label class="f">Serviço</label><div class="seg" id="modSeg">${[["ORDINÁRIO", "Ordinário"], ["SEG", "SEG (extra gratificado)"]].map(([k, l]) => `<button type="button" data-mod="${k}" class="${(ehSeg(v) ? "SEG" : "ORDINÁRIO") === k ? "on" : ""}">${l}</button>`).join("")}</div>
-        <input type="hidden" name="modalidade" value="${ehSeg(v) ? "SEG" : "ORDINÁRIO"}"><div class="tiny">SEG do CPA: marque SEG. Nesse caso a CICOM não é obrigatória e a VTR entra no mapa como SEG do CPA.</div></div>
+        <input type="hidden" name="modalidade" value="${ehSeg(v) ? "SEG" : "ORDINÁRIO"}"><div class="tiny">SEG do CPA: marque SEG. Nesse caso (e na Ronda Escolar do CPA) a CICOM não é obrigatória e a VTR entra no mapa como SEG do CPA.</div></div>
       <div><label class="f">Horário da VTR (se diferente do serviço)</label><input name="horario" list="dlHorario" autocomplete="off" placeholder="Escolha o turno ou digite" value="${esc(v.horario || "")}"></div>
     </div>
     <datalist id="dlHorario">${HORARIOS.map(([t, h]) => `<option value="${esc(h)}" label="${esc(t)}">${esc(t)}: ${esc(h)}</option>`).join("")}</datalist>
@@ -3893,7 +3893,7 @@ function validaVtr(d) {
   if (!up(d.opm)) return "Informe a OPM de origem.";
   { const c = up(d.comando || sugereComando(d.opm));
     if (!c) return "Selecione o grande comando.";
-    if (/^CPA\b/.test(c) && !ehSeg(d) && !/^\d{1,2}\s*ª?\s*CICOM/.test(up(d.opm)) && !ehCmdVtr(d))
+    if (/^CPA\b/.test(c) && !ehSeg(d) && !/^\d{1,2}\s*ª?\s*CICOM/.test(up(d.opm)) && !ehCmdVtr(d) && !/RONDA ESCOLAR/.test(up(d.missao)))
       return "VTR de CPA no serviço ordinário: informe a CICOM de origem (ex.: 24ª CICOM). Se for SEG do CPA, marque Serviço: SEG (extra gratificado)."; }
   const it = d.integrantes.filter(i => String(i.nome).trim());
   if (!it.length) return "Informe ao menos um policial com nome.";
@@ -6592,6 +6592,7 @@ function grupoMapa(v) {
   if (/^CPA\b/.test(c)) {
     if (ehSeg(v)) return { area, grupo: N(c), sub: "SEG", ord: COMANDOS.indexOf(c), subOrd: 200 };
     const nc = +((o.match(/^(\d{1,2})\s*ª?\s*CICOM/) || [])[1] || 0);
+    if (!nc && /RONDA ESCOLAR/.test(up(v.missao))) return { area, grupo: N(c), sub: "Ronda Escolar", ord: COMANDOS.indexOf(c), subOrd: 150 };
     return nc ? { area, grupo: N(c), sub: N(o), ord: COMANDOS.indexOf(c), subOrd: nc } : { area, grupo: N(c), sub: "", ord: COMANDOS.indexOf(c), subOrd: -1 };
   }
   if (c === "FORÇA TÁTICA") return { area, grupo: "Força Tática", sub: "", ord: 50, subOrd: 0 };
