@@ -1277,3 +1277,64 @@ begin
       where regexp_replace(coalesce(i->>'matricula',''), '[^0-9]', '', 'g') = m
         and right(regexp_replace(coalesce(i->>'telefone',''), '[^0-9]', '', 'g'), 9) = t)), '[]'::jsonb);
 end $$;
+
+-- ===================== funções liberadas à guarnição por serviço (extras.mods); sem configuração, todas liberadas =====================
+create or replace function public.mod_on(s public.servicos, k text) returns boolean
+language sql immutable as $$ select coalesce((s.extras->'mods'->>k)::boolean, true) $$;
+
+create or replace function public.servico_publico(s public.servicos) returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'id', s.id, 'operacao', s.operacao, 'data', s.data, 'turno', s.turno,
+    'horario', s.horario, 'pr', s.pr, 'setores', to_jsonb(s.setores),
+    'codigos', s.codigos, 'estado', s.estado, 'codigo', s.codigo,
+    'pontos', coalesce((select jsonb_agg(p) from jsonb_array_elements(s.pontos) p where p->>'tipo' <> 'alvo'), '[]'::jsonb),
+    'extras', jsonb_build_object('area', coalesce(s.extras->>'area', ''), 'gps_tol', coalesce(s.extras->>'gps_tol', ''),
+                                 'cartoes', case when public.mod_on(s, 'cartoes') then coalesce(s.extras->'cartoes', '[]'::jsonb) else '[]'::jsonb end,
+                                 'cart_area', coalesce(s.extras->>'cart_area', ''), 'cart_foco', coalesce(s.extras->'cart_foco', 'true'::jsonb),
+                                 'area_int', s.extras->'area_int', 'area_int_nome', coalesce(s.extras->>'area_int_nome', ''), 'cart_zonas', s.extras->'cart_zonas', 'tipos', s.extras->'tipos', 'mods', s.extras->'mods'))
+$$;
+
+create or replace function public.pub_posicao(p_token uuid, p_lat double precision, p_lng double precision, p_prec real)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare v public.viaturas; s public.servicos;
+begin
+  select * into v from public.viaturas where token = p_token;
+  if not found then raise exception 'Viatura não encontrada.'; end if;
+  select * into s from public.servicos where id = v.servico_id;
+  if s.estado = 'encerrado' then raise exception 'Serviço encerrado.'; end if;
+  if not public.mod_on(s, 'gps') then raise exception 'Localização não liberada pelo comando neste serviço.'; end if;
+  if v.gps_off then raise exception 'Localização encerrada pelo comando.'; end if;
+  if p_lat is null or p_lng is null or abs(p_lat) > 90 or abs(p_lng) > 180 then raise exception 'Posição inválida.'; end if;
+  if v.pos_em is not null and v.pos_em > now() - interval '20 seconds' then return jsonb_build_object('ok', true, 'ignorado', true); end if;
+  update public.viaturas set lat = p_lat, lng = p_lng, pos_prec = p_prec, pos_em = now(), gps_gu_off = false,
+    parado_desde = case when v.lat is null or v.parado_desde is null
+      or sqrt(power((p_lat - v.lat) * 111320, 2) + power((p_lng - v.lng) * 111320 * cos(radians(p_lat)), 2)) > 50
+      then now() else v.parado_desde end
+  where id = v.id;
+  insert into public.posicoes (servico_id, viatura_id, lat, lng, prec) values (s.id, v.id, p_lat, p_lng, p_prec);
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.set_status(p_viatura uuid, p_token uuid, p_codigo text, p_obs text)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare v public.viaturas; s public.servicos; autor text;
+begin
+  if public.is_staff() and p_viatura is not null then
+    select * into v from public.viaturas where id = p_viatura;
+    if v.id is null or not public.pode_servico(v.servico_id) then raise exception 'Viatura não encontrada.'; end if;
+    if not public.pode('status') then raise exception 'Sem permissão para alterar o status das viaturas.'; end if;
+    select coalesce(nullif(trim(posto || ' ' || nome), ''), 'COMANDO') into autor from public.perfis where id = auth.uid();
+  else
+    select * into v from public.viaturas where token = p_token;
+    autor := 'GU ' || coalesce(v.prefixo, '');
+  end if;
+  if v.id is null then raise exception 'Viatura não encontrada.'; end if;
+  select * into s from public.servicos where id = v.servico_id;
+  if s.estado = 'encerrado' then raise exception 'Serviço encerrado.'; end if;
+  if not (public.is_staff() and p_viatura is not null) and not public.mod_on(s, 'status') then raise exception 'Status pela guarnição não liberado pelo comando neste serviço.'; end if;
+  update public.viaturas set status = left(trim(coalesce(p_codigo,'')), 12), status_obs = left(trim(coalesce(p_obs,'')), 160), status_em = now() where id = v.id;
+  insert into public.eventos (servico_id, viatura_id, codigo, obs, autor)
+  values (s.id, v.id, left(trim(coalesce(p_codigo,'')), 12), left(trim(coalesce(p_obs,'')), 160), autor);
+  return jsonb_build_object('ok', true, 'em', now());
+end $$;

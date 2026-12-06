@@ -2895,6 +2895,27 @@ function rotFuncao(i) { return (FUNCOES_GU.find(f => f[0] === funcaoDe(i)) || FU
 function ehSeg(v) { return /SEG|EXTRA/.test(up(v.modalidade)); }
 function modRot(v) { return ehSeg(v) ? "SEG" : /VISIBILIDADE/.test(up(v.modalidade)) ? "Op. Visibilidade" : "Ordinário"; }
 const TIPOS = [["VTR", "Viatura"], ["MOTO", "Moto(s)"], ["A PÉ", "A pé"], ["OUTRO", "Outro"]];
+/* funções da guarnição que o comando libera por serviço (extras.mods); sem configuração, todas liberadas.
+   Cadastro da VTR (mapa da força) e produtividade ficam sempre disponíveis. */
+const MODS_GU = [["status", "Status / destino pela guarnição"], ["gps", "Localização (GPS) para o comando"], ["cartoes", "Cartões-programa e avisos de horário"], ["mapa", "Mapa da área do serviço"]];
+function modOn(srv, k) { const m = srv && srv.extras && srv.extras.mods; return !(m && m[k] === false); }
+function telaModsGu() {
+  const s = S.srv, m = { ...((s.extras || {}).mods || {}) };
+  const sh = openModal(`<div class="sh"><h2>Funções da guarnição</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <p class="tiny" style="margin-top:0">O cadastro da VTR (mapa da força) e a produtividade ficam sempre liberados. Marque o que mais a guarnição pode usar neste serviço. A mudança vale na hora e pode ser feita a qualquer momento da operação.</p>
+    <div class="grid">${MODS_GU.map(([k, l]) => `<label class="chk"><input type="checkbox" data-md="${k}" ${m[k] === false ? "" : "checked"}> ${l}</label>`).join("")}</div>
+    <div class="row mt2"><button class="btn sp" id="mdSo">Só mapa da força e produtividade</button><button class="btn gold sp" id="mdOk">${ic("check")} Salvar</button></div>`);
+  $("#mdSo", sh).onclick = () => $$("[data-md]", sh).forEach(x => x.checked = false);
+  $("#mdOk", sh).onclick = async () => {
+    const mods = {}; $$("[data-md]", sh).forEach(x => { if (!x.checked) mods[x.dataset.md] = false; });
+    const extras = { ...ex(s) }; if (Object.keys(mods).length) extras.mods = mods; else delete extras.mods;
+    try {
+      await S.api.saveServico({ id: s.id, extras });
+      if (mods.gps === false) for (const v of S.vtrs.filter(v => !v.gps_off)) await S.api.saveViatura({ ...v, gps_off: true, id: v.id, servico_id: s.id });
+      closeModal(); toast("Funções da guarnição atualizadas.", "ok"); carregaServico(true);
+    } catch (x) { toast(errMsg(x), "err"); }
+  };
+}
 /* tipos que o serviço aceita (extras.tipos); sem configuração, todos */
 function tiposPerm(srv) { const t = srv && srv.extras && srv.extras.tipos; return Array.isArray(t) && t.length ? t : TIPOS.map(x => x[0]); }
 /* Disponível: pode atender ocorrência. Empenhada: em ocorrência, incursão, operação barreira, PRCV etc.
@@ -3366,7 +3387,7 @@ function apiDemo() {
     if (LOCAL.modelos && (!db.modelos || !db.modelos.length)) { db.modelos = LOCAL.modelos.map(m => ({ ...m, id: uid() })); LS.set(K, db); }
   }
   const D = () => (db = load() || db);
-  const srvPub = s => ({ id: s.id, operacao: s.operacao, data: s.data, turno: s.turno, horario: s.horario, pr: s.pr, setores: s.setores, codigos: s.codigos, estado: s.estado, codigo: s.codigo, pontos: (s.pontos || []).filter(p => p.tipo !== "alvo"), extras: { cartoes: ex(s).cartoes || [], cart_area: ex(s).cart_area || "", cart_foco: ex(s).cart_foco, area_int: ex(s).area_int || null, area_int_nome: ex(s).area_int_nome || "", cart_zonas: ex(s).cart_zonas, area: ex(s).area || "", gps_tol: ex(s).gps_tol || "" } });
+  const srvPub = s => ({ id: s.id, operacao: s.operacao, data: s.data, turno: s.turno, horario: s.horario, pr: s.pr, setores: s.setores, codigos: s.codigos, estado: s.estado, codigo: s.codigo, pontos: (s.pontos || []).filter(p => p.tipo !== "alvo"), extras: { tipos: ex(s).tipos, mods: ex(s).mods, cartoes: modOn(s, "cartoes") ? (ex(s).cartoes || []) : [], cart_area: ex(s).cart_area || "", cart_foco: ex(s).cart_foco, area_int: ex(s).area_int || null, area_int_nome: ex(s).area_int_nome || "", cart_zonas: ex(s).cart_zonas, area: ex(s).area || "", gps_tol: ex(s).gps_tol || "" } });
   const conflito = (sid, excl, integ) => {
     for (const o of D().viaturas) if (o.servico_id === sid && o.id !== excl) for (const i of o.integrantes) for (const n of integ) if (n.matricula && n.matricula === i.matricula) return `${n.matricula} (${n.posto} ${n.nome}) já está na VTR ${o.prefixo}`;
     return null;
@@ -3898,37 +3919,37 @@ async function telaMinhaVtr(app, link) {
     <div class="card"><div class="row"><span class="sp"><span style="font-size:22px;font-weight:800">${esc(nomeVtr(v))}</span><div class="muted">${esc(N(v.opm))}${v.setor ? " • " + esc(N(v.setor)) : ""}</div></span>
       ${s.estado === "aberto" ? `<button class="btn sm" id="edt">${ic("edit")} Editar</button>` : `<span class="bd neu">${ic("lock", 13)} edição só pelo comando</span>`}</div>
       <div class="tiny mt">${(v.integrantes || []).map(i => iPM(i, { fmt: "html" }) + (i.cmt ? " ★" : "")).join("<br>")}</div></div>
-    <div class="card"><h3>${ic("radio")} Status / destino atual</h3>
+    <div class="card${modOn(s, "status") ? "" : " hide"}"><h3>${ic("radio")} Status / destino atual</h3>
       <button class="stbtn ${ci.t}" id="stAt"><span class="cd">${esc(v.status || "—")}</span><span class="ob">${esc(v.status_obs || ci.d || "Toque para informar")}</span><span class="tiny">${v.status_em ? hhmm(v.status_em) : ""}</span></button>
       <p class="tiny">Atualize sempre que mudar de situação. O comando vê na hora.</p>
     </div>
-    ${htmlPainelCartao(s, v) || (v.setor ? (() => { const pt = (s.pontos || []).find(p => p.tipo === "setor" && up(v.setor).includes(up(p.nome).split(" (")[0])); return `<div class="card cartPub"><div class="row"><span class="sp"><div class="tiny">Setor de atuação definido pelo comando</div><b style="font-size:17px">${esc(N(v.setor))}</b></span>${pt ? `<a class="btn sm" href="${linkRota(pt.lat, pt.lng)}" target="_blank" rel="noopener">${ic("pin")} Rota</a>` : ""}</div></div>`; })() : `<div class="card"><div class="tiny">${ic("pin", 13)} Setor de atuação: aguardando definição do comando.</div></div>`)}
-    <div class="card"><h3>${ic("pin")} Localização para o comando</h3>
+    ${!modOn(s, "cartoes") ? "" : htmlPainelCartao(s, v) || (v.setor ? (() => { const pt = (s.pontos || []).find(p => p.tipo === "setor" && up(v.setor).includes(up(p.nome).split(" (")[0])); return `<div class="card cartPub"><div class="row"><span class="sp"><div class="tiny">Setor de atuação definido pelo comando</div><b style="font-size:17px">${esc(N(v.setor))}</b></span>${pt ? `<a class="btn sm" href="${linkRota(pt.lat, pt.lng)}" target="_blank" rel="noopener">${ic("pin")} Rota</a>` : ""}</div></div>`; })() : `<div class="card"><div class="tiny">${ic("pin", 13)} Setor de atuação: aguardando definição do comando.</div></div>`)}
+    <div class="card${modOn(s, "gps") ? "" : " hide"}"><h3>${ic("pin")} Localização para o comando</h3>
       ${(() => { const b = gpsBloqueio(s, v); return b ? `<div class="alert">${ic("alert")} ${esc(b)}</div>` : `<label class="chk"><input type="checkbox" id="gpsOn" ${LS.get("mf_gps_" + token, false) ? "checked" : ""}> Compartilhar a localização da VTR</label>
       <button class="btn blk mt" id="btBolso" type="button">${ic("pin")} Modo bolso (tela preta, localização ativa)</button>
       <div class="tiny" id="gpsInfo">Envia a posição a cada ~1 minuto. Com o compartilhamento ligado, a tela não apaga sozinha; não bloqueie o celular nem troque de aplicativo, senão o navegador interrompe o envio. Só o comando da operação vê. Desliga sozinho ${(() => { const f = fimGps(s); return f ? "às " + hmin(hhmm(f)) : "no término do serviço"; })()}, ou quando o comando encerrar.</div>`; })()}
     </div>
-    <div class="card"><h3>${ic("pin")} Mapa da área do serviço</h3>
+    <div class="card${modOn(s, "mapa") ? "" : " hide"}"><h3>${ic("pin")} Mapa da área do serviço</h3>
       <div id="mvMapa" style="height:46vh;min-height:300px;border-radius:12px;border:1px solid var(--line);overflow:hidden;background:var(--bg2)"></div>
       <div class="sitArea" id="mvSit">Ative "Compartilhar a localização da VTR" para ver a sua posição no mapa.</div>
       <div class="tiny mt">${cartaoDaVtr(s, v) ? `Em laranja: ${modoAreaCart(s) === "setor" ? "o setor do seu cartão, que é a sua parte da área de interesse (tracejado dourado)" : modoAreaCart(s) === "cicom" ? "a área de atuação" : "o perímetro do seu ponto"} e o ponto do PRCV. Em azul: o trajeto feito com a localização ligada. No quadro do mapa, a atividade de agora e a próxima.` : `Contorno azul: área do serviço. Círculos: setores${v.setor ? ` (o seu, ${esc(N(v.setor))}, em laranja)` : ""}.`} Só a sua viatura aparece aqui; o comando vê todas.</div>
     </div>
     <div class="card"><h3>${ic("chart")} Produtividade da VTR</h3><div class="tiny">${(() => { const it = Object.entries(v.produtividade || {}).filter(([, n]) => +n > 0); return it.length ? it.map(([k, n]) => `${esc(PROD_LABEL[k] || k)}: <b>${n}</b>`).join(" • ") : "Nada lançado ainda. Lance ao longo do serviço (abordagens, apreensões, ocorrências)."; })()}</div>
       <button class="btn blk mt" id="gpBtn">${ic("edit")} Lançar / corrigir produtividade</button></div>
-    <div class="row mt"><a class="btn sp" href="#/">${ic("back")} Início</a><button class="btn sp" id="cpL">${ic("copy")} Copiar meu link</button></div>
+    <div class="row mt"><a class="btn sp" href="#/">${ic("back")} Início</a></div>
   </div>`;
   $("#stAt").onclick = () => sheetStatus(s, v, { token }, () => telaMinhaVtr(app, token));
   const gi = t => { const e = $("#gpsInfo"); if (e) e.textContent = t; };
   GPS.srv = s; GPS.vtr = v; if (GPS.watch == null) GPS.token = token;
   const bb = $("#btBolso"); if (bb) bb.onclick = () => { const c = $("#gpsOn"); if (c && !c.checked) { c.checked = true; c.onchange({ target: c }); } modoBolso(); };
   GPS.aoParar = msg => { const c = $("#gpsOn"); if (c) { c.checked = false; c.disabled = true; } gi(msg); };
-  if (gpsBloqueio(s, v)) { if (GPS.watch != null || LS.get("mf_gps_" + token, false)) gpsDesligar(); }
+  if (gpsBloqueio(s, v) || !modOn(s, "gps")) { if (GPS.watch != null || LS.get("mf_gps_" + token, false)) gpsDesligar(); }
   else {
     $("#gpsOn").onchange = e => { if (e.target.checked) { if (!gpsLigar(token, gi)) e.target.checked = false; else gi("Obtendo localização..."); } else { gpsDesligar("sempre"); gi("Compartilhamento desligado. O comando foi avisado e a sua posição não é mais enviada."); } };
     if (LS.get("mf_gps_" + token, false) && GPS.watch == null) gpsLigar(token, gi);
   }
-  mapaGuarnicao(s, v);
-  ligaPainelCartao(s, v, token);
+  if (modOn(s, "mapa")) mapaGuarnicao(s, v);
+  if (modOn(s, "cartoes")) ligaPainelCartao(s, v, token);
   { const b = $("#cpFixo"); if (b && !cartaoDaVtr(s, v)) { b.remove(); document.body.classList.remove("comFixo"); } }
   if (GPS._pollT) clearInterval(GPS._pollT);
   const sigCart = JSON.stringify(cartaoDaVtr(s, v));
@@ -3940,7 +3961,6 @@ async function telaMinhaVtr(app, link) {
     if ($("#modal").innerHTML || document.visibilityState !== "visible" || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "")) return;
     try { const r2 = await S.api.pubGet(token); if (JSON.stringify(cartaoDaVtr(r2.servico, r2.viatura)) !== sigCart) { toast("O comando atualizou o seu cartão-programa.", "ok"); telaMinhaVtr(app, token); } } catch (_) { }
   }, 60000);
-  $("#cpL").onclick = () => copiar(baseUrl() + "?t=" + token);
   $("#gpBtn").onclick = () => { const sh = openModal(`<div class="sh"><h2>Produtividade – ${esc(nomeVtr(v))}</h2><button class="ib" data-x>${ic("x")}</button></div><p class="tiny">Informe o total acumulado da VTR no serviço (não só o novo).</p>${gridProd(v.produtividade || {}, "data-gp")}<button class="btn gold blk mt" id="gpOk">${ic("check")} Salvar</button>`);
     $("#gpOk", sh).onclick = async () => { try { await S.api.pubProd(token, lerGrid(sh, "data-gp")); closeModal(); toast("Produtividade enviada ao comando.", "ok"); telaMinhaVtr(app, token); } catch (x) { toast(errMsg(x), "err"); } }; };
   const ed = $("#edt");
@@ -4221,7 +4241,7 @@ function desenhaServico(silencioso) {
         <button data-e="aberto" class="aberto ${s.estado === "aberto" ? "on" : ""}">${ic("unlock", 15)} Aberto</button>
         <button data-e="fechado" class="fechado ${s.estado === "fechado" ? "on" : ""}">${ic("lock", 15)} Fechado</button>
         <button data-e="encerrado" class="encerrado ${s.estado === "encerrado" ? "on" : ""}">Encerrado</button></div>
-      <div class="row mt" style="gap:8px;align-items:flex-start"><div class="tiny sp" id="estTxt">${s.estado === "encerrado" && ex(s).desconectado_em ? `Todos desconectados às ${hmin(hhmm(ex(s).desconectado_em))} (fim da montagem). Links das guarnições, localização e convites desligados. Para voltar a usar, toque em Aberto ou Fechado.` : { aberto: "As guarnições podem cadastrar e corrigir as VTRs pelo código.", fechado: "Cadastro fechado. As guarnições só atualizam status. Edição só pelo comando.", encerrado: "Serviço encerrado: ninguém altera status pelo link. Somente leitura para as guarnições." }[s.estado]}</div>${s.estado !== "encerrado" ? `<button class="btn sm bad" id="descTodos" title="Encerra os links das guarnições, a localização e os convites">${ic("lock", 14)} Desconectar todos</button>` : ""}</div>
+      <div class="row mt" style="gap:8px;align-items:flex-start"><div class="tiny sp" id="estTxt">${s.estado === "encerrado" && ex(s).desconectado_em ? `Todos desconectados às ${hmin(hhmm(ex(s).desconectado_em))} (fim da montagem). Links das guarnições, localização e convites desligados. Para voltar a usar, toque em Aberto ou Fechado.` : { aberto: "As guarnições podem cadastrar e corrigir as VTRs pelo código.", fechado: "Cadastro fechado. As guarnições só atualizam status. Edição só pelo comando.", encerrado: "Serviço encerrado: ninguém altera status pelo link. Somente leitura para as guarnições." }[s.estado]}</div>${s.estado !== "encerrado" ? `<button class="btn sm" id="modsGu" title="Escolha o que a guarnição pode usar neste serviço">${ic("lock", 14)} Funções da guarnição${ex(s).mods ? " (restritas)" : ""}</button>` : ""}${s.estado !== "encerrado" ? `<button class="btn sm bad" id="descTodos" title="Encerra os links das guarnições, a localização e os convites">${ic("lock", 14)} Desconectar todos</button>` : ""}</div>
     </div>
     <div class="stats mt" id="stats"></div>
     <div class="tabs noprint" id="tabs">
@@ -4237,6 +4257,7 @@ function desenhaServico(silencioso) {
   $("#qrCod").onclick = () => mostraQR(link, s);
   $("#cvBtn").onclick = () => isAdmin() ? telaConvitesAcesso(null, s, "acompanhar") : toast("Somente o administrador convida oficiais.", "err");
   const dT = $("#descTodos"); if (dT) dT.onclick = () => desconectarTodos();
+  const mG = $("#modsGu"); if (mG) mG.onclick = () => telaModsGu();
   $("#shCod").onclick = () => whats(`🚨 *OPERAÇÃO ${up(s.operacao)}* – ${fmtData(s.data)} – ${s.horario}\n\nComandantes de guarnição: cadastrem a VTR no Mapa da Força pelo link abaixo (código *${s.codigo}*):\n${link}\n\nApós o cadastro, usem o link da VTR para informar status/destino durante o serviço.`);
   $("#estSeg").onclick = async e => {
     const b = e.target.closest("[data-e]"); if (!b || b.dataset.e === s.estado) return;
