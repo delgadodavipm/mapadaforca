@@ -2430,6 +2430,8 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 /* abas */
 .tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin:16px 0 14px;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
+@media (min-width:900px){.tabs{flex-wrap:wrap;overflow:visible;row-gap:0}}
+@media (max-width:899px){.tabs{scrollbar-width:thin}.tabs::-webkit-scrollbar{display:block;height:4px}.tabs::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}}
 .tabs button{border:0;background:transparent;padding:10px 13px 11px;font-weight:500;color:var(--tx2);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;display:flex;gap:7px;align-items:center;font-size:14.5px}
 .tabs button:hover{color:var(--tx)}
 .tabs button.on{color:var(--tx);border-bottom-color:var(--acc);font-weight:600}
@@ -4389,6 +4391,7 @@ function desenhaServico(silencioso) {
       if (reat) { const e = { ...ex(s) }; delete e.desconectado_em; await S.api.saveServico({ id: s.id, estado: e2, extras: e }); for (const v of S.vtrs.filter(v => v.gps_off)) await S.api.saveViatura({ ...v, gps_off: false, id: v.id, servico_id: s.id }); toast("Links das guarnições e localização reativados.", "ok"); return carregaServico(); }
       await S.api.saveServico({ id: s.id, estado: e2 }); toast(e2 === "aberto" ? "Preenchimento ABERTO." : e2 === "fechado" ? "Preenchimento FECHADO." : "Serviço encerrado.", "ok"); carregaServico(); } catch (x) { toast(errMsg(x), "err"); }
   };
+  { const tb = $("#tabs"), on = tb.querySelector(".on"); if (on && tb.scrollWidth > tb.clientWidth) tb.scrollLeft = on.offsetLeft - tb.clientWidth / 2 + on.offsetWidth / 2; tb.onwheel = e => { if (tb.scrollWidth > tb.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { tb.scrollLeft += e.deltaY; e.preventDefault(); } }; }
   $("#tabs").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; S.tab = b.dataset.t; history.replaceState(null, "", "#/cmd/s/" + s.id + "/" + S.tab); desenhaServico(); };
   const fab = $("#fabAdd"); if (fab) fab.onclick = () => editarVtrStaff(null);
   (({ rot: abaRot, vtr: abaVtr, geo: abaGeo, cart: abaCart, oco: abaOco, mapa: abaMapa, env: abaEnv, frota: abaFrota, prod: abaProd, hist: abaHist, rel: abaRel, cfg: abaCfg })[S.tab] || abaRot)($("#tabBody"));
