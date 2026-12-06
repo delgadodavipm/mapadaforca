@@ -3450,7 +3450,7 @@ function apiDemo() {
     async saveServico(o) {
       const d = D(); const x = { ...o }; delete x.nVtr;
       if (x.id) { const i = d.servicos.findIndex(s => s.id === x.id); d.servicos[i] = { ...d.servicos[i], ...x, atualizado_em: now() }; save(d); return d.servicos[i]; }
-      const n = { produtividade: {}, info: "", codigos: CODIGOS_PADRAO, setores: [], estado: "fechado", ...x, id: uid(), codigo: gcod(), criado_em: now(), atualizado_em: now() };
+      const n = { produtividade: {}, info: "", codigos: CODIGOS_PADRAO, setores: [], estado: "fechado", criado_por: ((d.perfis || [])[0] || {}).id, ...x, id: uid(), codigo: gcod(), criado_em: now(), atualizado_em: now() };
       d.servicos.push(n); save(d); return n;
     },
     async delServico(id) { const d = D(); d.servicos = d.servicos.filter(s => s.id !== id); d.viaturas = d.viaturas.filter(v => v.servico_id !== id); d.eventos = d.eventos.filter(e => e.servico_id !== id); save(d); },
@@ -3575,6 +3575,7 @@ const S = {
 };
 const minhas = { get: () => LS.get("mf_minhas", []), add(x) { const l = this.get().filter(i => i.token !== x.token); l.unshift(x); LS.set("mf_minhas", l.slice(0, 20)); }, del(t) { LS.set("mf_minhas", this.get().filter(i => i.token !== t)); } };
 const isGestor = () => !!(S.perfil && S.perfil.papel === "comando" && (S.perfil.escopo || []).length && S.perfil.perms && S.perfil.perms.gerir_acessos);
+const podeExcluir = s => !!(S.perfil && s && (isAdmin() || (isStaff() && s.criado_por && s.criado_por === S.perfil.id)));
 const podeAcessos = () => isAdmin() || isGestor();
 const isStaff = () => S.perfil && (S.perfil.papel === "admin" || (S.perfil.papel === "comando" && (!S.perfil.acesso_ate || new Date(S.perfil.acesso_ate) > new Date())));
 const isAdmin = () => S.perfil && S.perfil.papel === "admin";
@@ -4193,7 +4194,7 @@ async function telaServicos(app) {
       const card = s => `<a class="vtr ${s.estado === "aberto" ? "livre" : s.estado === "fechado" ? "ocupado" : ""}" style="text-decoration:none;color:inherit" href="#/cmd/s/${esc(s.id)}">
         <div class="hd"><span class="sp"><span class="pf" style="font-size:17px">${esc(N(up(s.operacao)))}</span><div class="opm">${esc(fmtDataT(s.data))}, ${esc(N(s.turno))}, ${esc(s.horario)}</div></span>${est(s)}</div>
         <div class="meta"><span class="bd neu">${ic("car", 13)} ${s.nVtr} ${s.nVtr === 1 ? "viatura" : "viaturas"}</span><span class="bd acc">Código ${esc(s.codigo)}</span></div>
-        ${s.estado !== "aberto" && podeUI("editar_servico") ? `<div class="row" style="gap:6px;margin-top:8px">${arq(s) ? `<button class="chip" data-sa="desarq" data-id="${esc(s.id)}">${ic("back", 13)} Desarquivar</button>` : `<button class="chip" data-sa="arq" data-id="${esc(s.id)}">${ic("lock", 13)} Arquivar</button>`}${isAdmin() ? `<button class="chip" data-sa="del" data-id="${esc(s.id)}" style="color:var(--bad)">${ic("x", 13)} Excluir</button>` : ""}</div>` : ""}</a>`;
+        ${(s.estado !== "aberto" && podeUI("editar_servico")) || podeExcluir(s) ? `<div class="row" style="gap:6px;margin-top:8px">${s.estado !== "aberto" && podeUI("editar_servico") ? (arq(s) ? `<button class="chip" data-sa="desarq" data-id="${esc(s.id)}">${ic("back", 13)} Desarquivar</button>` : `<button class="chip" data-sa="arq" data-id="${esc(s.id)}">${ic("lock", 13)} Arquivar</button>`) : ""}${podeExcluir(s) ? `<button class="chip" data-sa="del" data-id="${esc(s.id)}" style="color:var(--bad)">${ic("x", 13)} Excluir</button>` : ""}</div>` : ""}</a>`;
       return `${abertos.length ? `<div class="grp mt">Em aberto (${abertos.length})</div><div class="board">${abertos.map(card).join("")}</div>` : ""}
         ${fechados.length ? `<div class="grp mt">Fechados e encerrados, do mais antigo ao mais recente (${fechados.length})</div><div class="board">${fechados.map(card).join("")}</div>` : ""}
         ${arquivados.length ? `<details class="mt"><summary class="tiny" style="cursor:pointer">Arquivados (${arquivados.length})</summary><div class="board mt">${arquivados.map(card).join("")}</div></details>` : ""}`;
@@ -4252,7 +4253,11 @@ async function formServico(s, base) {
         <div><label class="f">Frase final</label><input name="x_rodape" value="${xv("rodape")}" placeholder="Um bom serviço a todos"></div></div></details>
       <datalist id="dlTurno"><option value="1º TURNO"><option value="2º TURNO"><option value="TURNO ÚNICO"></datalist>
       <button class="btn pri blk">${ic("check")} ${novo ? "Criar serviço" : "Salvar"}</button>
+      ${!novo && podeExcluir(s) ? `<button type="button" class="btn bad blk" id="fsDel">${ic("x")} Excluir este serviço</button>` : ""}
     </form>`);
+  { const dl = $("#fsDel", sh); if (dl) dl.onclick = async () => {
+    if (!(await confirmaDentro(sh, `Excluir definitivamente a ${N(up(s.operacao))} de ${fmtDataT(s.data)}, com viaturas, registros e histórico? Não é possível desfazer. Para guardar, use Arquivar.`))) return;
+    try { await S.api.delServico(s.id); closeModal(); toast("Serviço excluído.", "ok"); location.hash = "#/cmd"; } catch (x) { toast(errMsg(x), "err"); } }; }
   { const osF = $("#osF", sh); if (osF) osF.onchange = async e => { const st = t => { $("#osSt", sh).textContent = t; }; const fl = e.target.files[0]; if (!fl) return;
     try { const t = await lerDocumento(fl, st), o = parseOS(t), fm = $("#fs", sh), feitos = [];
       for (const k of ["operacao", "data", "turno", "horario", "pr", "coord", "cmt_operacao", "cpo"]) if (o[k] && fm[k]) { fm[k].value = o[k]; feitos.push(k); }
