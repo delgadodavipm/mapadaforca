@@ -2934,7 +2934,8 @@ function sugereComando(opm) {
   const cp = o.match(/\bCPA\s*(NORTE|SUL|LESTE|OESTE|CENTRO[\s-]*SUL|CENTRO[\s-]*OESTE)\b/);
   if (cp) return "CPA " + cp[1].replace(/\s+/g, "-").replace("CENTRO-", "CENTRO-");
   if (/FOR[ÇC]A T[ÁA]TICA|1º BPM|10º BPM|\bFT\b/.test(o)) return "FORÇA TÁTICA";
-  if (/CHOQUE|BPCHQ|ROCAM|BOPE|CIPC|MARTE|GRAER|RPMON|CPE/.test(o)) return "CPE";
+  if (/CHOQUE|BPCHQ|ROCAM|\bCPE\b/.test(o)) return "CPE"; // confirmado em BG/BI (CPE/ROCAM, CPE/CHOQUE)
+  if (/POLITUR|CPTUR/.test(o)) return "POLITUR";
   if (/AMBIENTAL|BPAMB|CPAMB/.test(o)) return "BPAMB (AMBIENTAL)";
   if (/BPTRAN/.test(o)) return "BPTRAN";
   if (/LESTE/.test(o)) return "CPA LESTE";
@@ -2964,7 +2965,7 @@ function limpaPrefixo(p) { return up(p).replace(/^(VTR|VIATURA|MT|MOTO)\s*[-:]?\
    N() nomes próprios, unidades e locais: iniciais maiúsculas, preposições minúsculas, siglas preservadas;
    F() frases: só a primeira letra maiúscula, mantendo siglas e nomes conhecidos. */
 const SIGLAS = new Set(("PM PMAM QOPM QOAPM QOSPM QOEPM QPPM QPEPM QPSPM QOPMAM CPA CPM CPE CPC CICOM CIOPS BO TCO GU OPM ADM SSA SA CPO PR VTR VTRS MT RP " +
-  "BPM BPCHOQUE BPCHQ BOPE GRAER BPAMB CPAMB BPRV BPTRAN CIPCÃES ROCAM RAIO FT CGPO SPM COPAMB AIO EMG CPI TC DIP PRCV CNH CRLV CI SUB CPF RG GPS SOS UPA SAMU SEMULSP IML DP DIP DEIC DERFV DECA DEPCA CEPOL OP OPE " +
+  "BPM BPCHOQUE BPCHQ BOPE GRAER BPAMB CPAMB BPRV BPTRAN CIPCÃES ROCAM RAIO FT CGPO SPM COPAMB APM CPAMB BPCHQ AIO EMG CPI TC DIP PRCV CNH CRLV CI SUB CPF RG GPS SOS UPA SAMU SEMULSP IML DP DIP DEIC DERFV DECA DEPCA CEPOL OP OPE " +
   "SSP SSPAM CIOPS SIOPS COPOM CTA DML HPS SPA ATR PCAM GCM BI BG BE BA NIP S/A II III IV VI VII VIII IX XI XII AV").split(" "));
 const POSTO_FMT = { CAP: "Cap", MAJ: "Maj", TC: "TC", CEL: "Cel", TEN: "Ten", SGT: "Sgt", CB: "Cb", SD: "Sd", ST: "Subten", SUBTEN: "Subten", ASP: "Asp", AL: "Al", CAD: "Cad", MAJOR: "Major", CORONEL: "Coronel", CAPITÃO: "Capitão", TENENTE: "Tenente", SARGENTO: "Sargento", CABO: "Cabo", SOLDADO: "Soldado" };
 const MINUSC = new Set("turno a à ao aos as às com da das de do dos e em na nas no nos o os ou para pela pelas pelo pelos por sem sob x".split(" "));
@@ -3738,7 +3739,7 @@ function formVtr(v, srv, staff) {
         ${staff ? `<label class="chk" style="min-height:0"><input type="checkbox" name="setor_fixo" ${v.setor_fixo ? "checked" : ""}> Setor definido pelo comando (a guarnição não altera)</label>` : ""}</div>
       <div><label class="f">Função da VTR</label><input name="missao" class="up" list="dlMissao" autocomplete="off" placeholder="Ex.: VTR DE ÁREA" value="${esc(N(v.missao || ""))}"></div>
       <div><label class="f">Serviço</label><div class="seg" id="modSeg">${[["ORDINÁRIO", "Ordinário"], ["SEG", "SEG (extra gratificado)"]].map(([k, l]) => `<button type="button" data-mod="${k}" class="${(ehSeg(v) ? "SEG" : "ORDINÁRIO") === k ? "on" : ""}">${l}</button>`).join("")}</div>
-        <input type="hidden" name="modalidade" value="${ehSeg(v) ? "SEG" : "ORDINÁRIO"}"></div>
+        <input type="hidden" name="modalidade" value="${ehSeg(v) ? "SEG" : "ORDINÁRIO"}"><div class="tiny">SEG do CPA: marque SEG. Nesse caso a CICOM não é obrigatória e a VTR entra no mapa como SEG do CPA.</div></div>
       <div><label class="f">Horário da VTR (se diferente do serviço)</label><input name="horario" list="dlHorario" autocomplete="off" placeholder="Escolha o turno ou digite" value="${esc(v.horario || "")}"></div>
     </div>
     <datalist id="dlHorario">${HORARIOS.map(([t, h]) => `<option value="${esc(h)}" label="${esc(t)}">${esc(t)}: ${esc(h)}</option>`).join("")}</datalist>
@@ -3884,7 +3885,12 @@ function lerFormVtr(form) {
 }
 function validaVtr(d) {
   if (!limpaPrefixo(d.prefixo)) return "Informe o prefixo/identificação.";
+  if (!up(d.opm) && ehSeg(d) && /^CPA\b/.test(up(d.comando))) d.opm = up(d.comando); // SEG do próprio CPA
   if (!up(d.opm)) return "Informe a OPM de origem.";
+  { const c = up(d.comando || sugereComando(d.opm));
+    if (!c) return "Selecione o grande comando.";
+    if (/^CPA\b/.test(c) && !ehSeg(d) && !/^\d{1,2}\s*ª?\s*CICOM/.test(up(d.opm)) && !ehCmdVtr(d))
+      return "VTR de CPA no serviço ordinário: informe a CICOM de origem (ex.: 24ª CICOM). Se for SEG do CPA, marque Serviço: SEG (extra gratificado)."; }
   const it = d.integrantes.filter(i => String(i.nome).trim());
   if (!it.length) return "Informe ao menos um policial com nome.";
   if (d.integrantes.some(i => !String(i.nome).trim() && (i.matricula || i.telefone))) return "Há policial sem nome de guerra. Preencha ou remova a linha.";
@@ -4300,7 +4306,7 @@ function abaVtr(el) {
   const grupos = [...new Set(S.vtrs.map(v => v.comando || "SEM GRANDE COMANDO"))].sort();
   const rascV = RASC.lista().filter(r => r.id === "st_novo_" + S.srv.id || S.vtrs.some(v => r.id === "st_" + v.id));
   el.innerHTML = `${rascV.map(r => { const v = S.vtrs.find(x => r.id === "st_" + x.id); return `<div class="rasc">${ic("clock", 15)}<span class="sp">${v ? "Edição da " + esc(nomeVtr(v)) : "Cadastro de viatura"} em andamento, salvo às <b>${hmin(hhmm(new Date(r.em)))}</b>.</span><button class="btn sm gold" data-cont="${esc(v ? v.id : "")}">Continuar</button></div>`; }).join("")}${cardPrevisto()}${cardFaltas()}${cardFuncoes()}<div class="row noprint mt">
-      ${podeUI("editar_vtr") ? `<button class="btn" id="impCpe" title="Cole a relação enviada pelas unidades do CPE (WhatsApp) e adicione ao mapa">${ic("plus")} Importar VTRs do CPE</button>` : ""}
+      ${podeUI("editar_vtr") ? `<button class="btn" id="impCpe" title="Cole a relação enviada pelas unidades do CPE (WhatsApp) e adicione ao mapa">${ic("plus")} Importar VTRs (CPE e outras)</button>` : ""}
       ${S.vtrs.length ? `<button class="btn" id="distSet">${ic("pin")} Distribuir setores</button>` : ""}
       <input id="fq" placeholder="Buscar VTR, nome, CI, setor..." value="${esc(f.q)}" style="flex:2;min-width:180px">
       <select id="fg" style="flex:1;min-width:140px"><option value="">Todos os comandos</option>${grupos.map(g => `<option value="${esc(g)}" ${g === f.grupo ? "selected" : ""}>${esc(N(g))}</option>`).join("")}</select>
@@ -6507,7 +6513,7 @@ function unidadesMapa(s, vs) {
   return { U, visib, tot, ssaSem: ssa.filter(r => !U.some(u => u.ssa === r.dados)) };
 }
 /* importação das VTRs enviadas pelas unidades do CPE em texto livre (WhatsApp): um bloco por VTR, um policial por linha */
-const UNID_CPE = ["ROCAM", "BPAmb", "RPMon", "BOPE", "2º BPChq", "CIPC"];
+const UNID_CPE = ["ROCAM", "2º BPChq", "BPAmb", "RPMon", "BOPE"];
 function parseCpe(txt) {
   const linhas = String(txt || "").replace(/\r/g, "").split("\n").map(l => l.replace(/[*_~]/g, "").trim());
   const out = []; let cur = null;
@@ -6540,9 +6546,10 @@ function parseCpe(txt) {
   });
 }
 function importaCpe() {
-  const sh = openModal(`<div class="sh"><h2>Importar VTRs do CPE</h2><button class="ib" data-x>${ic("x")}</button></div>
+  const sh = openModal(`<div class="sh"><h2>Importar VTRs enviadas por mensagem</h2><button class="ib" data-x>${ic("x")}</button></div>
     <p class="tiny" style="margin-top:0">Para as unidades que enviam a relação por mensagem. Escolha a unidade, cole o texto recebido e confira antes de adicionar. Cada VTR começa com o prefixo; cada policial em uma linha, com posto/graduação, nome, CI e telefone.</p>
-    <div class="grid"><div><label class="f">Unidade</label><input id="icU" class="up" list="dlCpe" placeholder="Ex.: ROCAM"><datalist id="dlCpe">${UNID_CPE.map(u => `<option value="${u}">`).join("")}</datalist></div>
+    <div class="grid"><div><label class="f">Grande comando</label><select id="icC"><option value="CPE">CPE – Comando de Policiamento Especializado</option><option value="BPAMB (AMBIENTAL)">CPAmb – Comando de Policiamento Ambiental</option>${COMANDOS.filter(c => !["CPE", "BPAMB (AMBIENTAL)", "OUTRO"].includes(c)).map(c => `<option value="${c}">${N(c)}</option>`).join("")}</select></div>
+    <div><label class="f">Unidade</label><input id="icU" class="up" list="dlCpe" placeholder="Ex.: ROCAM"><datalist id="dlCpe">${UNID_CPE.map(u => `<option value="${u}">`).join("")}</datalist></div>
     <div><label class="f">Texto recebido</label><textarea id="icT" rows="9" placeholder="VTR 4016 – ROCAM COMANDO&#10;1º SGT QPPM COSTA 16000 (92) 99123-4567&#10;SD QPPM LIMA 26000 (92) 99123-0000"></textarea></div></div>
     <div id="icP" class="mt"></div>
     <div class="row mt2"><button class="btn gold sp" id="icOk" disabled>${ic("check")} Adicionar ao mapa</button></div>`);
@@ -6563,28 +6570,37 @@ function importaCpe() {
     const u = up($("#icU", sh).value.trim()); if (!u) return toast("Informe a unidade.", "err");
     const dup = lista.filter(v => S.vtrs.some(x => limpaPrefixo(x.prefixo) === limpaPrefixo(v.prefixo)));
     if (dup.length && !(await confirmaDentro(sh, `Já existe no mapa: ${dup.map(v => "VTR " + v.prefixo).join(", ")}. Adicionar mesmo assim?`))) return;
-    const com = /AMBIENTAL|BPAMB|CPAMB/.test(u) ? "BPAMB (AMBIENTAL)" : "CPE";
+    const com = $("#icC", sh).value;
     try {
       for (const v of lista) await S.api.saveViatura({ servico_id: S.srv.id, tipo: "VTR", prefixo: v.prefixo, opm: u, comando: com, missao: v.missao, integrantes: v.integrantes });
-      closeModal(); toast(`${lista.length} VTR(s) do ${N(u)} adicionada(s) ao mapa.`, "ok"); carregaServico(true);
+      closeModal(); toast(`${lista.length} VTR(s) de ${N(u)} adicionada(s) ao mapa.`, "ok"); carregaServico(true);
     } catch (x) { toast(errMsg(x), "err"); }
   };
 }
-/* agrupamento institucional do mapa (O. Op. e BG): CPM = CPA/CICOM e Força Tática; CPE = demais unidades (ROCAM, BPAmb, RPMon, BOPE etc.) */
+/* grandes comandos (BG 2026: CPM, CPI, CPE, CPAmb) e a quem pertence cada opção de "Grande comando".
+   Subordinação conferida em BG/BI 2026: CPM/CPA, CPM/1º BPM (Força Tática), CPM/BPTRAN, POLITUR/CPM, CPM/SEDE; CPE/ROCAM, CPE/CHOQUE.
+   O que não está confirmado fica em "Outras unidades" para o comando conferir. */
+const AREA_COMANDO = { "CPA NORTE": "CPM", "CPA SUL": "CPM", "CPA CENTRO-SUL": "CPM", "CPA LESTE": "CPM", "CPA OESTE": "CPM", "CPA CENTRO-OESTE": "CPM", "FORÇA TÁTICA": "CPM", "BPTRAN": "CPM", "POLITUR": "CPM", "CPM (SEDE)": "CPM", "CPE": "CPE", "BPAMB (AMBIENTAL)": "CPAmb", "CPAMB": "CPAmb" };
+const AREAS_MAPA = ["CPM", "CPE", "CPAmb", "CPI", "OUTRAS"];
+const AREA_EXT = { CPM: "Comando de Policiamento Metropolitano", CPE: "Comando de Policiamento Especializado", CPAmb: "Comando de Policiamento Ambiental", CPI: "Comando de Policiamento do Interior", OUTRAS: "Outras unidades" };
 function grupoMapa(v) {
-  const o = up(v.opm || ""), c = up(v.comando || "") || sugereComando(o);
-  if (/^CPA\b/.test(c)) return { area: "CPM", grupo: N(c), sub: o ? N(o) : "", ord: COMANDOS.indexOf(c), subOrd: o ? +((o.match(/^(\d{1,2})/) || [])[1] || 98) : -1 };
-  if (/FOR[ÇC]A T[ÁA]TICA/.test(c) || /FOR[ÇC]A T[ÁA]TICA|\bFT\b/.test(o)) return { area: "CPM", grupo: "Força Tática", sub: o && !/^FOR[ÇC]A/.test(o) ? N(o) : "", ord: 50, subOrd: 0 };
-  const u = /ROCAM/.test(o) ? "ROCAM" : /RPMON|MONTADA/.test(o) ? "RPMon" : /BOPE/.test(o) ? "BOPE" : /AMBIENTAL|BPAMB|CPAMB/.test(o + " " + c) ? "BPAmb" : /CHOQUE|BPCHQ/.test(o) ? N(o) : N(o || c || "Outras unidades");
-  return { area: "CPE", grupo: u, sub: "", ord: 0, subOrd: 0 };
+  const o = up(v.opm || ""), c = up(v.comando || "") || sugereComando(o), area = AREA_COMANDO[c] || (/^CPI\b/.test(c) ? "CPI" : "OUTRAS");
+  if (/^CPA\b/.test(c)) {
+    if (ehSeg(v)) return { area, grupo: N(c), sub: "SEG", ord: COMANDOS.indexOf(c), subOrd: 200 };
+    const nc = +((o.match(/^(\d{1,2})\s*ª?\s*CICOM/) || [])[1] || 0);
+    return nc ? { area, grupo: N(c), sub: N(o), ord: COMANDOS.indexOf(c), subOrd: nc } : { area, grupo: N(c), sub: "", ord: COMANDOS.indexOf(c), subOrd: -1 };
+  }
+  if (c === "FORÇA TÁTICA") return { area, grupo: "Força Tática", sub: "", ord: 50, subOrd: 0 };
+  if (area === "CPM") return { area, grupo: N(c === "CPM (SEDE)" ? (o || "CPM") : c), sub: "", ord: 60 + COMANDOS.indexOf(c), subOrd: 0 };
+  return { area, grupo: N(o || c || "Sem unidade informada"), sub: "", ord: 0, subOrd: 0 };
 }
 function gruposMapa(vs) {
-  const A = { CPM: {}, CPE: {} };
-  for (const v of vs) { const g = grupoMapa(v), k = g.grupo + (g.sub ? " – " + g.sub : ""); (A[g.area][k] ||= { ...g, vtrs: [] }).vtrs.push(v); }
-  const ord = o => Object.values(o).sort((a, b) => a.ord - b.ord || a.grupo.localeCompare(b.grupo, "pt") || a.subOrd - b.subOrd || a.sub.localeCompare(b.sub, "pt", { numeric: true }));
-  return { CPM: ord(A.CPM), CPE: ord(A.CPE) };
+  const A = {}; for (const a of AREAS_MAPA) A[a] = {};
+  for (const v of vs) { const g = grupoMapa(v), k = g.grupo + "|" + g.sub; (A[g.area][k] ||= { ...g, vtrs: [] }).vtrs.push(v); }
+  const ord = o => Object.values(o).sort((a, b) => a.ord - b.ord || a.grupo.localeCompare(b.grupo, "pt") || a.subOrd - b.subOrd);
+  const R3 = {}; for (const a of AREAS_MAPA) R3[a] = ord(A[a]); return R3;
 }
-const AREA_EXT = { CPM: "Comando de Policiamento Metropolitano", CPE: "Comando de Policiamento Especializado" };
+const rotSub = g => g.sub === "SEG" ? "SEG (extra gratificado)" : g.sub || "Funções de comando";
 function textoConsolidado() {
   const s = S.srv, e = ex(s), { U, visib, tot, ssaSem } = unidadesMapa(s, S.vtrs), L = [], linhaS = "_________________________";
   const pl = (n, a, b) => `${n2(n)} ${n === 1 ? a : b}`, ob = (o, sg) => sg ? ` (ordinário ${n2(o)} + segurança ${n2(sg)})` : "";
@@ -6602,13 +6618,13 @@ function textoConsolidado() {
   const G = gruposMapa(S.vtrs.filter(v => !/VISIBILIDADE/.test(up(v.modalidade)))), q = v => +v.qtd || 1;
   /* contagem por área (CPM/CPE), grupo (CPA, Força Tática, unidade) e CICOM */
   const resumo = (fx) => { const R2 = [];
-    for (const a of ["CPM", "CPE"]) {
+    for (const a of AREAS_MAPA) {
       if (!G[a].length) continue;
-      R2.push("", `*${a}*`);
+      R2.push("", `*${a === "OUTRAS" ? AREA_EXT[a] : a}*`);
       const porGrupo = {}; for (const g of G[a]) (porGrupo[g.grupo] ||= []).push(g);
       for (const [gr, subs] of Object.entries(porGrupo)) {
         R2.push(`${gr}: ${n2(subs.reduce((t, g) => t + fx(g.vtrs), 0))}`);
-        if (subs.some(g => g.sub) && !(subs.length === 1 && gr === "Força Tática")) for (const g of subs) R2.push(`   ${g.sub || "Sem CICOM informada"}: ${n2(fx(g.vtrs))}`);
+        if (subs.some(g => g.sub)) for (const g of subs) R2.push(`   ${rotSub(g)}: ${n2(fx(g.vtrs))}`);
       }
     }
     return R2; };
@@ -6632,13 +6648,14 @@ function textoConsolidado() {
     return B;
   };
   const Gt = gruposMapa(S.vtrs.filter(v => !/VISIBILIDADE/.test(up(v.modalidade)))), vvis = S.vtrs.filter(v => /VISIBILIDADE/.test(up(v.modalidade)));
-  if (Gt.CPM.length || Gt.CPE.length || vvis.length) {
+  if (AREAS_MAPA.some(a => Gt[a].length) || vvis.length) {
     L.push(linhaS, "", "*Guarnições e contatos*");
-    for (const a of ["CPM", "CPE"]) {
+    for (const a of AREAS_MAPA) {
       if (!Gt[a].length) continue;
-      L.push("", `*${a} – ${AREA_EXT[a]}*`);
+      L.push("", `*${a === "OUTRAS" ? AREA_EXT[a] : a + " – " + AREA_EXT[a]}*`);
       for (const g of Gt[a]) {
-        L.push("", `_${g.grupo}${g.sub ? " – " + g.sub : ""}_`);
+        const temSub = Gt[a].some(x => x.grupo === g.grupo && x.sub);
+        L.push("", `_${g.grupo}${temSub ? " – " + rotSub(g) : ""}_`);
         ordemVtrs(g.vtrs).forEach(v => L.push("", ...blocoVtr(v)));
       }
     }
