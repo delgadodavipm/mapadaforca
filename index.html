@@ -2827,6 +2827,7 @@ function baseUrl() { return location.origin + location.pathname; }
 
 /* ============================== ÍCONES ============================== */
 const IC = {
+  camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
   car: '<path d="M5 17h14M6 17v2M18 17v2M4 13l2-6h12l2 6v4H4z"/><circle cx="7.5" cy="14" r=".6"/><circle cx="16.5" cy="14" r=".6"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
   phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>',
@@ -2896,9 +2897,25 @@ function rotFuncao(i) { return (FUNCOES_GU.find(f => f[0] === funcaoDe(i)) || FU
 function ehSeg(v) { return /SEG|EXTRA/.test(up(v.modalidade)); }
 function modRot(v) { return ehSeg(v) ? "SEG" : /VISIBILIDADE/.test(up(v.modalidade)) ? "Op. Visibilidade" : "Ordinário"; }
 const TIPOS = [["VTR", "Viatura"], ["MOTO", "Moto(s)"], ["A PÉ", "A pé"], ["OUTRO", "Outro"]];
+/* texto do registro fotográfico da guarnição, montado com os dados do serviço e da VTR (sem digitar) */
+function textoRegistro(s, v, atv, local) {
+  const e = ex(s), c = cmtDe(v), outros = (v.integrantes || []).filter(i => i !== c), agora = new Date();
+  const hor = v.horario || s.horario || "";
+  const L = [`🚔 *${e.tipo === "ordinario" ? N(s.operacao) : "Operação " + N(s.operacao)}*`];
+  if (v.comando) L.push(`🚨 ${N(v.comando)}`);
+  if (v.opm && /CICOM/.test(up(v.opm))) L.push(`📌 Área da ${N(v.opm)}`); else if (v.opm) L.push(`📌 ${N(v.opm)}`);
+  L.push(`🚓 *${nomeVtr(v)}*${ehSeg(v) ? " (SEG)" : ""}${v.missao ? " – " + N(v.missao) : ""}`);
+  L.push(`🗓️ ${fmtDataT(s.data)}`);
+  if (local || atv) L.push(`📍 ${[atv ? N(atv) : "", local ? N(local) : ""].filter(Boolean).join(" – ")}`);
+  L.push(`⏰ ${hor ? N(hor) + ", " : ""}registro às ${hmin(hhmm(agora))}`);
+  L.push("");
+  if (c) L.push(`Cmt: ${iPM(c)}`);
+  for (const i of outros) L.push(`${rotFuncao(i)}: ${iPM(i)}`);
+  return L.join("\n");
+}
 /* funções da guarnição que o comando libera por serviço (extras.mods); sem configuração, todas liberadas.
    Cadastro da VTR (mapa da força) e produtividade ficam sempre disponíveis. */
-const MODS_GU = [["status", "Status / destino pela guarnição"], ["gps", "Localização (GPS) para o comando"], ["cartoes", "Cartões-programa e avisos de horário"], ["mapa", "Mapa da área do serviço"], ["autofill", "Preenchimento automático (nome e posto pela CI)"]];
+const MODS_GU = [["status", "Status / destino pela guarnição"], ["gps", "Localização (GPS) para o comando"], ["cartoes", "Cartões-programa e avisos de horário"], ["mapa", "Mapa da área do serviço"], ["registro", "Registro fotográfico com texto pronto"], ["autofill", "Preenchimento automático (nome e posto pela CI)"]];
 function modOn(srv, k) { const m = srv && srv.extras && srv.extras.mods; return !(m && m[k] === false); }
 function telaModsGu() {
   const s = S.srv, m = { ...((s.extras || {}).mods || {}) };
@@ -3947,8 +3964,24 @@ async function telaMinhaVtr(app, link) {
     </div>
     <div class="card"><h3>${ic("chart")} Produtividade da VTR</h3><div class="tiny">${(() => { const it = Object.entries(v.produtividade || {}).filter(([, n]) => +n > 0); return it.length ? it.map(([k, n]) => `${esc(PROD_LABEL[k] || k)}: <b>${n}</b>`).join(" • ") : "Nada lançado ainda. Lance ao longo do serviço (abordagens, apreensões, ocorrências)."; })()}</div>
       <button class="btn blk mt" id="gpBtn">${ic("edit")} Lançar / corrigir produtividade</button></div>
+    <div class="card${modOn(s, "registro") ? "" : " hide"}"><h3>${ic("camera")} Registro fotográfico</h3>
+      <div class="tiny">Tire a foto, confira o local e envie: o texto do registro sai pronto, no padrão, sem digitar.</div>
+      <div class="grid mt"><div><label class="f">Atividade</label><input id="rgA" class="up" list="dlRgA" value="PRCV"><datalist id="dlRgA"><option value="PRCV"><option value="Patrulhamento"><option value="Abordagem"><option value="Ponto de estacionamento"></datalist></div>
+        <div><label class="f">Local</label><input id="rgL" class="up" list="dlRgL" value="${esc(N((() => { const c = cartaoDaVtr(s, v), it = c && itemVigente(s, c); return (it && it.local) || (c && c.local) || ""; })()))}" placeholder="Ex.: Av. Eduardo Ribeiro com Rua Saldanha Marinho"><datalist id="dlRgL">${(() => { const c = cartaoDaVtr(s, v); return [...new Set([...(c ? [c.local, ...(c.itens || []).map(i => i.local)] : []), ...(s.pontos || []).map(p => p.nome)].filter(Boolean))].map(x => `<option value="${esc(N(x))}">`).join(""); })()}</datalist></div>
+        <div><label class="f">Foto</label><input id="rgF" type="file" accept="image/*" capture="environment"></div></div>
+      <pre class="tiny mt" id="rgT" style="white-space:pre-wrap;font-family:inherit"></pre>
+      <div class="row mt" style="gap:8px"><button class="btn gold sp" id="rgE">${ic("wa")} Enviar foto e texto</button><button class="btn sp" id="rgC">${ic("copy")} Copiar texto</button></div></div>
     <div class="row mt"><a class="btn sp" href="#/">${ic("back")} Início</a></div>
   </div>`;
+  { const txt = () => textoRegistro(s, v, $("#rgA").value, $("#rgL").value), at = () => { $("#rgT").textContent = txt(); };
+    $("#rgA").oninput = at; $("#rgL").oninput = at; at();
+    $("#rgC").onclick = () => copiar(txt());
+    $("#rgE").onclick = async () => {
+      const f = $("#rgF").files[0], t = txt();
+      try { if (f && navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], text: t }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+      if (f) toast("Este aparelho não envia foto junto com o texto. O texto foi copiado: cole na legenda da foto no WhatsApp.", "ok");
+      copiar(t); whats(t);
+    }; }
   $("#stAt").onclick = () => sheetStatus(s, v, { token }, () => telaMinhaVtr(app, token));
   const gi = t => { const e = $("#gpsInfo"); if (e) e.textContent = t; };
   GPS.srv = s; GPS.vtr = v; if (GPS.watch == null) GPS.token = token;
