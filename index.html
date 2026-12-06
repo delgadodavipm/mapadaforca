@@ -2393,6 +2393,7 @@ label.f{display:block;font-size:13px;font-weight:500;color:var(--tx2);margin:0 0
 hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 /* botões */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:9px 15px;border-radius:var(--rc);border:1px solid var(--line2);background:var(--card);font-weight:500;text-decoration:none;color:var(--tx);white-space:nowrap;transition:background .12s,border-color .12s}
+@media (max-width:600px){.btn{white-space:normal;max-width:100%;text-align:center;line-height:1.25}}
 .btn:hover{background:var(--card2)}
 .btn.pri,.btn.gold{background:var(--acc2);border-color:var(--acc2);color:#fff}
 .btn.pri:hover,.btn.gold:hover{filter:brightness(1.08);background:var(--acc2)}
@@ -3024,7 +3025,6 @@ function _conv(s, modo) {
 }
 const N = s => _conv(s, "N");
 const F = s => _conv(s, "F");
-function pmNomeF(i) { return [N(i.posto), N(i.nome)].filter(Boolean).join(" ") + (i.matricula ? ` (${i.matricula})` : ""); }
 
 /* ============================== IDENTIFICAÇÃO DO POLICIAL (padrão PMAM – Manual M-1) ==============================
    Abreviaturas do M-1 (1.3.4.5 d): Cel, TC, Maj, Cap, 1º Ten, 2º Ten, Asp, Cad, S Ten, 1º/2º/3º Sgt, Cb, Sd.
@@ -3076,7 +3076,6 @@ function nomeVtr(v) {
   return `${t === "MOTO" ? "MT" : "VTR"} ${p}`;
 }
 function cmtDe(v) { const it = v.integrantes || []; return it.find(i => i.cmt) || it[0] || null; }
-function pmNome(i) { return [i.posto, i.nome].filter(Boolean).join(" ") + (i.matricula ? ` (${i.matricula})` : ""); }
 /* Manual M-27 (Sistema de Comunicações da PMAM), Anexo II: codificação de serviços (SV).
    t: livre | ocupado | indisp; m: cor no mapa (pausa = azul-escuro; ocorr = vermelho) */
 const SV_CODIGOS = [
@@ -3114,7 +3113,6 @@ const PROD_GRUPOS = [
 ];
 const PROD = PROD_GRUPOS.flatMap(([, l]) => l);
 const PROD_LABEL = Object.fromEntries(PROD);
-const MODALIDADES = ["ORDINÁRIO", "SEG"];
 const FUNCOES = ["SSA", "S.A / CPO", "COORDENAÇÃO", "RESERVA/GUARDA", "ADM", "GARAGEIRO", "GUARDA DE PRESO", "PERMANÊNCIA", "MOTORISTA", "OUTRA"];
 const MOTIVOS_NM = ["SEM EFETIVO", "BAIXADA / MANUTENÇÃO", "SEM COMBUSTÍVEL", "SEM RÁDIO", "OUTRO"];
 function totais(vs) {
@@ -4134,15 +4132,15 @@ async function telaUsuarios(app) {
   const dono = !S.api.demo && S.api.isDono ? await S.api.isDono() : false;
   const pend = ps.filter(p => p.papel === "pendente");
   const linha = p => `<div class="card"><div class="row"><span class="sp"><b>${esc(N(p.posto))} ${esc(N(p.nome))}</b>
-      <div class="tiny">${p.matricula ? "CI " + esc(p.matricula) + " • " : ""}${p.telefone ? esc(fmtTel(p.telefone)) : ""}</div>
+      <div class="tiny">${[p.matricula && "CI " + esc(p.matricula), p.telefone && esc(fmtTel(p.telefone))].filter(Boolean).join(" • ")}</div>
       <div class="tiny">${p.unidade ? esc(N(p.unidade)) + " • " : ""}${p.perms && p.perms.gerir_acessos && p.escopo ? `<b>Administra ${esc((p.escopo || []).join(", "))}</b> • ` : ""}${esc(resumoPerms(p))}${p.servicos ? ` • ${p.servicos.length} serviço(s)` : ""}${p.acesso_ate ? ` • até ${esc(fmtValidade(p.acesso_ate))}${new Date(p.acesso_ate) < new Date() ? " (vencido)" : ""}` : ""}</div></span>
       ${p.id === S.perfil.id ? `<span class="bd acc">VOCÊ</span>` : `<button class="btn sm" data-ax="${esc(p.id)}">${ic("shield", 14)} Permissões</button><select data-p="${esc(p.id)}" style="width:auto">${["pendente", "leitor", "comando", ...(isAdmin() ? ["admin"] : []), "bloqueado"].map(x => `<option value="${x}" ${x === p.papel ? "selected" : ""}>${up(x)}</option>`).join("")}</select>`}
     </div></div>`;
   app.innerHTML = `<div class="wrap narrow"><div class="row mt"><a class="ib" href="#/cmd">${ic("back")}</a><h2 style="margin:0" class="sp">Acessos</h2></div>
     <p class="muted">Funções: <b>LEITOR</b> só acompanha; <b>COMANDO</b> opera conforme as permissões; <b>ADMIN</b> também libera acessos e apaga serviços; <b>BLOQUEADO</b> perde o acesso. Toque em Permissões para definir o que cada um pode fazer, quais serviços vê e até quando.</p>
-    ${isAdmin() ? `<div class="card"><h3>${ic("shield")} Configuração geral</h3>
-      <label class="chip"><input type="checkbox" id="cfMfa"> Segundo fator obrigatório (código do aplicativo autenticador) para todos, exceto o administrador geral</label>
-      <label class="chip mt"><input type="checkbox" id="cfEnv"> Envio automático da montagem ao nível superior (desmarcado: envia ao tocar em Enviar)</label>
+    ${isAdmin() ? `<div class="card" style="margin-bottom:14px"><h3>${ic("shield")} Configuração geral</h3>
+      <label class="chk" style="align-items:flex-start;padding:6px 0"><input type="checkbox" id="cfMfa" style="margin-top:2px"> Segundo fator obrigatório (código do aplicativo autenticador) para todos, exceto o administrador geral</label>
+      <label class="chk" style="align-items:flex-start;padding:6px 0"><input type="checkbox" id="cfEnv" style="margin-top:2px"> Envio automático da montagem ao nível superior (desmarcado: envia ao tocar em Enviar)</label>
       <div class="tiny mt">Uma conta por CI: o sistema recusa liberar duas contas ativas com a mesma CI.</div></div>` : `<div class="alert mt">Você administra: <b>${esc((S.perfil.escopo || []).join(", "))}</b> e as unidades subordinadas.</div>`}
     <button class="btn gold blk" id="convAc">${ic("plus")} Convidar oficial</button>
     <h3 class="mt2" style="margin-bottom:0">Convites</h3><div id="cvLista">${htmlListaConvites(cvs)}</div>
@@ -4746,9 +4744,9 @@ function abaCfg(el) {
   const s = S.srv;
   const cods = codsServico(s).map(x => ({ ...x }));
   const linha = (c, i) => `<div class="row" data-i="${i}" style="margin-bottom:8px;flex-wrap:nowrap">
-      <input data-f="c" value="${esc(c.c)}" style="width:76px;flex:none;font-weight:800;text-align:center" maxlength="8">
+      <input data-f="c" value="${esc(c.c)}" style="width:64px;flex:none;padding-left:4px;padding-right:4px;font-weight:800;text-align:center" maxlength="8">
       <input data-f="d" value="${esc(c.d)}" placeholder="Significado (ex.: em ocorrência)" style="flex:1;min-width:0" maxlength="40">
-      <select data-f="t" style="width:auto;flex:none">${Object.entries(CATS).map(([k, l]) => `<option value="${k}" ${c.t === k ? "selected" : ""}>${l.split(" ")[0]}</option>`).join("")}</select>
+      <select data-f="t" style="width:auto;flex:none;max-width:112px">${Object.entries(CATS).map(([k, l]) => `<option value="${k}" ${c.t === k ? "selected" : ""}>${l.split(" ")[0]}</option>`).join("")}</select>
       <button type="button" class="ib" data-rm="${i}">${ic("trash")}</button></div>`;
   el.innerHTML = `<div class="card"><h3>${ic("radio")} Códigos de status / destino</h3>
       <p class="tiny" style="margin-top:-6px">Defina o significado de cada código e a cor: <b style="color:var(--ok)">Disponível</b> (pode atender ocorrência), <b style="color:var(--bad)">Empenhada</b> (em ocorrência, incursão, operação barreira, PRCV etc.; alerta após 45 min), <b style="color:#3b5bdb">Indisponível</b> (sem condições de atender ocorrência) ou <b style="color:var(--acc)">Informativo</b>. Os botões aparecem nesta ordem para as guarnições.</p>
@@ -5530,7 +5528,6 @@ function circuloPoly(lat, lng, r, n = 48) { const dl = r / 111320, dn = r / (111
 /* atividade que vale agora (ou a próxima) para medir se a VTR está onde deveria */
 const ATV_NO_LOCAL = new Set(["prcv", "mont"]);
 function itemVigente(s, c, now = Date.now()) { const mo = momentoCart(s, c, now); return mo.atual || (mo.prox && +mo.prox.a - now < 10 * 60000 ? mo.prox : null); }
-function atvVigente(s, c, now = Date.now()) { const i = itemVigente(s, c, now); return i ? i.atv : "patr"; }
 /* para onde a VTR deve ir agora: o local da atividade vigente ou o ponto do cartão */
 function alvoCart(s, c, now = Date.now()) { const i = itemVigente(s, c, now), p = localItem(s, c, i); return p || { lat: c.lat, lng: c.lng, nome: c.local, principal: true }; }
 function dentroCart(s, c, lat, lng, atvOuItem) {
@@ -6289,7 +6286,7 @@ function htmlEscopo(o) {
   const es = (o.escopo || []).join(", "), meu = isAdmin() ? "" : ` Somente dentro de: ${esc((S.perfil.escopo || []).join(", "))}.`;
   return `<details class="pg mt" ${o.escopo && o.escopo.length ? "open" : ""}><summary>Unidade e administração da unidade</summary><div class="grid mt">
     <div><label class="f">Unidade do oficial</label><input id="esU" class="up" list="dlUnidE" value="${esc(o.unidade || (isAdmin() ? "" : (S.perfil.escopo || [])[0] || ""))}" placeholder="Ex.: CPA SUL, 24ª CICOM, ROCAM"></div>
-    <label class="chip"><input type="checkbox" id="esG" ${o.perms && o.perms.gerir_acessos ? "checked" : ""}> Administra acessos (comandante ou P3): convida, confirma, bloqueia e ajusta permissões</label>
+    <label class="chk" style="align-items:flex-start"><input type="checkbox" style="margin-top:2px" id="esG" ${o.perms && o.perms.gerir_acessos ? "checked" : ""}> Administra acessos (comandante ou P3): convida, confirma, bloqueia e ajusta permissões</label>
     <div><label class="f">Unidades que administra (separadas por vírgula)</label><input id="esE" class="up" list="dlUnidE" value="${esc(es)}" placeholder="Ex.: CPA SUL"><div class="tiny">Inclui automaticamente as subordinadas (cadeia definida na aba Envio dos serviços).${meu}</div></div>
     <datalist id="dlUnidE">${[...new Set([...COMANDOS.filter(c => c !== "OUTRO"), "CPM", "CPE", "CPAmb", "CPI", "DCT", "SPM", ...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`)])].map(u => `<option value="${esc(u)}">`).join("")}</datalist></div></details>`;
 }
@@ -6922,7 +6919,7 @@ function abaFrota(body) {
   const item = r => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="sp"><b>${esc(r.dados.prefixo)}</b> ${r.dados.situacao === "indisp" ? `<span class="bd bad">Indisponível</span>` : `<span class="bd ok">Disponível</span>`}${R2.mont.has(limpaPrefixo(r.dados.prefixo)) ? ` <span class="bd acc">Montada</span>` : ""}
       <div class="tiny">${[r.dados.unidade && N(r.dados.unidade), r.dados.motivo && N(r.dados.motivo), r.dados.obs && F(r.dados.obs), r.dados.informante && "Informado por " + N(r.dados.informante)].filter(Boolean).map(esc).join(" • ")}</div></span>
       <button class="ib" data-fe="${esc(r.id)}">${ic("edit")}</button><button class="ib" data-fd="${esc(r.id)}">${ic("x")}</button></div>`;
-  body.innerHTML = `<div class="stats mt"><div class="stat"><b>${n2(R2.disp.length)}</b><span>Disponíveis</span></div><div class="stat"><b>${n2(R2.ind.length)}</b><span>Indisponíveis</span></div><div class="stat"><b>${n2(R2.dispNao.length)}</b><span>Disponíveis não montadas</span></div></div>
+  body.innerHTML = `<div class="stats mt"><div class="st"><b>${n2(R2.disp.length)}</b><span>Disponíveis</span></div><div class="st"><b>${n2(R2.ind.length)}</b><span>Indisponíveis</span></div><div class="st"><b>${n2(R2.dispNao.length)}</b><span>Disponíveis não montadas</span></div></div>
     ${R2.indMont.length ? `<div class="alert bad mt">Constam como indisponíveis, mas foram montadas: ${esc(R2.indMont.map(r => r.dados.prefixo).join(", "))}. Confira com o armeiro.</div>` : ""}
     <div class="card mt"><div class="row"><h3 class="sp" style="margin:0">Viaturas informadas</h3><button class="btn sm" id="frLote">${ic("list")} Colar lista</button><button class="btn pri sm" id="frAdd">${ic("plus")} VTR</button></div>
       ${R2.fr.length ? R2.fr.map(item).join("") : `<p class="tiny">Nenhuma viatura informada. O armeiro, o SSA ou o CPO (SA) informam quais VTRs estão disponíveis e quais não estão, com o motivo.</p>`}</div>
@@ -7043,7 +7040,7 @@ async function abaEnv(body) {
     <div class="grid g3 mt"><div><label class="f">Nível</label><select id="hN">${NIVEIS.map(([k, l]) => `<option value="${k}" ${h.nivel === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div><label class="f">Unidade desta montagem</label><input id="hU" class="up" list="dlUnid" value="${esc(h.unidade || "")}" placeholder="Ex.: 24ª CICOM"></div>
       <div><label class="f">Envia para</label><input id="hS" class="up" list="dlUnid" value="${esc(h.superior || "")}" placeholder="Ex.: CPA SUL"></div></div>
-    <label class="chip mt"><input type="checkbox" id="hA" ${h.auto ? "checked" : ""} ${cfg.envio_auto ? "disabled checked" : ""}> Enviar automaticamente a cada alteração${cfg.envio_auto ? " (definido pelo administrador geral)" : ""}</label>
+    <label class="chk mt"><input type="checkbox" id="hA" ${h.auto ? "checked" : ""} ${cfg.envio_auto ? "disabled checked" : ""}> Enviar automaticamente a cada alteração${cfg.envio_auto ? " (definido pelo administrador geral)" : ""}</label>
     <div class="row mt"><button class="btn" id="hSv">${ic("check")} Salvar</button><span class="sp"></span><button class="btn gold" id="hEnv" ${h.superior ? "" : "disabled"}>${ic("send")} Enviar ${h.superior ? "ao " + esc(N(h.superior)) : ""}</button></div>
     <div class="tiny mt" id="hUlt"></div></div>
   <div class="card mt" id="recBox"><div class="spin"></div></div>`;
