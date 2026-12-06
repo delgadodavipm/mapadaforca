@@ -2866,18 +2866,20 @@ const COMANDOS = ["CPA NORTE", "CPA SUL", "CPA CENTRO-SUL", "CPA LESTE", "CPA OE
 const OPMS = [...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`), "1º BPM / FORÇA TÁTICA", "1º BPCHQ (CHOQUE)", "2º BPCHQ / ROCAM", "BOPE", "CIPCÃES", "MARTE", "GRAER", "RPMON", "BPAMB (AMBIENTAL)", "BPTRAN", "BTL LESTE", "POLITUR"];
 /* funções de comando, da mais alta para a mais baixa (ordem hierárquica); depois as funções de execução */
 /* nomes conforme BG/BI, Manual de Doutrina Operacional (M-02) e a O. Op. nº 053 – P-3 CPA Sul (Saturação Centro) e BI do BPAmb/CPAmb 2026 */
-const MISSOES_CMD = ["COORD. GERAL DE POLICIAMENTO OSTENSIVO (CGPO)", "SUPERVISOR DE POLICIAMENTO METROPOLITANO (SPM)", "COORDENADOR DAS OPERAÇÕES", "COMANDANTE DA OPERAÇÃO", "COORDENADOR DE POLICIAMENTO OSTENSIVO (CPO)", "CPO DA AMBIENTAL (COPAMB)", "S.A. DO CPA", "SUPERVISOR DE ÁREA", "SUPERVISOR DA AMBIENTAL (ITAÚBA)", "SUPERVISOR DE SUBÁREA (SSA)", "ROCAM COMANDO", "FORÇA COMANDO"];
+/* valor gravado = abreviação usada nos documentos; o nome por extenso aparece como dica na lista */
+const MISSOES_DESC = { "CGPO": "Coord. Geral de Policiamento Ostensivo", "SPM": "Supervisor de Policiamento Metropolitano", "COORD. DAS OPERAÇÕES": "Coordenador das Operações", "CMT DA OPERAÇÃO": "Comandante da Operação", "CPO": "Coordenador de Policiamento Ostensivo", "COPAMB": "CPO da Ambiental", "S.A. DO CPA": "S.A. do CPA", "SUPERVISOR DE ÁREA": "Supervisor de Área (CICOM)", "ITAÚBA": "Supervisor da Ambiental", "SSA": "Supervisor de Subárea", "ROCAM COMANDO": "ROCAM Comando", "FORÇA COMANDO": "Força Tática – Força Comando", "VTR DE ÁREA": "VTR de Área" };
+const MISSOES_CMD = ["CGPO", "SPM", "COORD. DAS OPERAÇÕES", "CMT DA OPERAÇÃO", "CPO", "COPAMB", "S.A. DO CPA", "SUPERVISOR DE ÁREA", "ITAÚBA", "SSA", "ROCAM COMANDO", "FORÇA COMANDO"];
 const MISSOES = [...MISSOES_CMD, "VTR DE ÁREA"];
 function rankMissao(v) {
   const m = up(v.missao || v.funcao || "").replace(/\s+/g, " ").trim(); if (!m) return 99;
   const i = MISSOES_CMD.indexOf(m); if (i >= 0) return i;
   if (/CGPO|COORD.*GERAL/.test(m)) return 0; if (/\bSPM\b|METROPOLITANO/.test(m)) return 1;
-  if (/COORDENADOR DAS OPERA/.test(m)) return 2; if (/COMANDANTE DA OPERA/.test(m)) return 3;
+  if (/COORD.*DAS OPERA/.test(m)) return 2; if (/(COMANDANTE|CMT) DA OPERA/.test(m)) return 3;
   if (/COPAMB|COORDENADOR.*AMBIENTAL|CPO.*AMBIENTAL/.test(m)) return 5; if (/ITA[ÚU]BA|SUPERVISOR.*AMBIENTAL/.test(m)) return 8;
-  if (/\bCPO\b|COORDENADOR/.test(m)) return 4; if (/S\.? ?A\.?( DO CPA|$)|\bSA DO CPA/.test(m)) return 5;
-  if (/SUBÁREA|SUBAREA|\bSSA\b/.test(m)) return 7; if (/SUPERVISOR|\bSA\b/.test(m)) return 6;
-  if (/ROCAM.*COMANDO/.test(m)) return 8; if (/FOR[ÇC]A.*COMANDO/.test(m)) return 9;
-  if (/COMANDO|COMANDANTE|\bCMT\b/.test(m)) return 10;
+  if (/\bCPO\b|COORDENADOR/.test(m)) return 4; if (/S\.? ?A\.?( DO CPA|$)|\bSA DO CPA/.test(m)) return 6;
+  if (/SUBÁREA|SUBAREA|\bSSA\b/.test(m)) return 9; if (/SUPERVISOR|\bSA\b/.test(m)) return 7;
+  if (/ROCAM.*COMANDO/.test(m)) return 10; if (/FOR[ÇC]A.*COMANDO/.test(m)) return 11;
+  if (/COMANDO|COMANDANTE|\bCMT\b/.test(m)) return 12;
   return 99;
 }
 function ehCmdVtr(v) { return rankMissao(v) < 99; }
@@ -3719,7 +3721,7 @@ function formVtr(v, srv, staff) {
     <datalist id="dlHorario">${HORARIOS.map(([t, h]) => `<option value="${esc(h)}" label="${esc(t)}">${esc(t)}: ${esc(h)}</option>`).join("")}</datalist>
     <datalist id="dlOpm">${OPMS.map(o => `<option value="${esc(o)}">`).join("")}</datalist>
     <datalist id="dlSetor">${setores.map(o => `<option value="${esc(o)}">`).join("")}</datalist>
-    <datalist id="dlMissao">${MISSOES.map(o => `<option value="${esc(o)}">`).join("")}</datalist>
+    <datalist id="dlMissao">${MISSOES.map(o => `<option value="${esc(o)}" label="${esc(MISSOES_DESC[o] || "")}">`).join("")}</datalist>
   </div>
   <div class="card"><h3>${ic("users")} Guarnição <span class="sp"></span><span class="bd neu" id="nPm">${it.length} PM</span></h3>
     <div id="mems">${it.map(memRow).join("")}</div>
