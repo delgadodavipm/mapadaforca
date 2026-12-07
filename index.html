@@ -3339,6 +3339,9 @@ function apiSupabase(url, key) {
     async pubConvAcesso(t) { return chk(await sb.rpc("pub_convite_acesso", { p_token: t })); },
     async aceitaConvAcesso(t, ci) { return chk(await sb.rpc("aceita_convite_acesso", { p_token: t, p_ci: digits(ci) })); },
     async confirmaConvAcesso(id, ok) { return chk(await sb.rpc("confirma_convite_acesso", { p_id: id, p_ok: !!ok })); },
+    async listModTexto() { return chk(await sb.from("modelos_texto").select("*").order("nome")); },
+    async saveModTexto(o) { const r = o.id ? await sb.from("modelos_texto").update({ ...o, atualizado_em: now() }).eq("id", o.id).select().single() : await sb.from("modelos_texto").insert({ ...o, criado_nome: [S.perfil.posto, S.perfil.nome].filter(Boolean).join(" ") }).select().single(); return chk(r); },
+    async delModTexto(id) { chk(await sb.from("modelos_texto").delete().eq("id", id)); },
     async enviaSugestao(o) { return chk(await sb.rpc("envia_sugestao", { p_tipo: o.tipo, p_texto: o.texto, p_nome: o.nome, p_contato: o.contato, p_origem: o.origem })); },
     async listSugestoes() { return chk(await sb.from("sugestoes").select("*").order("criado_em", { ascending: false })); },
     async updSugestao(id, o) { chk(await sb.from("sugestoes").update(o).eq("id", id)); },
@@ -3540,6 +3543,9 @@ function apiDemo() {
     async pubConvAcesso(t) { const c = (D().conv_acesso || []).find(x => x.token === t); if (!c) err("Convite inválido."); if (c.revogado) err("Convite revogado pelo administrador."); if (c.usado_em) err("Este convite já foi utilizado. Entre com o e-mail e a senha cadastrados."); if (new Date(c.expira_em) < new Date()) err("Convite expirado. Peça um novo ao administrador."); return { posto: c.posto, nome: c.nome, papel: c.papel, expira_em: c.expira_em, telefone: c.telefone, email_dica: c.email ? c.email.slice(0, 2) + "•••@" + c.email.split("@")[1] : null }; },
     async aceitaConvAcesso(t, ci) { const d = D(); const c = (d.conv_acesso || []).find(x => x.token === t); if (!c || digits(ci) !== digits(c.ci)) err("A CI não confere com a do convite."); c.usado_em = now(); c.usado_email = "convidado@gmail.com"; c.usado_nome = "Conta de teste"; if (c.email) c.confirmado_em = now(); save(d); return c.email ? { ok: true } : { ok: true, aguardando: true }; },
     async confirmaConvAcesso(id, ok) { const d = D(); const c = (d.conv_acesso || []).find(x => x.id === id); if (!c) err("Convite não encontrado."); if (ok) c.confirmado_em = now(); else c.revogado = true; save(d); return { ok: true }; },
+    async listModTexto() { return (D().modelos_texto || []).slice(); },
+    async saveModTexto(o) { const d = D(); d.modelos_texto ||= []; let m = o.id && d.modelos_texto.find(x => x.id === o.id); if (!m) { m = { id: uid(), criado_por: ((d.perfis || [])[0] || {}).id, criado_nome: "Conta de teste" }; d.modelos_texto.push(m); } Object.assign(m, o, { atualizado_em: now() }); save(d); return m; },
+    async delModTexto(id) { const d = D(); d.modelos_texto = (d.modelos_texto || []).filter(x => x.id !== id); save(d); },
     async enviaSugestao(o) { const d = D(); if (String(o.texto || "").trim().length < 5) err("Escreva a sua mensagem."); (d.sugestoes ||= []).unshift({ ...o, id: Date.now(), situacao: "nova", resposta: "", criado_em: now() }); save(d); return { ok: true }; },
     async listSugestoes() { return (D().sugestoes || []).slice(); },
     async updSugestao(id, o) { const d = D(); const x = (d.sugestoes || []).find(y => y.id === id); if (x) Object.assign(x, o); save(d); },
@@ -4597,12 +4603,13 @@ function confirmaDentro(sh, msg) {
 }
 
 /* --------- aba: MAPA / TEXTO WHATSAPP --------- */
-const ESTILOS = [["consolidado", "Mapa da força"], ["resumido", "Resumido"], ["lista", "Detalhado por VTR"], ["detalhado", "Detalhado (CPM)"], ["cicom", "Montagem CICOM"], ["batalhao", "Batalhão/CPA"], ["prod", "Produtividade"], ["resumo", "Resumo ocorrências"]];
+const ESTILOS = [["modelo", "Modelos salvos"], ["consolidado", "Mapa da força"], ["resumido", "Resumido"], ["lista", "Detalhado por VTR"], ["detalhado", "Detalhado (CPM)"], ["cicom", "Montagem CICOM"], ["batalhao", "Batalhão/CPA"], ["prod", "Produtividade"], ["resumo", "Resumo ocorrências"]];
 function estiloTexto(o) { const x = ex(S.srv).estilo; return o.estilo || (x && x !== "lista" ? x : "consolidado"); }
 function gerarTexto(o = S.txt) {
   const est = estiloTexto(o);
   if (est === "consolidado") return textoConsolidado();
   if (est === "resumido") return textoResumido();
+  if (est === "modelo") return textoModelo(modeloAtivo());
   if (est === "detalhado") return textoDetalhado(); if (est === "cicom") return textoCicom(); if (est === "batalhao") return textoBatalhao();
   if (est === "prod") return textoProdutividade(); if (est === "resumo") return resumoOcorrencias();
   return textoLista(o);
@@ -4653,6 +4660,7 @@ function abaMapa(el) {
   const opt = (k, l, vals) => `<div><label class="f">${l}</label><div class="seg" data-o="${k}">${vals.map(([v, t]) => `<button type="button" data-v="${v}" class="${String(o[k]) === String(v) ? "on" : ""}">${t}</button>`).join("")}</div></div>`;
   const est = estiloTexto(o);
   el.innerHTML = `<div class="card noprint"><label class="f">Modelo do texto</label><div class="seg" data-o="estilo" style="flex-wrap:wrap">${ESTILOS.map(([v, t]) => `<button type="button" data-v="${v}" class="${est === v ? "on" : ""}">${t}</button>`).join("")}</div>
+    ${est === "modelo" ? `<div class="mt"><label class="f">Modelo</label><div class="row"><select id="mtSel" class="sp"><option>Carregando...</option></select>${S.obs ? "" : `<button class="btn sm" id="mtEd">${ic("edit")} Editar</button><button class="btn sm gold" id="mtNv">${ic("plus")} Novo</button>`}</div><div class="tiny" id="mtInfo"></div></div>` : ""}
     ${est === "resumido" && !S.obs ? `<div class="mt"><label class="f">Título da lista</label><input id="tRes" value="${esc(ex(S.srv).titulo_resumo || "Policiamento motorizado")}" placeholder="Ex.: Policiamento motorizado – bloqueio, saturação e abordagens"></div>` : ""}
     <div class="grid g2 mt" style="${est === "lista" ? "" : "display:none"}">
       ${opt("agrupar", "Agrupar por", [["comando", "Comando"], ["opm", "OPM"], ["setor", "Setor"]])}
@@ -4671,6 +4679,17 @@ function abaMapa(el) {
     if (k === "estilo") return abaMapa(el);
     $$("button", sg).forEach(x => x.classList.toggle("on", x === b)); upd();
   });
+  if (est === "modelo") {
+    const carrega = async () => { if (!S._modsTxt) S._modsTxt = await S.api.listModTexto().catch(() => []); const sel = $("#mtSel", el); if (!sel) return;
+      const lista = [...aplicaveis(S._modsTxt), ...MOD_SISTEMA], at = modeloAtivo();
+      sel.innerHTML = lista.map(x => `<option value="${esc(x.id)}" ${x.id === at.id ? "selected" : ""}>${esc(x.nome)} — ${esc(ESCOPOS_TXT[x.escopo])}${x.escopo === "unidade" || x.escopo === "operacao" ? " " + esc(N(x.alvo)) : ""}${x.padrao ? " (padrão)" : ""}</option>`).join("");
+      const info = () => { const x = lista.find(y => y.id === sel.value) || at; $("#mtInfo", el).textContent = x.escopo === "sistema" ? "Modelo do sistema. Para alterar, toque em Editar: será criada uma cópia sua." : `Criado por ${x.criado_nome || "—"}.${podeEditarMod(x) ? "" : " Você pode usar, mas não alterar; Editar cria uma cópia."}`; };
+      info(); upd();
+      sel.onchange = () => { LS.set("mf_modtxt_" + S.srv.id, sel.value); info(); upd(); };
+      const ed = $("#mtEd", el); if (ed) ed.onclick = () => { const x = lista.find(y => y.id === sel.value); editaModeloTxt(podeEditarMod(x) ? x : { ...x, escopo: "sistema" }, () => abaMapa(el)); };
+      const nv = $("#mtNv", el); if (nv) nv.onclick = () => editaModeloTxt(null, () => abaMapa(el)); };
+    carrega();
+  }
   { const tr = $("#tRes", el); if (tr) { let tm; tr.oninput = () => { S.srv.extras = { ...ex(S.srv), titulo_resumo: tr.value.trim() }; upd(); clearTimeout(tm); tm = setTimeout(() => S.api.saveServico({ id: S.srv.id, extras: S.srv.extras }).catch(x => toast(errMsg(x), "err")), 800); }; } }
   $("#wa", el).onclick = () => whats(gerarTexto());
   $("#cp", el).onclick = () => copiar(gerarTexto());
@@ -6650,6 +6669,114 @@ function alteracoes(s, culto = true) {
   return L.length ? L : ["• Sem alteração."];
 }
 const postoT = k => ({ "SUB TEN": "Subten", "AL SD": "Al Sd", "AL OF": "Al Of" }[k] || POSTO_FMT[k] || k);
+/* ===================== modelos do mapa da força em texto (montados por blocos) ===================== */
+const BLOCOS_TXT = [
+  { k: "cab", nome: "Cabeçalho institucional" },
+  { k: "titulo", nome: "Título “Mapa da força”" },
+  { k: "operacao", nome: "Nome da operação" },
+  { k: "data", nome: "Data, turno e horário" },
+  { k: "pr", nome: "Ponto de reunião" },
+  { k: "comandos", nome: "Comandantes, CPO e SSA" },
+  { k: "vtrs", nome: "Viaturas", opts: { formato: [["numerada", "Lista numerada (VTR, unidade e efetivo)"], ["guarnicao", "Guarnições completas"]], agrupar: [["nao", "Sem agrupar"], ["grupo", "Por CPA, CICOM e grande comando"]], tel: [["nenhum", "Sem telefones"], ["cmt", "Telefone do Cmt"], ["todos", "Todos os telefones"]], setor: [["sim", "Com setor/missão"], ["nao", "Sem setor/missão"]] } },
+  { k: "totais", nome: "Total geral (VTR e PM)" },
+  { k: "postos", nome: "Efetivo por posto/graduação" },
+  { k: "frota", nome: "Disponibilidade da frota" },
+  { k: "faltas", nome: "Faltas, atrasos e dispensas" },
+  { k: "naomont", nome: "VTR não montadas" },
+  { k: "info", nome: "Informação/alteração" },
+  { k: "rodape", nome: "Mensagem final" }
+];
+const MOD_SISTEMA = [
+  { id: "sis_resumido", nome: "Resumido (padrão do sistema)", escopo: "sistema", dados: { emoji: true, sep: true, blocos: ["titulo", "operacao", "data", "comandos", "vtrs", "totais", "info"].map(k => ({ k, on: true, formato: "numerada", agrupar: "nao", tel: "nenhum", setor: "nao" })) } },
+  { id: "sis_completo", nome: "Completo (padrão do sistema)", escopo: "sistema", dados: { emoji: true, sep: true, blocos: ["cab", "titulo", "operacao", "data", "pr", "comandos", "vtrs", "totais", "postos", "frota", "faltas", "naomont", "info", "rodape"].map(k => ({ k, on: true, formato: "guarnicao", agrupar: "grupo", tel: "cmt", setor: "sim" })) } }
+];
+const ESCOPOS_TXT = { sistema: "Sistema", geral: "Toda a PMAM", unidade: "Unidade", operacao: "Operação", pessoal: "Pessoal" };
+function blocosModelo(m) { const d = (m && m.dados) || {}, b = d.blocos || [], ks = b.map(x => x.k); return [...b, ...BLOCOS_TXT.filter(x => !ks.includes(x.k)).map(x => ({ k: x.k, on: false }))].filter(x => BLOCOS_TXT.some(y => y.k === x.k)); }
+function aplicaveis(ms) {
+  const s = S.srv, h = hier(s), un = new Set([h.unidade, h.superior, s.cpa_resp, ...S.vtrs.map(v => up(v.comando || ""))].filter(Boolean).map(up)), op = up(s.operacao || "");
+  return ms.filter(m => m.escopo === "geral" || m.escopo === "pessoal" || (m.escopo === "operacao" && up(m.alvo) === op) || (m.escopo === "unidade" && un.has(up(m.alvo))));
+}
+function modeloAtivo() {
+  const lista = [...aplicaveis(S._modsTxt || []), ...MOD_SISTEMA], esc = LS.get("mf_modtxt_" + S.srv.id, "");
+  const m = lista.find(x => x.id === esc);
+  if (m) return m;
+  const h = hier(S.srv), op = up(S.srv.operacao || ""), pad = lista.filter(x => x.padrao);
+  return pad.find(x => x.escopo === "operacao" && up(x.alvo) === op) || pad.find(x => x.escopo === "unidade" && up(x.alvo) === up(h.unidade || "")) || pad.find(x => x.escopo === "unidade") || pad.find(x => x.escopo === "geral") || lista.find(x => x.escopo === "pessoal") || MOD_SISTEMA[0];
+}
+function textoModelo(m) {
+  const s = S.srv, e = ex(s), d = m.dados || {}, emo = d.emoji !== false, L = [], sep = () => { if (d.sep !== false && L.length && L[L.length - 1] !== "") L.push(""); };
+  const telI = (i, b) => b.tel === "todos" || (b.tel === "cmt" && i.cmt) ? (digits(i.telefone) ? ` – ${fmtTel(i.telefone)}` : "") : "";
+  for (const b of blocosModelo(m).filter(x => x.on)) {
+    if (b.k === "cab" && e.cabecalho) { L.push(...e.cabecalho.split("\n").filter(Boolean).map(x => `*${N(x)}*`)); sep(); }
+    if (b.k === "titulo") L.push(emo ? "🚨 *MAPA DA FORÇA* 🚨" : "*MAPA DA FORÇA*");
+    if (b.k === "operacao") { L.push(`*${N(up(s.operacao))}*`); sep(); }
+    if (b.k === "data") L.push(`*Data:* ${fmtData(s.data)} – *Turno:* ${N(s.turno || "")}${s.horario ? ` – *Horário:* ${N(s.horario)}` : ""}`);
+    if (b.k === "pr" && s.pr) L.push(`*Ponto de reunião:* ${N(s.pr)}`);
+    if (b.k === "comandos") { sep(); if (e.cmt_grande) L.push(`*${N(e.cmt_grande_rot || "Cmt")}:* ${idPMs(e.cmt_grande)}`); for (const c of cmdOrdem(s, { cpo: "CPO" })) L.push(`*${c.rot}:* ${idPMs(c.val)}`); if (e.ssa) L.push(`*SSA:* ${idPMs(e.ssa)}`); }
+    if (b.k === "vtrs") {
+      sep(); if (d.titulo_vtrs || e.titulo_resumo) L.push(`*${F(d.titulo_vtrs || e.titulo_resumo)}*`, "");
+      const AO = [...AREAS_MAPA], vs = ordemVtrs(S.vtrs).map((v, i) => ({ v, g: grupoMapa(v), i })).sort((a, c) => (AO.indexOf(a.g.area) - AO.indexOf(c.g.area)) || (a.g.ord - c.g.ord) || (a.g.subOrd - c.g.subOrd) || a.i - c.i);
+      let gAnt = null, n = 0;
+      for (const { v, g } of vs) {
+        const gk = g.area + "|" + g.grupo + "|" + g.sub;
+        if (b.agrupar === "grupo" && gk !== gAnt) { if (gAnt !== null) L.push(""); L.push(`*${g.sub && g.sub !== "SEG" ? g.grupo + " – " + g.sub : g.sub === "SEG" ? g.grupo + " – SEG" : g.grupo}*`); gAnt = gk; }
+        n++;
+        if (b.formato === "guarnicao") {
+          if (n > 1 && !(b.agrupar === "grupo" && L[L.length - 1].startsWith("*") && L[L.length - 1].endsWith("*") && !L[L.length - 1].includes("🚔"))) L.push("");
+          L.push(`${emo ? "🚔 " : ""}*${nomeVtr(v)}*${b.agrupar === "grupo" ? "" : ` (${rotResumo(v)})`}${b.setor !== "nao" && (v.missao || v.setor) ? ` – ${[v.missao && F(v.missao), v.setor && N(v.setor)].filter(Boolean).join(", ")}` : ""}`);
+          for (const i of v.integrantes || []) L.push(`${iPM(i)}${i.cmt ? " (Cmt)" : ""}${telI(i, b)}`);
+        } else L.push(`${n}. *${nomeVtr(v)}${b.agrupar === "grupo" ? "" : ` (${rotResumo(v)})`}* – ${n2((v.integrantes || []).length)} PM${b.setor !== "nao" && v.setor ? `, ${N(v.setor)}` : ""}`);
+      }
+    }
+    if (b.k === "totais") { const t = totais(S.vtrs); sep(); L.push("*Total geral*", `${n2(t.vtr)} VTR${t.moto ? `, ${n2(t.moto)} moto${t.moto > 1 ? "s" : ""}` : ""}${t.ape ? `, ${n2(t.ape)} a pé` : ""}`, `${n2(t.pm)} PM`); }
+    if (b.k === "postos") { const c = contaPostos(S.vtrs); sep(); L.push("*Efetivo por posto/graduação*", ...ORD_POSTO.filter(k => c[k]).map(k => `${postoT(k)}: ${n2(c[k])}`)); }
+    if (b.k === "frota") { const fr = textoFrota(""); if (fr.length) { sep(); L.push(...fr.slice(2)); } }
+    if (b.k === "faltas") { const inc = tipo => { const r = S.regs.filter(x => x.tipo === tipo); return r.length ? r.map(x => `${dPM(x.dados)}${x.dados.opm ? " (" + N(x.dados.opm) + ")" : ""}${tipo === "atraso" && x.dados.atraso ? ", " + x.dados.atraso : ""}`).join("; ") : "sem alteração"; }; sep(); L.push(`*Faltas:* ${inc("falta")}`, `*Atrasos:* ${inc("atraso")}`, `*Dispensas:* ${inc("dispensa")}`); }
+    if (b.k === "naomont") { const r = S.regs.filter(x => x.tipo === "nao_montada"); sep(); L.push(`*VTR não montadas:* ${r.length ? r.map(x => `${x.dados.prefixo} (${F(x.dados.motivo || "")})`).join("; ") : "sem alteração"}`); }
+    if (b.k === "info") { sep(); L.push("*Informação/alteração:*", s.info ? F(s.info) : "Sem alteração."); }
+    if (b.k === "rodape") { sep(); L.push(`_${e.rodape || "Bom serviço a todos."}_`); }
+  }
+  while (L.length && L[L.length - 1] === "") L.pop();
+  return L.join("\n");
+}
+function podeEditarMod(m) { if (!m || m.escopo === "sistema") return false; if (isAdmin()) return true; if (m.escopo === "geral") return false; return m.criado_por === (S.perfil || {}).id || (m.escopo === "unidade" && isGestor()); }
+function editaModeloTxt(m0, onSave) {
+  const novo = !m0 || m0.escopo === "sistema", base = JSON.parse(JSON.stringify(m0 || MOD_SISTEMA[0]));
+  const m = novo ? { nome: m0 ? m0.nome.replace(/\s*\(padrão do sistema\)/, "") + " – cópia" : "", escopo: "pessoal", alvo: "", padrao: false, dados: base.dados } : base;
+  let bl = blocosModelo(m);
+  const h = hier(S.srv);
+  const sh = openModal(`<div class="sh"><h2>${novo ? "Novo modelo" : "Editar modelo"}</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <div class="grid g2"><div><label class="f">Nome do modelo *</label><input id="mtN" value="${esc(m.nome)}" placeholder="Ex.: Saturação Centro – resumido"></div>
+      <div><label class="f">Quem usa</label><select id="mtE">${[["pessoal", "Só eu"], ["operacao", "Esta operação (" + N(up(S.srv.operacao)) + ")"], ...(podeAcessos() ? [["unidade", "Uma unidade (grande comando, CPA, CICOM...)"]] : []), ...(isAdmin() ? [["geral", "Toda a PMAM"]] : [])].map(([k, l]) => `<option value="${k}" ${m.escopo === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div></div>
+    <div id="mtUw" class="mt" style="display:none"><label class="f">Unidade</label><input id="mtU" class="up" list="dlUnidE2" value="${esc(m.escopo === "unidade" ? m.alvo : (h.unidade || h.superior || ""))}" placeholder="Ex.: CPA SUL, 24ª CICOM, CPE"><datalist id="dlUnidE2">${[...new Set([...COMANDOS.filter(c => c !== "OUTRO"), ...AREAS_MAPA.filter(a => a !== "OUTRAS"), ...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`)])].map(u => `<option value="${esc(u)}">`).join("")}</datalist></div>
+    <label class="chk mt"><input type="checkbox" id="mtP" ${m.padrao ? "checked" : ""}> Usar como padrão para quem está nesse alcance</label>
+    <div class="row mt" style="gap:14px"><label class="chk"><input type="checkbox" id="mtEm" ${m.dados.emoji !== false ? "checked" : ""}> Emojis</label><label class="chk"><input type="checkbox" id="mtSp" ${m.dados.sep !== false ? "checked" : ""}> Linha em branco entre as partes</label></div>
+    <div class="mt"><label class="f">Título da lista de viaturas (opcional)</label><input id="mtTv" value="${esc(m.dados.titulo_vtrs || "")}" placeholder="Ex.: Policiamento motorizado – bloqueio, saturação e abordagens"></div>
+    <label class="f mt">Informações e ordem</label><div id="mtB"></div>
+    <label class="f mt">Prévia com os dados deste serviço</label><pre class="txt" id="mtV" style="max-height:40vh;overflow:auto;white-space:pre-wrap"></pre>
+    <div class="row mt">${!novo && podeEditarMod(m0) ? `<button class="btn bad" id="mtDel">${ic("x")} Excluir</button>` : ""}<span class="sp"></span><button class="btn pri" id="mtOk">${ic("check")} Salvar modelo</button></div>`);
+  const le = () => ({ ...m, nome: $("#mtN", sh).value.trim(), escopo: $("#mtE", sh).value, alvo: $("#mtE", sh).value === "unidade" ? up($("#mtU", sh).value.trim()) : $("#mtE", sh).value === "operacao" ? up(S.srv.operacao || "") : "", padrao: $("#mtP", sh).checked,
+    dados: { emoji: $("#mtEm", sh).checked, sep: $("#mtSp", sh).checked, titulo_vtrs: $("#mtTv", sh).value.trim(), blocos: bl } });
+  const desenha = () => {
+    $("#mtB", sh).innerHTML = bl.map((b, i) => { const def = BLOCOS_TXT.find(x => x.k === b.k); return `<div class="card" style="padding:8px 10px;margin-top:6px;${b.on ? "" : "opacity:.6"}"><div class="row" style="gap:6px"><label class="chk sp" style="min-height:0"><input type="checkbox" data-on="${i}" ${b.on ? "checked" : ""}> ${esc(def.nome)}</label><button class="ib" data-up="${i}" title="Subir" ${i ? "" : "disabled"}>▲</button><button class="ib" data-dn="${i}" title="Descer" ${i < bl.length - 1 ? "" : "disabled"}>▼</button></div>
+      ${def.opts && b.on ? `<div class="grid g2" style="margin-top:6px">${Object.entries(def.opts).map(([ok, vals]) => `<select data-op="${i}|${ok}">${vals.map(([v, t]) => `<option value="${v}" ${(b[ok] || vals[0][0]) === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`).join("")}</div>` : ""}</div>`; }).join("");
+    $("#mtUw", sh).style.display = $("#mtE", sh).value === "unidade" ? "" : "none";
+    $("#mtV", sh).textContent = textoModelo(le());
+  };
+  desenha();
+  sh.addEventListener("input", e => { if (e.target.id && e.target.id.startsWith("mt")) desenha(); });
+  sh.addEventListener("change", e => { const t = e.target;
+    if (t.dataset.on) { bl[+t.dataset.on].on = t.checked; desenha(); }
+    else if (t.dataset.op) { const [i, k] = t.dataset.op.split("|"); bl[+i][k] = t.value; desenha(); }
+    else if (t.id && t.id.startsWith("mt")) desenha(); });
+  sh.addEventListener("click", e => { const u = e.target.closest("[data-up]"), dn = e.target.closest("[data-dn]");
+    if (u) { const i = +u.dataset.up; [bl[i - 1], bl[i]] = [bl[i], bl[i - 1]]; desenha(); }
+    if (dn) { const i = +dn.dataset.dn; [bl[i + 1], bl[i]] = [bl[i], bl[i + 1]]; desenha(); } });
+  $("#mtOk", sh).onclick = async () => { const o = le(); if (o.nome.length < 2) return toast("Dê um nome ao modelo.", "err"); if (o.escopo === "unidade" && !o.alvo) return toast("Informe a unidade.", "err"); if (!o.dados.blocos.some(b => b.on)) return toast("Marque ao menos uma informação.", "err");
+    const reg = { nome: o.nome, escopo: o.escopo, alvo: o.alvo, padrao: o.padrao, dados: o.dados }; if (!novo) reg.id = m.id;
+    try { const r = await S.api.saveModTexto(reg); LS.set("mf_modtxt_" + S.srv.id, r.id); S._modsTxt = null; closeModal(); toast("Modelo salvo.", "ok"); onSave && onSave(); } catch (x) { toast(errMsg(x), "err"); } };
+  const dl = $("#mtDel", sh); if (dl) dl.onclick = async () => { if (!(await confirmaDentro(sh, `Excluir o modelo ${m.nome}?`))) return; try { await S.api.delModTexto(m.id); S._modsTxt = null; closeModal(); toast("Modelo excluído.", "ok"); onSave && onSave(); } catch (x) { toast(errMsg(x), "err"); } };
+}
 /* mapa da força resumido: lista numerada das VTRs com a unidade e o efetivo de cada uma */
 function rotResumo(v) {
   const g = grupoMapa(v), cmd = ehCmdVtr(v) ? N(v.missao) : "";
