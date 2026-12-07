@@ -4597,11 +4597,12 @@ function confirmaDentro(sh, msg) {
 }
 
 /* --------- aba: MAPA / TEXTO WHATSAPP --------- */
-const ESTILOS = [["consolidado", "Mapa da força"], ["lista", "Detalhado por VTR"], ["detalhado", "Detalhado (CPM)"], ["cicom", "Montagem CICOM"], ["batalhao", "Batalhão/CPA"], ["prod", "Produtividade"], ["resumo", "Resumo ocorrências"]];
+const ESTILOS = [["consolidado", "Mapa da força"], ["resumido", "Resumido"], ["lista", "Detalhado por VTR"], ["detalhado", "Detalhado (CPM)"], ["cicom", "Montagem CICOM"], ["batalhao", "Batalhão/CPA"], ["prod", "Produtividade"], ["resumo", "Resumo ocorrências"]];
 function estiloTexto(o) { const x = ex(S.srv).estilo; return o.estilo || (x && x !== "lista" ? x : "consolidado"); }
 function gerarTexto(o = S.txt) {
   const est = estiloTexto(o);
   if (est === "consolidado") return textoConsolidado();
+  if (est === "resumido") return textoResumido();
   if (est === "detalhado") return textoDetalhado(); if (est === "cicom") return textoCicom(); if (est === "batalhao") return textoBatalhao();
   if (est === "prod") return textoProdutividade(); if (est === "resumo") return resumoOcorrencias();
   return textoLista(o);
@@ -4652,6 +4653,7 @@ function abaMapa(el) {
   const opt = (k, l, vals) => `<div><label class="f">${l}</label><div class="seg" data-o="${k}">${vals.map(([v, t]) => `<button type="button" data-v="${v}" class="${String(o[k]) === String(v) ? "on" : ""}">${t}</button>`).join("")}</div></div>`;
   const est = estiloTexto(o);
   el.innerHTML = `<div class="card noprint"><label class="f">Modelo do texto</label><div class="seg" data-o="estilo" style="flex-wrap:wrap">${ESTILOS.map(([v, t]) => `<button type="button" data-v="${v}" class="${est === v ? "on" : ""}">${t}</button>`).join("")}</div>
+    ${est === "resumido" && !S.obs ? `<div class="mt"><label class="f">Título da lista</label><input id="tRes" value="${esc(ex(S.srv).titulo_resumo || "Policiamento motorizado")}" placeholder="Ex.: Policiamento motorizado – bloqueio, saturação e abordagens"></div>` : ""}
     <div class="grid g2 mt" style="${est === "lista" ? "" : "display:none"}">
       ${opt("agrupar", "Agrupar por", [["comando", "Comando"], ["opm", "OPM"], ["setor", "Setor"]])}
       ${opt("integ", "Integrantes", [["todos", "Todos"], ["cmt", "Só CMT"]])}
@@ -4669,6 +4671,7 @@ function abaMapa(el) {
     if (k === "estilo") return abaMapa(el);
     $$("button", sg).forEach(x => x.classList.toggle("on", x === b)); upd();
   });
+  { const tr = $("#tRes", el); if (tr) { let tm; tr.oninput = () => { S.srv.extras = { ...ex(S.srv), titulo_resumo: tr.value.trim() }; upd(); clearTimeout(tm); tm = setTimeout(() => S.api.saveServico({ id: S.srv.id, extras: S.srv.extras }).catch(x => toast(errMsg(x), "err")), 800); }; } }
   $("#wa", el).onclick = () => whats(gerarTexto());
   $("#cp", el).onclick = () => copiar(gerarTexto());
   $("#pt", el).onclick = () => pdfMapa();
@@ -6647,6 +6650,25 @@ function alteracoes(s, culto = true) {
   return L.length ? L : ["• Sem alteração."];
 }
 const postoT = k => ({ "SUB TEN": "Subten", "AL SD": "Al Sd", "AL OF": "Al Of" }[k] || POSTO_FMT[k] || k);
+/* mapa da força resumido: lista numerada das VTRs com a unidade e o efetivo de cada uma */
+function rotResumo(v) {
+  const g = grupoMapa(v), cmd = ehCmdVtr(v) ? N(v.missao) : "";
+  const base = g.sub && g.sub !== "SEG" ? g.sub : g.sub === "SEG" ? g.grupo + " – SEG" : g.grupo;
+  return [base, cmd].filter(Boolean).join(" – ");
+}
+function textoResumido() {
+  const s = S.srv, e = ex(s), L = [], AO = [...AREAS_MAPA];
+  const vs = ordemVtrs(S.vtrs).map((v, i) => ({ v, g: grupoMapa(v), i })).sort((a, b) => (AO.indexOf(a.g.area) - AO.indexOf(b.g.area)) || (a.g.ord - b.g.ord) || (a.g.subOrd - b.g.subOrd) || a.i - b.i).map(x => x.v);
+  L.push("🚨 *MAPA DA FORÇA* 🚨", `*${N(up(s.operacao))}*`, "", `*Data:* ${fmtData(s.data)} – *Turno:* ${N(s.turno || "")}${s.horario ? ` – *Horário:* ${N(s.horario)}` : ""}`);
+  if (e.cmt_grande) L.push(`*${N(e.cmt_grande_rot || "Cmt")}:* ${idPMs(e.cmt_grande)}`);
+  for (const c of cmdOrdem(s, { cpo: "CPO" })) L.push(`*${c.rot}:* ${idPMs(c.val)}`);
+  L.push("", "---", "", `*${F(e.titulo_resumo || "Policiamento motorizado")}*`, "");
+  vs.forEach((v, n) => { const q = (v.integrantes || []).length; L.push(`${n + 1}. *${nomeVtr(v)} (${rotResumo(v)})* – ${n2(q)} PM`); });
+  const t = totais(S.vtrs);
+  L.push("", "---", "", "*Total geral*", `${n2(t.vtr)} VTR${t.moto ? `, ${n2(t.moto)} moto${t.moto > 1 ? "s" : ""}` : ""}${t.ape ? `, ${n2(t.ape)} a pé` : ""}`, `${n2(t.pm)} PM`);
+  L.push("", "*Informação/alteração:*", s.info ? F(s.info) : "Sem alteração.");
+  return L.join("\n");
+}
 function textoCicom() {
   const s = S.srv, e = ex(s), L = [];
   if (e.cabecalho) L.push(...e.cabecalho.split("\n").filter(Boolean).map(x => `*${N(x)}*`), "");
