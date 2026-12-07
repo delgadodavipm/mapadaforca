@@ -2393,6 +2393,11 @@ label.f{display:block;font-size:13px;font-weight:500;color:var(--tx2);margin:0 0
 hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 /* botões */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:9px 15px;border-radius:var(--rc);border:1px solid var(--line2);background:var(--card);font-weight:500;text-decoration:none;color:var(--tx);white-space:nowrap;transition:background .12s,border-color .12s}
+.dobra>summary{list-style:none;cursor:pointer}.dobra>summary::-webkit-details-marker{display:none}.dobra>summary h3::after{content:"▾";margin-left:8px;transition:transform .2s;opacity:.6}.dobra:not([open])>summary h3::after{transform:rotate(-90deg)}.dobra[open]>summary{margin-bottom:10px}
+.vlist{display:flex;flex-direction:column;gap:6px}.vrow{display:grid;grid-template-columns:minmax(110px,1fr) minmax(150px,1.6fr) minmax(150px,1.6fr) auto auto;gap:12px;align-items:center;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:10px;padding:9px 12px;color:inherit;font:inherit;cursor:pointer}
+.vrow:hover{border-color:var(--acc)}.vrow:focus-visible{outline:2px solid var(--acc);outline-offset:2px}.vrow.livre{border-left-color:var(--ok)}.vrow.ocupado{border-left-color:var(--bad)}.vrow.indisp{border-left-color:var(--acc)}
+.vrow>span{display:flex;flex-direction:column;min-width:0;gap:1px}.vrow .vr-loc{flex-direction:row;align-items:center;gap:6px}.vrow .vr-st{flex-direction:row;align-items:center;gap:4px}.vrow .vr-fz{flex-direction:row;align-items:center;gap:4px;white-space:nowrap;color:var(--muted)}.vrow .vr-fz.ok{color:var(--ok)}
+@media (max-width:760px){.vrow{grid-template-columns:1fr auto;gap:4px 10px}.vrow .vr-cmt{grid-column:1/-1;order:3}.vrow .vr-loc{grid-column:1/-1;order:4}.vrow .vr-st{order:2;justify-self:end}.vrow .vr-fz{order:5;grid-column:1/-1}}
 @media (max-width:600px){.btn{white-space:normal;max-width:100%;text-align:center;line-height:1.25}}
 .btn:hover{background:var(--card2)}
 .btn.pri,.btn.gold{background:var(--acc2);border-color:var(--acc2);color:#fff}
@@ -3608,6 +3613,7 @@ function aplicaTema() {
   $("#btnTema").innerHTML = ic(t === "escuro" ? "sun" : "moon");
   $('meta[name="theme-color"]').content = t === "escuro" ? "#18212b" : "#ffffff";
 }
+document.addEventListener("toggle", e => { const d = e.target; if (d.dataset && d.dataset.dobra) LS.set("mf_dobra_" + d.dataset.dobra, d.open); }, true);
 $("#btnSug").innerHTML = ic("msg");
 $("#btnSug").onclick = () => formSugestao();
 $("#btnTema").onclick = () => { LS.set("mf_tema", document.documentElement.dataset.tema === "escuro" ? "claro" : "escuro"); aplicaTema(); };
@@ -4440,6 +4446,7 @@ function abaVtr(el) {
       <input id="fq" placeholder="Buscar VTR, nome, CI, setor..." value="${esc(f.q)}" style="flex:2;min-width:180px">
       <select id="fg" style="flex:1;min-width:140px"><option value="">Todos os comandos</option>${grupos.map(g => `<option value="${esc(g)}" ${g === f.grupo ? "selected" : ""}>${esc(N(g))}</option>`).join("")}</select>
       <select id="fst" style="flex:1;min-width:140px"><option value="">Todos os status</option>${Object.entries(CATS).map(([k, l]) => `<option value="${k}" ${f.st === k ? "selected" : ""}>${l}</option>`).join("")}<option value="sem" ${f.st === "sem" ? "selected" : ""}>Sem status</option><option value="alerta" ${f.st === "alerta" ? "selected" : ""}>Com alerta</option></select>
+    <div class="seg" id="fvw" style="flex:none"><button type="button" data-v="lista" class="${vistaVtr() === "lista" ? "on" : ""}">${ic("list", 14)} Lista</button><button type="button" data-v="cards" class="${vistaVtr() === "cards" ? "on" : ""}">${ic("car", 14)} Cartões</button></div>
     </div><div id="lst"></div>`;
   const desenha = () => {
     const q = up(f.q);
@@ -4458,18 +4465,20 @@ function abaVtr(el) {
     $("#lst", el).innerHTML = Object.keys(by).sort().map(g => {
       const tt = totais(by[g]);
       return `<div class="grp">${esc(N(g))} <span class="tiny" style="letter-spacing:0">${[tt.vtr ? tt.vtr + " VTR" : "", tt.moto ? tt.moto + " MT" : "", tt.ape ? tt.ape + " A PÉ" : ""].filter(Boolean).join(" + ")} / ${tt.pm} PM</span></div>
-      <div class="board">${ordemVtrs(by[g]).map(cardVtr).join("")}</div>`;
+      ${vistaVtr() === "lista" ? `<div class="vlist">${ordemVtrs(by[g]).map(linhaVtr).join("")}</div>` : `<div class="board">${ordemVtrs(by[g]).map(cardVtr).join("")}</div>`}`;
     }).join("");
   };
   desenha();
   $("#fq", el).oninput = e => { f.q = e.target.value; desenha(); };
   $("#fg", el).onchange = e => { f.grupo = e.target.value; desenha(); };
   $("#fst", el).onchange = e => { f.st = e.target.value; desenha(); };
+  $("#fvw", el).onclick = e => { const b = e.target.closest("[data-v]"); if (!b) return; LS.set("mf_vtrview", b.dataset.v); $$("#fvw button", el).forEach(x => x.classList.toggle("on", x === b)); desenha(); };
   el.querySelectorAll("[data-novo]").forEach(b => b.onclick = () => b.dataset.novo === "nao_montada" ? formNaoMontada() : formFalta(b.dataset.novo));
   el.querySelectorAll("[data-delreg]").forEach(b => b.onclick = async () => { if (!(await confirma("Excluir este registro?", "Excluir", true))) return; await S.api.delRegistro(isNaN(+b.dataset.delreg) ? b.dataset.delreg : +b.dataset.delreg); carregaServico(true); });
   $("#lst", el).onclick = e => {
     const b = e.target.closest("[data-a]"); if (!b) return;
     const v = S.vtrs.find(x => x.id === b.dataset.id); if (!v) return;
+    if (b.dataset.a === "ficha") fichaVtr(v);
     if (b.dataset.a === "st") sheetStatus(S.srv, v, { viatura: v.id }, () => carregaServico(true));
     if (b.dataset.a === "ed") editarVtrStaff(v);
     if (b.dataset.a === "setor") definirSetor([v]);
@@ -4538,6 +4547,52 @@ function definirSetor(vs) {
       }
       closeModal(); toast(n ? `Setor atualizado em ${n} viatura(s).` : "Nada mudou.", "ok"); carregaServico(true);
     } catch (er) { toast(errMsg(er), "err"); }
+  };
+}
+/* ---- lista de viaturas e ficha de fiscalização do supervisor ---- */
+function vistaVtr() { return LS.get("mf_vtrview", "lista"); }
+function fiscDe(v) { return S.regs.filter(r => r.tipo === "fiscalizacao" && r.dados && r.dados.viatura_id === v.id).sort((a, b) => String(a.dados.em).localeCompare(String(b.dados.em))); }
+function locVtr(v) {
+  const s = S.srv, c = cartaoDaVtr(s, v);
+  if (c) return conformidadeCart(s, c, v);
+  if (v.gps_off) return { k: "sempos", txt: "Localização desligada" };
+  if (!v.lat || !v.pos_em) return { k: "sempos", txt: "Sem localização" };
+  return minDesde(v.pos_em) > 10 ? { k: "sempos", txt: "Posição desatualizada (" + desde(v.pos_em) + ")" } : { k: "gps", txt: "Localização ativa (" + desde(v.pos_em) + ")" };
+}
+function linhaVtr(v) {
+  const s = S.srv, ci = codInfo(s, v.status), c = cmtDe(v), lc = locVtr(v), fz = fiscDe(v), al = alertasVtr(v, S.vtrs), cc = cartaoDaVtr(s, v);
+  const cor = { dentro: COR_CONF.dentro, fora: COR_CONF.fora, sempos: COR_CONF.sempos, semponto: COR_CONF.sempos, semvtr: COR_CONF.sempos, gps: "var(--acc)" }[lc.k] || COR_CONF.sempos;
+  return `<button type="button" class="vrow ${v.status ? ci.t : ""}" data-a="ficha" data-id="${esc(v.id)}">
+    <span class="vr-pf"><b>${esc(nomeVtr(v))}</b><span class="tiny">${esc(N(v.opm || ""))}</span></span>
+    <span class="vr-cmt">${c ? idPM(c.posto, c.nome, "", { fmt: "html" }) : `<span class="tiny">Sem Cmt</span>`}<span class="tiny">${n2((v.integrantes || []).length)} PM${cc ? " • " + esc(cc.nome) : v.setor ? " • " + esc(N(v.setor)) : ""}</span></span>
+    <span class="vr-loc"><span class="dot" style="color:${cor}"></span><span class="tiny">${esc(lc.txt)}</span></span>
+    <span class="vr-st"><span class="bd ${v.status ? ci.t : "neu"}">${esc(v.status || "Sem status")}</span>${al.length ? ` <span title="${esc(al.map(a => a[1]).join("; "))}" style="color:var(--${al.some(a => a[0] === "bad") ? "bad" : "warn"})">${ic("alert", 14)}</span>` : ""}</span>
+    <span class="vr-fz ${fz.length ? "ok" : ""}" title="Fiscalizações">${ic("check", 14)} ${fz.length ? `${fz.length}× <span class="tiny">${hmin(hhmm(fz[fz.length - 1].dados.em))}</span>` : `<span class="tiny">Não fiscalizada</span>`}</span>
+  </button>`;
+}
+function fichaVtr(v0) {
+  const v = S.vtrs.find(x => x.id === v0.id) || v0, s = S.srv, ci = codInfo(s, v.status), cc = cartaoDaVtr(s, v), lc = locVtr(v), fz = fiscDe(v);
+  const mo = cc ? momentoCart(s, cc, Date.now()) : null;
+  const sh = openModal(`<div class="sh"><h2>${esc(nomeVtr(v))} <span class="tiny" style="font-weight:400">${esc(N(v.opm || ""))}</span></h2><button class="ib" data-x>${ic("x")}</button></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap"><span class="bd ${v.status ? ci.t : "neu"}">${esc(v.status || "Sem status")}</span>${v.status_obs ? `<span class="tiny">${esc(F(v.status_obs))}</span>` : ""}${v.status_em ? `<span class="tiny">desde ${hmin(hhmm(v.status_em))}</span>` : ""}<span class="bd ${ehSeg(v) ? "segb" : "ord"}">${modRot(v)}</span>${v.missao ? `<span class="bd neu">${esc(F(v.missao))}</span>` : ""}</div>
+    <div class="card mt" style="padding:10px 12px"><b>Guarnição</b>${(v.integrantes || []).map(i => `<div class="row" style="padding:4px 0;gap:8px"><span class="sp"><span class="tiny">${i.cmt ? "Cmt" : rotFuncao(i)}</span> ${idPM(i.posto, i.nome, "", { fmt: "html" })}${i.matricula ? ` <span class="tiny">CI ${esc(i.matricula)}</span>` : ""}</span>${contatoPM(i)}</div>`).join("") || `<div class="tiny">Sem integrantes.</div>`}</div>
+    <div class="card mt" style="padding:10px 12px"><b>Local de atuação</b>
+      <div class="tiny" style="margin-top:4px">${cc ? `Cartão ${esc(cc.id)} – ${esc(cc.nome)}: ${esc(N(cc.local || ""))}${mo && mo.atual ? `<br>Agora: <b>${esc(atvNome(mo.atual))}</b> até ${hmin(mo.atual.fim)}${mo.atual.local ? ", " + esc(N(mo.atual.local)) : ""}` : ""}` : v.setor ? "Setor: " + esc(N(v.setor)) : "Sem cartão-programa ou setor definido."}</div>
+      <div class="row mt" style="gap:8px"><span class="dot" style="color:${{ dentro: COR_CONF.dentro, fora: COR_CONF.fora }[lc.k] || "var(--muted)"}"></span><b class="sp">${esc(lc.txt)}</b>${v.lat ? `<a class="btn sm" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${v.lat},${v.lng}">${ic("pin", 14)} Ver posição</a>` : ""}</div></div>
+    <div class="card mt" style="padding:10px 12px"><div class="row"><b class="sp">Fiscalização do supervisor</b><span class="bd ${fz.length ? "ok" : "warn"}">${fz.length ? fz.length + "× no serviço" : "Ainda não fiscalizada"}</span></div>
+      ${fz.map((r, i) => `<div class="row tiny" style="padding:4px 0;border-bottom:1px solid var(--line);gap:6px"><span class="sp">${i + 1}ª às <b>${hmin(hhmm(r.dados.em))}</b> – ${r.dados.local_ok === false ? "fora do local previsto" : r.dados.local_ok ? "no local previsto" : "local não conferido"}${r.dados.obs ? " – " + esc(F(r.dados.obs)) : ""}${r.dados.por ? ` <span style="opacity:.8">(${esc(r.dados.por)})</span>` : ""}</span>${podeUI("editar_vtr") ? `<button class="ib" data-fzd="${esc(r.id)}" title="Excluir">${ic("x", 13)}</button>` : ""}</div>`).join("")}
+      ${S.obs ? "" : `<div class="mt"><label class="f">Observação (opcional)</label><input id="fzO" placeholder="Ex.: guarnição em PRCV, fardamento e equipamento em ordem"></div>
+      <div class="row mt" style="gap:6px"><button class="btn ok sp" data-fz="1">${ic("check")} Fiscalizei: no local</button><button class="btn bad sp" data-fz="0">${ic("alert")} Fiscalizei: fora do local</button></div>`}</div>
+    ${S.obs ? "" : `<div class="row mt" style="gap:6px;flex-wrap:wrap"><button class="chip" data-fa="st">${ic("refresh", 13)} Status</button><button class="chip" data-fa="setor">${ic("pin", 13)} Setor</button><button class="chip" data-fa="ed">${ic("edit", 13)} Editar</button>${v.token ? `<button class="chip" data-fa="link">${ic("link", 13)} Link da guarnição</button>` : ""}</div>`}`);
+  sh.onclick = async e => {
+    const f = e.target.closest("[data-fz]"), d = e.target.closest("[data-fzd]"), a = e.target.closest("[data-fa]");
+    if (a) { closeModal(); const k = a.dataset.fa; if (k === "st") sheetStatus(S.srv, v, { viatura: v.id }, () => carregaServico(true)); if (k === "setor") definirSetor([v]); if (k === "ed") editarVtrStaff(v); if (k === "link") enviaLinkVtr(v, S.srv); return; }
+    if (d) { if (!(await confirmaDentro(sh, "Excluir este registro de fiscalização?"))) return; try { await S.api.delRegistro(isNaN(+d.dataset.fzd) ? d.dataset.fzd : +d.dataset.fzd); await carregaServico(true); fichaVtr(v); } catch (x) { toast(errMsg(x), "err"); } return; }
+    if (f) {
+      const p = S.perfil || {}, pos = await new Promise(r => { if (!navigator.geolocation) return r(null); navigator.geolocation.getCurrentPosition(g => r(g.coords), () => r(null), { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 }); });
+      const dados = { viatura_id: v.id, prefixo: v.prefixo, em: new Date().toISOString(), local_ok: f.dataset.fz === "1", obs: up(($("#fzO", sh) || {}).value || "").trim().slice(0, 160), por: [N(p.posto || ""), N(p.nome || "")].filter(Boolean).join(" "), lat: pos ? pos.latitude : null, lng: pos ? pos.longitude : null, vtr_lat: v.lat || null, vtr_lng: v.lng || null, conf: lc.txt };
+      try { await S.api.saveRegistro({ servico_id: s.id, tipo: "fiscalizacao", dados }); toast(`Fiscalização da ${nomeVtr(v)} registrada às ${hmin(hhmm(dados.em))}.`, "ok"); await carregaServico(true); fichaVtr(v); } catch (x) { toast(errMsg(x), "err"); }
+    }
   };
 }
 function cardVtr(v) {
@@ -4897,13 +4952,13 @@ function cardPrevisto() {
   const tp = linhas.reduce((n, p) => n + (+p.vtr || 0), 0);
   const ta = linhas.reduce((n, p) => n + p.apres.reduce((m, v) => m + (+v.qtd || 1), 0), 0);
   const falt = linhas.filter(p => p.apres.reduce((m, v) => m + (+v.qtd || 1), 0) < (+p.vtr || 0));
-  return `<div class="card"><h3>${ic("list")} Previsto x apresentado <span class="sp"></span><span class="bd ${ta >= tp ? "ok" : "warn"}">${ta}/${tp} VTR</span></h3>
+  return `<details class="card dobra" data-dobra="prev" ${LS.get("mf_dobra_prev", true) ? "open" : ""}><summary><h3 style="margin:0">${ic("list")} Previsto x apresentado <span class="sp"></span><span class="bd ${ta >= tp ? "ok" : "warn"}">${ta}/${tp} VTR</span></h3></summary>
     <div class="scroll"><table class="tb"><tr><th>Origem</th><th>Previsto</th><th>Apresentou</th><th>Viaturas</th></tr>
     ${linhas.map(p => { const n = p.apres.reduce((m, v) => m + (+v.qtd || 1), 0); const ok = n >= (+p.vtr || 0);
       return `<tr><td><b>${esc(N(p.rotulo))}</b><div class="tiny">${esc(N(p.comando || ""))}</div></td><td>${+p.vtr || 0}</td><td style="color:var(--${ok ? "ok" : "bad"});font-weight:800">${n}</td><td style="text-align:left">${p.apres.map(v => esc(nomeVtr(v))).join(", ") || "—"}</td></tr>`; }).join("")}
     ${extras.length ? `<tr><td><b>Não previstas</b></td><td>—</td><td>${extras.length}</td><td style="text-align:left">${extras.map(v => esc(nomeVtr(v) + " (" + (v.opm || "?") + ")")).join(", ")}</td></tr>` : ""}
     </table></div>
-    ${falt.length ? `<div class="alert bad mt">${ic("alert")} Faltam: ${falt.map(p => `${esc(N(p.rotulo))} (${(+p.vtr || 0) - p.apres.reduce((m, v) => m + (+v.qtd || 1), 0)})`).join(", ")}</div>` : ""}</div>`;
+    ${falt.length ? `<div class="alert bad mt">${ic("alert")} Faltam: ${falt.map(p => `${esc(N(p.rotulo))} (${(+p.vtr || 0) - p.apres.reduce((m, v) => m + (+v.qtd || 1), 0)})`).join(", ")}</div>` : ""}</details>`;
 }
 function cardFaltas() {
   const fs = S.regs.filter(r => r.tipo === "falta"), at = S.regs.filter(r => r.tipo === "atraso");
