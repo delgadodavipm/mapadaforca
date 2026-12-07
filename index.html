@@ -2877,7 +2877,7 @@ const ic = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" f
 /* posto/graduação + quadro, como aparecem nos BG 2026 (QOPM, QOAPM, QOSPM, QPEPM, QPPM, QPSPM) */
 const POSTOS = ["CEL QOPM", "TC QOPM", "TC QOSPM", "MAJ QOPM", "MAJ QOAPM", "MAJ QOSPM", "CAP QOPM", "CAP QOAPM", "CAP QOSPM", "1º TEN QOPM", "1º TEN QOAPM", "1º TEN QOSPM", "2º TEN QOPM", "2º TEN QOAPM", "2º TEN QOSPM", "ASP OF QPEPM", "AL OF QPEPM", "ST QPPM", "ST QPSPM", "1º SGT QPPM", "2º SGT QPPM", "3º SGT QPPM", "CB QPPM", "SD QPPM", "AL SD QPPM"];
 const COMANDOS = ["CPA NORTE", "CPA SUL", "CPA CENTRO-SUL", "CPA LESTE", "CPA OESTE", "CPA CENTRO-OESTE", "FORÇA TÁTICA", "CPE", "BPAMB (AMBIENTAL)", "BPTRAN", "CPM (SEDE)", "POLITUR", "CPI", "DCT (APM/CFAP)", "UADM", "HPM", "OUTRO"];
-const OPMS = [...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`), "1º BPM / FORÇA TÁTICA", "1º BPCHQ (CHOQUE)", "2º BPCHQ / ROCAM", "BOPE", "CIPCÃES", "MARTE", "GRAER", "RPMON", "BPAMB (AMBIENTAL)", "BPTRAN", "BTL LESTE", "POLITUR"];
+const OPMS = ["CPA NORTE", "CPA SUL", "CPA CENTRO-SUL", "CPA LESTE", "CPA OESTE", "CPA CENTRO-OESTE", ...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`), "1º BPM / FORÇA TÁTICA", "BPTRAN", "POLITUR", "CPM (SEDE)", "1º BPCHQ (CHOQUE)", "2º BPCHQ / ROCAM", "BOPE", "CIPCÃES", "MARTE", "GRAER", "RPMON", "COE", "BPAMB (AMBIENTAL)", "CPI", "DCT (APM/CFAP)"];
 /* funções de comando, da mais alta para a mais baixa (ordem hierárquica); depois as funções de execução */
 /* nomes conforme BG/BI, Manual de Doutrina Operacional (M-02) e a O. Op. nº 053 – P-3 CPA Sul (Saturação Centro) e BI do BPAmb/CPAmb 2026 */
 /* valor gravado = abreviação usada nos documentos; o nome por extenso aparece como dica na lista */
@@ -3823,7 +3823,7 @@ function formVtr(v, srv, staff) {
         ${staff ? `<label class="chk" style="min-height:0"><input type="checkbox" name="setor_fixo" ${v.setor_fixo ? "checked" : ""}> Setor definido pelo comando (a guarnição não altera)</label>` : ""}</div>
       <div><label class="f">Função da VTR</label><input name="missao" class="up" list="dlMissao" autocomplete="off" placeholder="Ex.: VTR DE ÁREA" value="${esc(N(v.missao || ""))}"></div>
       <div><label class="f">Serviço</label><div class="seg" id="modSeg">${[["ORDINÁRIO", "Ordinário"], ["SEG", "SEG (extra gratificado)"]].map(([k, l]) => `<button type="button" data-mod="${k}" class="${(ehSeg(v) ? "SEG" : "ORDINÁRIO") === k ? "on" : ""}">${l}</button>`).join("")}</div>
-        <input type="hidden" name="modalidade" value="${ehSeg(v) ? "SEG" : "ORDINÁRIO"}"><div class="tiny">SEG do CPA: marque SEG. Nesse caso (e na Ronda Escolar do CPA) a CICOM não é obrigatória e a VTR entra no mapa como SEG do CPA.</div></div>
+        <input type="hidden" name="modalidade" value="${ehSeg(v) ? "SEG" : "ORDINÁRIO"}"><div class="tiny">VTR do próprio CPA: escolha o CPA como OPM (ex.: CPA SUL). SEG do CPA: marque SEG. Nesses casos (e na Ronda Escolar do CPA) a CICOM não é obrigatória.</div></div>
       <div><label class="f">Horário da VTR (se diferente do serviço)</label><input name="horario" list="dlHorario" autocomplete="off" placeholder="Escolha o turno ou digite" value="${esc(v.horario || "")}"></div>
     </div>
     <datalist id="dlHorario">${HORARIOS.map(([t, h]) => `<option value="${esc(h)}" label="${esc(t)}">${esc(t)}: ${esc(h)}</option>`).join("")}</datalist>
@@ -3973,8 +3973,10 @@ function validaVtr(d) {
   if (!up(d.opm)) return "Informe a OPM de origem.";
   { const c = up(d.comando || sugereComando(d.opm));
     if (!c) return "Selecione o grande comando.";
-    if (/^CPA\b/.test(c) && !ehSeg(d) && !/^\d{1,2}\s*ª?\s*CICOM/.test(up(d.opm)) && !ehCmdVtr(d) && !/RONDA ESCOLAR/.test(up(d.missao)))
-      return "VTR de CPA no serviço ordinário: informe a CICOM de origem (ex.: 24ª CICOM). Se for SEG do CPA, marque Serviço: SEG (extra gratificado)."; }
+    const opmCpa = sugereComando(d.opm);
+    if (/^CPA\b/.test(up(d.opm)) && /^CPA\b/.test(c) && opmCpa && opmCpa !== c) return `A OPM ${N(d.opm)} não pertence ao ${N(c)}. Confira a OPM ou o grande comando.`;
+    if (/^CPA\b/.test(c) && !ehSeg(d) && !/^\d{1,2}\s*ª?\s*CICOM/.test(up(d.opm)) && !/^CPA\b/.test(up(d.opm)) && !ehCmdVtr(d) && !/RONDA ESCOLAR/.test(up(d.missao)))
+      return "VTR de CPA no serviço ordinário: informe a CICOM de origem (ex.: 24ª CICOM) ou, se a viatura for do próprio CPA, escolha o CPA como OPM (ex.: CPA SUL). Se for SEG do CPA, marque Serviço: SEG (extra gratificado)."; }
   const it = d.integrantes.filter(i => String(i.nome).trim());
   if (!it.length) return "Informe ao menos um policial com nome.";
   if (d.integrantes.some(i => !String(i.nome).trim() && (i.matricula || i.telefone))) return "Há policial sem nome de guerra. Preencha ou remova a linha.";
