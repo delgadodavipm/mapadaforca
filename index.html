@@ -2393,6 +2393,7 @@ label.f{display:block;font-size:13px;font-weight:500;color:var(--tx2);margin:0 0
 hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 /* botões */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:9px 15px;border-radius:var(--rc);border:1px solid var(--line2);background:var(--card);font-weight:500;text-decoration:none;color:var(--tx);white-space:nowrap;transition:background .12s,border-color .12s}
+.bloq{background:color-mix(in srgb,var(--line) 45%,transparent)!important;color:var(--muted)!important;border-style:dashed!important;cursor:not-allowed;pointer-events:none;user-select:none}
 .dobra>summary{list-style:none;cursor:pointer}.dobra>summary::-webkit-details-marker{display:none}.dobra>summary h3::after{content:"▾";margin-left:8px;transition:transform .2s;opacity:.6}.dobra:not([open])>summary h3::after{transform:rotate(-90deg)}.dobra[open]>summary{margin-bottom:10px}
 .vlist{display:flex;flex-direction:column;gap:6px}.vrow{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1.4fr) minmax(0,1.2fr) 150px 150px;gap:12px;align-items:center;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:10px;padding:9px 12px;color:inherit;font:inherit;cursor:pointer}
 .vrow:hover{border-color:var(--acc)}.vrow:focus-visible{outline:2px solid var(--acc);outline-offset:2px}.vrow.livre{border-left-color:var(--ok)}.vrow.ocupado{border-left-color:var(--bad)}.vrow.indisp{border-left-color:var(--acc)}
@@ -3313,7 +3314,7 @@ function apiSupabase(url, key) {
     async pubServico(c) { return chk(await sb.rpc("pub_servico", { p_codigo: c })); },
     async pubLookup(c, m) { return chk(await sb.rpc("pub_lookup", { p_codigo: c, p_matricula: m })); },
     async buscaNome(c, q) { return chk(await sb.rpc("pub_busca_nome", { p_codigo: c || "", p_q: q })); },
-    async pubSubmit(c, d) { return chk(await sb.rpc("pub_submit", { p_codigo: c, p_dados: normVtr(d) })); },
+    async pubSubmit(c, d) { return chk(await sb.rpc("pub_submit", { p_codigo: c, p_dados: { ...normVtr(d), _hp: d._hp || "" } })); },
     async pubGet(t) { return chk(await sb.rpc("pub_get", { p_token: t })); },
     async ativaLink(t) { return chk(await sb.rpc("pub_ativa_link", { p_link: t })); },
     async novoLinkVtr(id) { return chk(await sb.rpc("novo_link_vtr", { p_id: id })); },
@@ -3742,20 +3743,28 @@ async function telaCodigo(app, codigo) {
   const rid = "novo_" + srv.codigo, rr = RASC.get(rid);
   app.innerHTML = `<div class="wrap narrow">${cardServicoPub(srv)}
     <button type="button" class="btn blk" id="btRec" style="margin-bottom:10px">${ic("link")} Já cadastrei minha VTR: recuperar o link</button>
+    ${!rr && APARELHO.gu() ? `<div class="card" id="guSalva" style="border-left:4px solid var(--acc)"><div class="row" style="gap:8px"><span class="sp"><b>Guarnição salva neste aparelho</b><div class="tiny">${esc(nomeVtr(APARELHO.gu()))} • ${esc(N(APARELHO.gu().opm || ""))} • ${n2((APARELHO.gu().integrantes || []).length)} PM</div></span><button type="button" class="btn gold sm" id="guUsa">${ic("check")} Usar e revisar</button></div></div>` : ""}
     <form id="fv">${rr ? avisoRascunho(rr) : ""}${formVtr(rr ? rr.d : {}, srv, false)}
-    <div class="card"><p class="tiny" style="margin:0 0 10px">Ao enviar, você confirma que os dados estão corretos. Eles serão vistos apenas pelo comando da operação.</p>
+    <input type="text" name="_hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+    <div class="card"><label class="chk" style="min-height:0;margin-bottom:8px"><input type="checkbox" id="guAp" ${APARELHO.on() ? "checked" : ""}> Guardar os dados da guarnição neste aparelho para os próximos serviços</label>
+    <div class="tiny" style="margin:-4px 0 10px">Ficam só neste celular, não no sistema. ${APARELHO.gu() || Object.keys(APARELHO.pms()).length ? `<a href="#" id="guApaga">Apagar os dados salvos</a>` : ""}</div>
+    <p class="tiny" style="margin:0 0 10px">Ao enviar, você confirma que os dados estão corretos. Eles serão vistos apenas pelo comando da operação.</p>
     <button class="btn gold blk" id="btEnv">${ic("check")} Enviar cadastro da viatura</button><div class="rascSt">${rr ? "" : "O preenchimento é salvo neste aparelho automaticamente."}</div></div></form></div>`;
   ligaFormVtr($("#fv"), srv, { publico: true, codigo: srv.codigo });
   $("#btRec").onclick = () => formRecupera(srv);
+  { const u = $("#guUsa"); if (u) u.onclick = () => { const g = APARELHO.gu(); RASC.set(rid, { ...g, setor: "" }, { tit: "Cadastro da VTR – " + N(up(srv.operacao)), href: "#/gu/" + srv.codigo }); telaCodigo(app, srv.codigo); toast("Guarnição carregada. Confira o prefixo e quem está hoje.", "ok"); };
+    $("#guAp").onchange = e => { LS.set("mf_guardar_aparelho", e.target.checked); };
+    const ap = $("#guApaga"); if (ap) ap.onclick = async ev => { ev.preventDefault(); if (!(await confirma("Apagar a guarnição e os policiais salvos neste aparelho?", "Apagar", true))) return; APARELHO.apaga(); telaCodigo(app, srv.codigo); }; }
   const ra = autoRascunho($("#fv"), rid, lerFormVtr, { tit: "Cadastro da VTR – " + N(up(srv.operacao)), href: "#/gu/" + srv.codigo });
   const dsc = $("[data-descarta]", app); if (dsc) dsc.onclick = async () => { if (!(await confirma("Descartar o preenchimento salvo e começar do zero?", "Descartar"))) return; ra.limpa(); telaCodigo(app, srv.codigo); };
   $("#fv").onsubmit = async e => {
     e.preventDefault();
     const d = lerFormVtr($("#fv")); const v = validaVtr(d); if (v) return toast(v, "err");
+    d._hp = $("#fv")._hp.value;
     const bt = $("#btEnv"); bt.disabled = true;
     try {
       const r = await S.api.pubSubmit(srv.codigo, d);
-      ra.limpa();
+      ra.limpa(); APARELHO.guarda(d);
       minhas.add({ token: r.token, prefixo: limpaPrefixo(d.prefixo), nome: nomeVtr(normVtr(d)), operacao: srv.operacao, data: srv.data });
       telaEnviado(app, r.token, srv, d);
     } catch (er) { toast(errMsg(er), "err"); bt.disabled = false; }
@@ -3819,7 +3828,7 @@ function formVtr(v, srv, staff) {
       <div id="qtdBox" class="${tipo === "MOTO" || tipo === "OUTRO" ? "" : "hide"}"><label class="f">Quantidade de veículos</label><input name="qtd" type="number" min="1" max="50" inputmode="numeric" value="${esc(v.qtd || 1)}"></div>
       <div><label class="f">OPM de origem *</label><input name="opm" class="up" list="dlOpm" autocomplete="off" placeholder="Ex.: 24ª CICOM" value="${esc(N(v.opm || ""))}"></div>
       <div><label class="f">Grande comando</label><select name="comando"><option value="">— selecione —</option>${COMANDOS.map(c => `<option ${c === up(v.comando) ? "selected" : ""}>${c}</option>`).join("")}${v.comando && !COMANDOS.includes(up(v.comando)) ? `<option selected>${esc(N(up(v.comando)))}</option>` : ""}</select></div>
-      <div><label class="f">Setor de atuação${!staff ? " (definido pelo comando)" : ""}</label><input name="setor" class="up" list="dlSetor" autocomplete="off" ${!staff ? `readonly placeholder="Aguardando o comando"` : `placeholder="${setores.length ? "Escolha ou digite" : "Ex.: ORLA DO CENTRO"}"`} value="${esc(N(v.setor || ""))}">
+      <div><label class="f">Setor de atuação${!staff ? " (definido pelo comando)" : ""}</label><input name="setor" class="up${!staff ? " bloq" : ""}" list="dlSetor" autocomplete="off" ${!staff ? `readonly tabindex="-1" aria-disabled="true" placeholder="Aguardando o comando"` : `placeholder="${setores.length ? "Escolha ou digite" : "Ex.: ORLA DO CENTRO"}"`} value="${esc(N(v.setor || ""))}">
         ${staff ? `<label class="chk" style="min-height:0"><input type="checkbox" name="setor_fixo" ${v.setor_fixo ? "checked" : ""}> Setor definido pelo comando (a guarnição não altera)</label>` : ""}</div>
       <div><label class="f">Função da VTR</label><input name="missao" class="up" list="dlMissao" autocomplete="off" placeholder="Ex.: VTR DE ÁREA" value="${esc(N(v.missao || ""))}"></div>
       <div><label class="f">Serviço</label><div class="seg" id="modSeg">${[["ORDINÁRIO", "Ordinário"], ["SEG", "SEG (extra gratificado)"]].map(([k, l]) => `<button type="button" data-mod="${k}" class="${(ehSeg(v) ? "SEG" : "ORDINÁRIO") === k ? "on" : ""}">${l}</button>`).join("")}</div>
@@ -3881,7 +3890,7 @@ function ligaFormVtr(form, srv, opt) {
   if (!form.comando.value && form.opm.value) autoCmd();
   form.prefixo.addEventListener("blur", () => { form.prefixo.value = limpaPrefixo(form.prefixo.value); });
   $("#addMem", form).onclick = () => {
-    if ($$(".mem", form).length >= 15) return toast("Máximo de 15 policiais por cadastro.", "err");
+    { const mx = maxInteg(form.tipo.value, form.qtd.value); if ($$(".mem", form).length >= mx) return toast(`Limite de ${mx} policiais para ${form.tipo.value === "MOTO" ? "esta quantidade de motos" : form.tipo.value === "A PÉ" ? "policiamento a pé" : "uma viatura"}.`, "err"); }
     const fns = $$(".fn", form).map(x => x.dataset.v);
     $("#mems", form).insertAdjacentHTML("beforeend", memRow({ cmt: !fns.includes("cmt"), funcao: !fns.includes("cmt") ? "cmt" : !fns.includes("mot") ? "mot" : "pat" })); contar();
     const l = $$(".mem", form).pop(); $('[data-k="matricula"]', l).focus();
@@ -3933,6 +3942,11 @@ function ligaFormVtr(form, srv, opt) {
     const trocou = (el.dataset.prev || "") !== m; el.dataset.prev = m; if (m.length < 3) return;
     const dup = $$('[data-k="matricula"]', form).filter(x => x !== el && digits(x.value) === m);
     if (dup.length) toast("Essa CI já está nesta guarnição.", "err");
+    { const lp = opt.publico && APARELHO.pms()[m];
+      if (lp) { const fN = $('[data-k="nome"]', row), fP = $('[data-k="posto"]', row), fT = $('[data-k="telefone"]', row);
+        if (trocou || !fN.value) fN.value = lp.nome; if (trocou || !fP.value) fP.value = lp.posto; if (fT && (trocou || !fT.value) && lp.telefone) fT.value = fmtTel(lp.telefone);
+        if (lp.nome_completo) $('[data-k="nome_completo"]', row).value = lp.nome_completo;
+        const lk = $(".lk", row); lk.style.display = "block"; lk.textContent = "✓ " + [N(lp.posto), N(lp.nome)].join(" ").trim() + " (salvo neste aparelho)"; return; } }
     if (!modOn(srv, "autofill")) return;
     try {
       const p = opt.publico ? await S.api.pubLookup(opt.codigo, m) : await S.api.staffLookup(m);
@@ -3967,6 +3981,21 @@ function lerFormVtr(form) {
   }));
   return { tipo: form.tipo.value, prefixo: form.prefixo.value, qtd: form.qtd.value, opm: form.opm.value, comando: form.comando.value, setor: form.setor.value, ...(form.setor_fixo ? { setor_fixo: form.setor_fixo.checked } : {}), missao: form.missao.value, horario: form.horario ? form.horario.value : "", modalidade: form.modalidade ? form.modalidade.value : "", obs: form.obs.value, integrantes };
 }
+function maxInteg(tipo, qtd) { const t = up(tipo || "VTR"), q = Math.max(1, +qtd || 1); return t === "MOTO" ? Math.min(20, 2 * q) : t === "A PÉ" || t === "OUTRO" ? 12 : 6; }
+/* dados da guarnição guardados só neste aparelho (nunca no servidor), para preencher mais rápido nos próximos serviços */
+const APARELHO = {
+  on() { return LS.get("mf_guardar_aparelho", true) !== false; },
+  pms() { return LS.get("mf_pms_aparelho", {}) || {}; },
+  gu() { return LS.get("mf_gu_aparelho", null); },
+  guarda(d) {
+    if (!this.on()) return; const pm = this.pms();
+    for (const i of d.integrantes || []) { const ci = digits(i.matricula); if (ci.length >= 4 && String(i.nome || "").trim()) pm[ci] = { posto: up(i.posto || ""), nome: up(i.nome || ""), nome_completo: up(i.nome_completo || ""), telefone: digits(i.telefone || ""), em: Date.now() }; }
+    const ks = Object.keys(pm).sort((a, b) => pm[b].em - pm[a].em); for (const k of ks.slice(60)) delete pm[k];
+    LS.set("mf_pms_aparelho", pm);
+    LS.set("mf_gu_aparelho", { tipo: d.tipo, prefixo: limpaPrefixo(d.prefixo), qtd: d.qtd, opm: up(d.opm || ""), comando: up(d.comando || ""), missao: up(d.missao || ""), modalidade: d.modalidade, horario: d.horario || "", integrantes: (d.integrantes || []).map(i => ({ matricula: digits(i.matricula), posto: up(i.posto || ""), nome: up(i.nome || ""), nome_completo: up(i.nome_completo || ""), telefone: i.telefone || "", cmt: !!i.cmt, funcao: i.funcao })), em: Date.now() });
+  },
+  apaga() { LS.del("mf_pms_aparelho"); LS.del("mf_gu_aparelho"); }
+};
 function validaVtr(d) {
   if (!limpaPrefixo(d.prefixo)) return "Informe o prefixo/identificação.";
   if (!up(d.opm) && ehSeg(d) && /^CPA\b/.test(up(d.comando))) d.opm = up(d.comando); // SEG do próprio CPA
@@ -3979,6 +4008,7 @@ function validaVtr(d) {
       return "VTR de CPA no serviço ordinário: informe a CICOM de origem (ex.: 24ª CICOM) ou, se a viatura for do próprio CPA, escolha o CPA como OPM (ex.: CPA SUL). Se for SEG do CPA, marque Serviço: SEG (extra gratificado)."; }
   const it = d.integrantes.filter(i => String(i.nome).trim());
   if (!it.length) return "Informe ao menos um policial com nome.";
+  { const mx = maxInteg(d.tipo, d.qtd); if (it.length > mx) return `Integrantes demais: o limite é ${mx} para ${up(d.tipo || "VTR") === "MOTO" ? "esta quantidade de motos" : up(d.tipo || "VTR") === "A PÉ" ? "policiamento a pé" : "uma viatura"}.`; }
   if (d.integrantes.some(i => !String(i.nome).trim() && (i.matricula || i.telefone))) return "Há policial sem nome de guerra. Preencha ou remova a linha.";
   const ms = it.map(i => digits(i.matricula)).filter(Boolean);
   if (new Set(ms).size !== ms.length) return "Há CI repetida na guarnição.";
@@ -4018,13 +4048,13 @@ async function telaMinhaVtr(app, link) {
     </div>
     ${!modOn(s, "cartoes") ? "" : htmlPainelCartao(s, v) || (v.setor ? (() => { const pt = (s.pontos || []).find(p => p.tipo === "setor" && up(v.setor).includes(up(p.nome).split(" (")[0])); return `<div class="card cartPub"><div class="row"><span class="sp"><div class="tiny">Setor de atuação definido pelo comando</div><b style="font-size:17px">${esc(N(v.setor))}</b></span>${pt ? `<a class="btn sm" href="${linkRota(pt.lat, pt.lng)}" target="_blank" rel="noopener">${ic("pin")} Rota</a>` : ""}</div></div>`; })() : `<div class="card"><div class="tiny">${ic("pin", 13)} Setor de atuação: aguardando definição do comando.</div></div>`)}
     <div class="card${modOn(s, "gps") ? "" : " hide"}"><h3>${ic("pin")} Localização para o comando</h3>
-      ${(() => { const b = gpsBloqueio(s, v); return b ? `<div class="alert">${ic("alert")} ${esc(b)}</div>` : `<label class="chk"><input type="checkbox" id="gpsOn" ${LS.get("mf_gps_" + token, false) ? "checked" : ""}> Compartilhar a localização da VTR</label>
+      ${(() => { const b = gpsBloqueio(s, v); return b ? `<div class="alert">${ic("alert")} ${esc(b)}</div>` : `<label class="chk"><input type="checkbox" id="gpsOn" ${LS.get("mf_gps_" + token, false) ? "checked" : ""}> Localizar-me no mapa</label>
       <button class="btn blk mt" id="btBolso" type="button">${ic("pin")} Modo bolso (tela preta, localização ativa)</button>
-      <div class="tiny" id="gpsInfo">Envia a posição a cada ~1 minuto. Com o compartilhamento ligado, a tela não apaga sozinha; não bloqueie o celular nem troque de aplicativo, senão o navegador interrompe o envio. Só o comando da operação vê. Desliga sozinho ${(() => { const f = fimGps(s); return f ? "às " + hmin(hhmm(f)) : "no término do serviço"; })()}, ou quando o comando encerrar.</div>`; })()}
+      <div class="tiny" id="gpsInfo">Envia a posição a cada ~1 minuto. Com a opção ligada, a tela não apaga sozinha; não bloqueie o celular nem troque de aplicativo, senão o navegador interrompe o envio. Só o comando da operação vê. Desliga sozinho ${(() => { const f = fimGps(s); return f ? "às " + hmin(hhmm(f)) : "no término do serviço"; })()}, ou quando o comando encerrar.</div>`; })()}
     </div>
     <div class="card${modOn(s, "mapa") ? "" : " hide"}"><h3>${ic("pin")} Mapa da área do serviço</h3>
       <div id="mvMapa" style="height:46vh;min-height:300px;border-radius:12px;border:1px solid var(--line);overflow:hidden;background:var(--bg2)"></div>
-      <div class="sitArea" id="mvSit">Ative "Compartilhar a localização da VTR" para ver a sua posição no mapa.</div>
+      <div class="sitArea" id="mvSit">Ative "Localizar-me no mapa" para ver a sua posição.</div>
       <div class="tiny mt">${cartaoDaVtr(s, v) ? `Em laranja: ${modoAreaCart(s) === "setor" ? "o setor do seu cartão, que é a sua parte da área de interesse (tracejado dourado)" : modoAreaCart(s) === "cicom" ? "a área de atuação" : "o perímetro do seu ponto"} e o ponto do PRCV. Em azul: o trajeto feito com a localização ligada. No quadro do mapa, a atividade de agora e a próxima.` : `Contorno azul: área do serviço. Círculos: setores${v.setor ? ` (o seu, ${esc(N(v.setor))}, em laranja)` : ""}.`} Só a sua viatura aparece aqui; o comando vê todas.</div>
     </div>
     <div class="card"><h3>${ic("chart")} Produtividade da VTR</h3><div class="tiny">${(() => { const it = Object.entries(v.produtividade || {}).filter(([, n]) => +n > 0); return it.length ? it.map(([k, n]) => `${esc(PROD_LABEL[k] || k)}: <b>${n}</b>`).join(" • ") : "Nada lançado ainda. Lance ao longo do serviço (abordagens, apreensões, ocorrências)."; })()}</div>
@@ -4083,7 +4113,7 @@ async function telaMinhaVtr(app, link) {
     $("#cnc").onclick = async () => { if (RASC.get(rid) && !(await confirma("Sair da edição? As alterações não salvas serão descartadas.", "Sair"))) return; ra.limpa(); telaMinhaVtr(app, token); };
     $("#fv").onsubmit = async e => {
       e.preventDefault(); const d = lerFormVtr($("#fv")); const er = validaVtr(d); if (er) return toast(er, "err");
-      try { await S.api.pubUpdate(token, d); ra.limpa(); toast("Dados atualizados.", "ok"); telaMinhaVtr(app, token); } catch (x) { toast(errMsg(x), "err"); }
+      try { await S.api.pubUpdate(token, d); ra.limpa(); APARELHO.guarda(d); toast("Dados atualizados.", "ok"); telaMinhaVtr(app, token); } catch (x) { toast(errMsg(x), "err"); }
     };
   };
 }
@@ -5163,7 +5193,7 @@ function abaGeo(el) {
       ${(ex(s).cartoes || []).length && areaServico(s) && !S.obs ? `<label class="chk" style="min-height:0"><input type="checkbox" id="lySb" ${LS.get("mf_sombra", true) ? "checked" : ""}> Áreas de sombra</label>` : ""}
       <span class="sp"></span>${S.obs ? "" : `<button class="btn sm" id="geEd">${ic("edit")} Editar pontos</button>`}<button class="btn sm" id="geC">${ic("pin")} Centralizar</button></div>
     <div id="mapa" style="height:62vh;min-height:360px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:var(--bg2)"></div>
-    <div class="tiny mt" id="geInfo">Posições enviadas pelo link de cada VTR (botão "Compartilhar localização"). Posição com mais de 15 min fica apagada.</div>
+    <div class="tiny mt" id="geInfo">Posições enviadas pelo link de cada VTR (opção "Localizar-me no mapa"). Posição com mais de 15 min fica apagada.</div>
     <div id="geLista" class="mt"></div>`;
   S.geoEdit = false;
   carregaLeaflet().then(() => {
@@ -5762,7 +5792,7 @@ function abaCart(el) {
       <div class="cartConf" data-conf></div>
       <div class="row" style="gap:6px"><button class="chip" data-a="mapa">${ic("pin", 13)} Ver no mapa</button>${ro ? "" : `<button class="chip" data-a="wa">${ic("wa", 13)} Enviar à guarnição</button>`}<button class="chip" data-a="pdf">${ic("print", 13)} PDF</button></div>
     </article>`).join("")}</div>
-    <p class="tiny mt">${ro ? "" : "A VTR designada recebe o local do cartão como setor fixo. "}Verde: no perímetro; vermelho: fora; cinza: sem localização recente (a guarnição precisa manter o compartilhamento ligado no link da VTR).</p>`;
+    <p class="tiny mt">${ro ? "" : "A VTR designada recebe o local do cartão como setor fixo. "}Verde: no perímetro; vermelho: fora; cinza: sem localização recente (a guarnição precisa manter "Localizar-me no mapa" ligado no link da VTR).</p>`;
   const tick = () => {
     if (!el.isConnected || S.tab !== "cart") { clearInterval(S._cartT); S._cartT = null; return; }
     const now = Date.now(), cont = { dentro: 0, fora: 0, sempos: 0, semvtr: 0, semponto: 0 };
