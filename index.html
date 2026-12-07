@@ -3680,7 +3680,12 @@ function openModal(html, onClose) {
   document.body.style.overflow = "hidden";
   return $(".sheet", m);
 }
-function closeModal() { $("#modal").innerHTML = ""; document.body.style.overflow = ""; }
+function closeModal() {
+  $("#modal").innerHTML = ""; document.body.style.overflow = "";
+  /* volta à janela de origem (ex.: ficha da VTR) quando a ação aberta a partir dela termina ou é cancelada */
+  if (S._retorno) { const fn = S._retorno; setTimeout(() => { if (S._retorno === fn && !$("#modal").innerHTML) { S._retorno = null; fn(); } }, 450); }
+}
+window.addEventListener("hashchange", () => { S._retorno = null; });
 function confirma(msg, txtOk = "Confirmar", perigo = false) {
   return new Promise(res => {
     openModal(`<div class="sh"><h2>Confirmar</h2></div><p style="font-size:16px">${msg}</p>
@@ -4573,6 +4578,7 @@ function linhaVtr(v) {
 function fichaVtr(v0) {
   const v = S.vtrs.find(x => x.id === v0.id) || v0, s = S.srv, ci = codInfo(s, v.status), cc = cartaoDaVtr(s, v), lc = locVtr(v), fz = fiscDe(v);
   const mo = cc ? momentoCart(s, cc, Date.now()) : null;
+  S._retorno = null;
   const sh = openModal(`<div class="sh"><h2>${esc(nomeVtr(v))} <span class="tiny" style="font-weight:400">${esc(N(v.opm || ""))}</span></h2><button class="ib" data-x>${ic("x")}</button></div>
     <div class="row" style="gap:6px;flex-wrap:wrap"><span class="bd ${v.status ? ci.t : "neu"}">${esc(v.status || "Sem status")}</span>${v.status_obs ? `<span class="tiny">${esc(F(v.status_obs))}</span>` : ""}${v.status_em ? `<span class="tiny">desde ${hmin(hhmm(v.status_em))}</span>` : ""}<span class="bd ${ehSeg(v) ? "segb" : "ord"}">${modRot(v)}</span>${v.missao ? `<span class="bd neu">${esc(F(v.missao))}</span>` : ""}</div>
     <div class="card mt" style="padding:10px 12px"><b>Guarnição</b>${(v.integrantes || []).map(i => `<div class="row" style="padding:4px 0;gap:8px"><span class="sp"><span class="tiny">${i.cmt ? "Cmt" : rotFuncao(i)}</span> ${idPM(i.posto, i.nome, "", { fmt: "html" })}${i.matricula ? ` <span class="tiny">CI ${esc(i.matricula)}</span>` : ""}</span>${contatoPM(i)}</div>`).join("") || `<div class="tiny">Sem integrantes.</div>`}</div>
@@ -4586,7 +4592,13 @@ function fichaVtr(v0) {
     ${S.obs ? "" : `<div class="row mt" style="gap:6px;flex-wrap:wrap"><button class="chip" data-fa="st">${ic("refresh", 13)} Status</button><button class="chip" data-fa="setor">${ic("pin", 13)} Setor</button><button class="chip" data-fa="ed">${ic("edit", 13)} Editar</button>${v.token ? `<button class="chip" data-fa="link">${ic("link", 13)} Link da guarnição</button>` : ""}</div>`}`);
   sh.onclick = async e => {
     const f = e.target.closest("[data-fz]"), d = e.target.closest("[data-fzd]"), a = e.target.closest("[data-fa]");
-    if (a) { closeModal(); const k = a.dataset.fa; if (k === "st") sheetStatus(S.srv, v, { viatura: v.id }, () => carregaServico(true)); if (k === "setor") definirSetor([v]); if (k === "ed") editarVtrStaff(v); if (k === "link") enviaLinkVtr(v, S.srv); return; }
+    if (a) {
+      closeModal(); const volta = async () => { try { await carregaServico(true); } catch (_) { } if (S.vtrs.some(x => x.id === v.id)) fichaVtr(v); };
+      S._retorno = volta; const k = a.dataset.fa;
+      if (k === "st") sheetStatus(S.srv, v, { viatura: v.id }, () => { }); if (k === "setor") definirSetor([v]); if (k === "ed") editarVtrStaff(v); if (k === "link") await enviaLinkVtr(v, S.srv);
+      setTimeout(() => { if (S._retorno === volta && !$("#modal").innerHTML) { S._retorno = null; volta(); } }, 500);
+      return;
+    }
     if (d) { if (!(await confirmaDentro(sh, "Excluir este registro de fiscalização?"))) return; try { await S.api.delRegistro(isNaN(+d.dataset.fzd) ? d.dataset.fzd : +d.dataset.fzd); await carregaServico(true); fichaVtr(v); } catch (x) { toast(errMsg(x), "err"); } return; }
     if (f) {
       const p = S.perfil || {}, pos = await new Promise(r => { if (!navigator.geolocation) return r(null); navigator.geolocation.getCurrentPosition(g => r(g.coords), () => r(null), { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 }); });
