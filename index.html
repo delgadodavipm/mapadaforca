@@ -6370,8 +6370,8 @@ function htmlEscopo(o) {
   return `<details class="pg mt" ${o.escopo && o.escopo.length ? "open" : ""}><summary>Unidade e administração da unidade</summary><div class="grid mt">
     <div><label class="f">Unidade do oficial</label><input id="esU" class="up" list="dlUnidE" value="${esc(o.unidade || (isAdmin() ? "" : (S.perfil.escopo || [])[0] || ""))}" placeholder="Ex.: CPA SUL, 24ª CICOM, ROCAM"></div>
     <label class="chk" style="align-items:flex-start"><input type="checkbox" style="margin-top:2px" id="esG" ${o.perms && o.perms.gerir_acessos ? "checked" : ""}> Administra acessos (comandante ou P3): convida, confirma, bloqueia e ajusta permissões</label>
-    <div><label class="f">Unidades que administra (separadas por vírgula)</label><input id="esE" class="up" list="dlUnidE" value="${esc(es)}" placeholder="Ex.: CPA SUL"><div class="tiny">Inclui automaticamente as subordinadas (cadeia definida na aba Envio dos serviços).${meu}</div></div>
-    <datalist id="dlUnidE">${[...new Set([...COMANDOS.filter(c => c !== "OUTRO"), "CPM", "CPE", "CPAmb", "CPI", "DCT", "SPM", ...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`)])].map(u => `<option value="${esc(u)}">`).join("")}</datalist></div></details>`;
+    <div><label class="f">Unidades que administra (separadas por vírgula)</label><input id="esE" class="up" list="dlUnidE" value="${esc(es)}" placeholder="Ex.: CPA SUL"><div class="tiny">Inclui automaticamente as subordinadas: CPM abrange os CPAs, as CICOMs e a Força Tática; CPE abrange ROCAM, BOPE, Choque etc.; as CICOMs ligam ao CPA pela aba Envio dos serviços.${meu}</div></div>
+    <datalist id="dlUnidE">${listaUnidades().map(u => `<option value="${esc(u)}">`).join("")}</datalist></div></details>`;
 }
 function leEscopo(root) {
   const u = up(($("#esU", root) || {}).value || "").trim(), g = !!($("#esG", root) || {}).checked;
@@ -6693,7 +6693,8 @@ const MOD_SISTEMA = [
 const ESCOPOS_TXT = { sistema: "Sistema", geral: "Toda a PMAM", unidade: "Unidade", operacao: "Operação", pessoal: "Pessoal" };
 function blocosModelo(m) { const d = (m && m.dados) || {}, b = d.blocos || [], ks = b.map(x => x.k); return [...b, ...BLOCOS_TXT.filter(x => !ks.includes(x.k)).map(x => ({ k: x.k, on: false }))].filter(x => BLOCOS_TXT.some(y => y.k === x.k)); }
 function aplicaveis(ms) {
-  const s = S.srv, h = hier(s), un = new Set([h.unidade, h.superior, s.cpa_resp, ...S.vtrs.map(v => up(v.comando || ""))].filter(Boolean).map(up)), op = up(s.operacao || "");
+  const s = S.srv, h = hier(s), pares = h.unidade && h.superior ? { [up(h.unidade)]: up(h.superior) } : {};
+  const un = ancestrais([h.unidade, h.superior, s.cpa_resp, ...S.vtrs.map(v => v.comando || ""), ...S.vtrs.map(v => v.opm || "")], pares), op = up(s.operacao || "");
   return ms.filter(m => m.escopo === "geral" || m.escopo === "pessoal" || (m.escopo === "operacao" && up(m.alvo) === op) || (m.escopo === "unidade" && un.has(up(m.alvo))));
 }
 function modeloAtivo() {
@@ -6748,7 +6749,7 @@ function editaModeloTxt(m0, onSave) {
   const sh = openModal(`<div class="sh"><h2>${novo ? "Novo modelo" : "Editar modelo"}</h2><button class="ib" data-x>${ic("x")}</button></div>
     <div class="grid g2"><div><label class="f">Nome do modelo *</label><input id="mtN" value="${esc(m.nome)}" placeholder="Ex.: Saturação Centro – resumido"></div>
       <div><label class="f">Quem usa</label><select id="mtE">${[["pessoal", "Só eu"], ["operacao", "Esta operação (" + N(up(S.srv.operacao)) + ")"], ...(podeAcessos() ? [["unidade", "Uma unidade (grande comando, CPA, CICOM...)"]] : []), ...(isAdmin() ? [["geral", "Toda a PMAM"]] : [])].map(([k, l]) => `<option value="${k}" ${m.escopo === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div></div>
-    <div id="mtUw" class="mt" style="display:none"><label class="f">Unidade</label><input id="mtU" class="up" list="dlUnidE2" value="${esc(m.escopo === "unidade" ? m.alvo : (h.unidade || h.superior || ""))}" placeholder="Ex.: CPA SUL, 24ª CICOM, CPE"><datalist id="dlUnidE2">${[...new Set([...COMANDOS.filter(c => c !== "OUTRO"), ...AREAS_MAPA.filter(a => a !== "OUTRAS"), ...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`)])].map(u => `<option value="${esc(u)}">`).join("")}</datalist></div>
+    <div id="mtUw" class="mt" style="display:none"><label class="f">Unidade</label><input id="mtU" class="up" list="dlUnidE2" value="${esc(m.escopo === "unidade" ? m.alvo : (h.unidade || h.superior || ""))}" placeholder="Ex.: CPM, CPA SUL, 24ª CICOM, CPE"><div class="tiny">Vale também para todas as unidades abaixo: CPM inclui os CPAs, as CICOMs, a Força Tática etc.; CPE inclui ROCAM, BOPE, Choque etc.</div><datalist id="dlUnidE2">${listaUnidades().map(u => `<option value="${esc(u)}">`).join("")}</datalist></div>
     <label class="chk mt"><input type="checkbox" id="mtP" ${m.padrao ? "checked" : ""}> Usar como padrão para quem está nesse alcance</label>
     <div class="row mt" style="gap:14px"><label class="chk"><input type="checkbox" id="mtEm" ${m.dados.emoji !== false ? "checked" : ""}> Emojis</label><label class="chk"><input type="checkbox" id="mtSp" ${m.dados.sep !== false ? "checked" : ""}> Linha em branco entre as partes</label></div>
     <div class="mt"><label class="f">Título da lista de viaturas (opcional)</label><input id="mtTv" value="${esc(m.dados.titulo_vtrs || "")}" placeholder="Ex.: Policiamento motorizado – bloqueio, saturação e abordagens"></div>
@@ -6946,6 +6947,20 @@ function importaCpe() {
    O que não está confirmado fica em "Outras unidades" para o comando conferir. */
 const AREA_COMANDO = { "CPA NORTE": "CPM", "CPA SUL": "CPM", "CPA CENTRO-SUL": "CPM", "CPA LESTE": "CPM", "CPA OESTE": "CPM", "CPA CENTRO-OESTE": "CPM", "FORÇA TÁTICA": "CPM", "BPTRAN": "CPM", "POLITUR": "CPM", "CPM (SEDE)": "CPM", "CPI": "CPI", "DCT (APM/CFAP)": "DCT", "APM": "DCT", "CFAP": "DCT", "CPE": "CPE", "BPAMB (AMBIENTAL)": "CPAmb", "CPAMB": "CPAmb" };
 const AREAS_MAPA = ["CPM", "CPE", "CPAmb", "CPI", "DCT", "OUTRAS"];
+/* árvore de unidades: PMAM > grande comando > CPA/batalhão > CICOM (a CICOM liga ao CPA pela cadeia de envio do serviço) */
+const PMAM = "PMAM (TODA A POLÍCIA)";
+function listaUnidades() { return [...new Set([PMAM, "CPM", "CPE", "CPAMB", "CPI", "DCT", ...COMANDOS.filter(c => !["OUTRO", "CPE", "CPI"].includes(c)), ...UNID_CPE.map(up).filter(u => u !== "BPAMB"), ...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`)])]; }
+function paiUnidade(u) {
+  const U = up(u || "").trim(); if (!U || U === PMAM) return "";
+  if (["CPM", "CPE", "CPAMB", "CPI", "DCT"].includes(U)) return PMAM;
+  if (UNID_CPE.map(up).includes(U) && U !== "BPAMB") return "CPE";
+  const a = AREA_COMANDO[U]; return a ? up(a) : /CICOM/.test(U) ? "" : "";
+}
+function ancestrais(lista, pares = {}) {
+  const out = new Set(), fila = lista.filter(Boolean).map(x => up(x).trim());
+  while (fila.length) { const u = fila.shift(); if (!u || out.has(u)) continue; out.add(u); const p = pares[u] || paiUnidade(u); if (p) fila.push(p); }
+  out.add(PMAM); return out;
+}
 const AREA_EXT = { CPM: "Comando de Policiamento Metropolitano", CPE: "Comando de Policiamento Especializado", CPAmb: "Comando de Policiamento Ambiental", CPI: "Comando de Policiamento do Interior", DCT: "Diretoria de Capacitação e Treinamento", OUTRAS: "Outras unidades" };
 function grupoMapa(v) {
   const o = up(v.opm || ""), c = up(v.comando || "") || sugereComando(o), area = AREA_COMANDO[c] || (/^CPI\b/.test(c) ? "CPI" : "OUTRAS");
@@ -7285,7 +7300,7 @@ async function envioAutomatico() {
 }
 async function abaEnv(body) {
   const s = S.srv, h = hier(s), cfg = S._cfg || (S._cfg = await S.api.getConfig().catch(() => ({})));
-  const unidades = [...new Set([...COMANDOS.filter(c => c !== "OUTRO"), ...AREAS_MAPA.filter(a => a !== "OUTRAS"), "SPM", ...Array.from({ length: 30 }, (_, i) => `${i + 1}ª CICOM`)])];
+  const unidades = listaUnidades().filter(u => u !== PMAM);
   body.innerHTML = `<div class="card mt"><h3>Esta montagem na cadeia de comando</h3>
     <div class="tiny">O SSA envia a montagem do CICOM ao CPO (SA) do CPA; o CPO unifica e envia ao SPM. No CPE e nos demais grandes comandos, o fluxo é o mesmo.</div>
     <datalist id="dlUnid">${unidades.map(u => `<option value="${esc(u)}">`).join("")}</datalist>
