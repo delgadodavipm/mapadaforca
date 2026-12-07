@@ -4701,7 +4701,7 @@ function abaRel(el) {
       <p class="tiny" style="margin-top:-6px">O relatório é preenchido automaticamente com os dados do serviço (efetivo, viaturas, faltas, atrasos, produtividade e detidos), no modelo do anexo da O.Op. Confira os itens 5 e 8 abaixo, baixe o PDF e assine.</p>
       <div class="row"><button class="btn pri" id="pdfCpm">${ic("print")} Baixar PDF do relatório</button>
       <a class="btn" href="https://assinador.iti.br/" target="_blank" rel="noopener">Assinar no gov.br</a>
-      <a class="btn" href="https://edoc.amazonas.am.gov.br/" target="_blank" rel="noopener">Abrir o SIGED (e-Doc)</a></div>
+      <a class="btn" href="https://sistemas.sefaz.am.gov.br/siged/login" target="_blank" rel="noopener">Abrir o SIGED</a></div>
       <p class="tiny mt" style="margin-bottom:0">gov.br: envie o PDF no Assinador, assine com a conta gov.br (nível prata ou ouro) e baixe o arquivo assinado. SIGED: crie o documento, anexe o PDF e assine com login e senha, como nas ordens de operação.</p></div>
     <div class="card"><h3>1. Comandamento</h3><div class="grid g2" style="font-size:14px">
       <div><span class="tiny">EVENTO</span><br><b>OPERAÇÃO ${esc(N(up(s.operacao)))}</b></div><div><span class="tiny">DATA / TURNO / HORÁRIO</span><br><b>${esc(fmtDataT(s.data))} • ${esc(N(s.turno))} • ${esc(s.horario)}</b></div>
