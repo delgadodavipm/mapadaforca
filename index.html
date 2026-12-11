@@ -2394,6 +2394,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 /* botões */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:9px 15px;border-radius:var(--rc);border:1px solid var(--line2);background:var(--card);font-weight:500;text-decoration:none;color:var(--tx);white-space:nowrap;transition:background .12s,border-color .12s}
 .limFiltro select{min-height:34px;flex:1 1 150px;max-width:220px}
+.cpRota .btn{box-shadow:0 2px 6px rgba(0,0,0,.3);white-space:nowrap;max-width:72vw;overflow:hidden;text-overflow:ellipsis}
   .limCic{transform:translate(-50%,-170%);color:#b91c1c;font:800 15px/1 system-ui;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
   .limSet{transform:translate(-50%,-50%);color:#1e3a8a;font:700 12px/1.05 system-ui;text-align:center;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff}
   .limSet small{display:block;color:#b45309;font-size:10px;font-weight:700}
@@ -3229,7 +3230,7 @@ const OCORR_TIPOS = ["ABORDAGEM COM RESULTADO", "APREENSÃO DE ARMA DE FOGO", "A
 ];
 const OCORR_CONTA = [...PROD_GRUPOS[1][1].filter(([k]) => !/^detidos/.test(k)), ...PROD_GRUPOS[2][1]];
 const MATERIAIS = ["COLETE REFLETIVO", "BASTÃO PERSEGUIDOR", "HT", "CONE", "GRADIS (METROS)", "FITA DE ISOLAMENTO", "NOTEBOOK", "DATASHOW", "MESA", "CADEIRA"];
-const PONTO_TIPOS = { pr: ["Ponto de reunião", "#f2b544"], setor: ["Setor / local de atuação", "#3b82f6"], alvo: ["Alvo / ponto sensível", "#ef4444"], base: ["Base / apoio", "#22c55e"] };
+const PONTO_TIPOS = { pr: ["Ponto de reunião", "#f2b544"], setor: ["Setor / local de atuação", "#3b82f6"], alvo: ["Alvo / ponto sensível", "#ef4444"], base: ["Base / apoio", "#22c55e"], atencao: ["Ponto de atenção", "#f97316"], local: ["Localidade", "#0ea5e9"] };
 function prazoItem(s, it) {
   if (!it.hora || !s || !s.data) return null;
   const [y, m, d] = s.data.split("-").map(Number); const [h, mi] = it.hora.split(":").map(Number);
@@ -5339,10 +5340,10 @@ function controlesMapa(m, pontosFn, o = {}) {
       d.querySelectorAll("[data-c=locais],[data-c=leg]").forEach(x => x.classList.toggle("on", !aberto && x.dataset.c === c));
       if (aberto) { pn.innerHTML = ""; return; }
       if (c === "locais") {
-        const ps = pontosFn(), ord = { pr: 0, base: 1, setor: 2, alvo: 3, vtr: 4 };
+        const ps = pontosFn(), ord = { pr: 0, base: 1, setor: 2, local: 3, atencao: 4, alvo: 5, vtr: 6 };
         pn.innerHTML = `<div class="pn">${ps.sort((a, z) => (ord[a.tipo] ?? 9) - (ord[z.tipo] ?? 9) || String(a.nome).localeCompare(z.nome)).map(p => `<div class="it" data-ll="${p.lat},${p.lng}"><i style="--c:${p.cor || (PONTO_TIPOS[p.tipo] || PONTO_TIPOS.setor)[1]}"></i><span>${esc(p.rotulo && p.tipo === "alvo" ? N(p.rotulo) + " – " : "")}${esc(p.tipo === "vtr" ? p.nome : N(p.nome))}</span></div>`).join("") || `<div class="it">Nenhum local cadastrado.</div>`}</div>`;
       } else {
-        pn.innerHTML = `<div class="lg">${["pr", "base", "setor", "alvo"].filter(k => !o.semAlvo || k !== "alvo").map(k => `<span><i style="--c:${PONTO_TIPOS[k][1]}"></i>${PONTO_TIPOS[k][0]}</span>`).join("")}
+        pn.innerHTML = `<div class="lg">${["pr", "base", "setor", "local", "atencao", "alvo"].filter(k => !o.semAlvo || k !== "alvo").map(k => `<span><i style="--c:${PONTO_TIPOS[k][1]}"></i>${PONTO_TIPOS[k][0]}</span>`).join("")}
           <span><i style="--c:transparent;border:2px solid #1d4f91;border-radius:2px"></i>Área do serviço (tracejado: parte a confirmar)</span>
           ${o.vtrs ? Object.entries(COR_CPA).map(([c, k]) => `<span><i style="--c:${k}"></i>${esc(N(c))}</span>`).join("") : ""}
           ${Object.values(CORES_VTR).filter((x, k) => o.vtrs || k < 5).map(([c, t]) => `<span><i style="--c:${c}"></i>VTR: ${esc(t)}</span>`).join("")}${o.vtrs ? `<span><i style="--c:#fde8e8;box-shadow:0 0 0 2px #dc2626"></i>Prefixo em vermelho: fora da área</span>` : ""}</div>`;
@@ -5586,7 +5587,7 @@ function mapaGuarnicao(s, v) {
     const m = L.map(el).setView(CENTRO, 15);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
     const g = L.layerGroup().addTo(m), pts = desenhaArea(g, s, v.setor, !!(cartaoDaVtr(s, v) && cartaoDaVtr(s, v).lat)) || [];
-    for (const p of (s.pontos || []).filter(p => ["pr", "base", "setor"].includes(p.tipo) && !(p.tipo === "setor" && cartaoDaVtr(s, v)))) marcaPonto(p, g, { mapa: m });
+    for (const p of (s.pontos || []).filter(p => ["pr", "base", "setor", "local", "atencao"].includes(p.tipo) && !(p.tipo === "setor" && cartaoDaVtr(s, v)))) marcaPonto(p, g, { mapa: m });
     controlesMapa(m, () => (s.pontos || []).filter(p => p.tipo !== "alvo"), { semAlvo: true });
     const meuC = cartaoDaVtr(s, v);
     if (meuC && meuC.lat) {
@@ -5605,6 +5606,16 @@ function mapaGuarnicao(s, v) {
       L.marker([meuC.lat, meuC.lng], { icon: L.divIcon({ className: "", iconSize: null, html: `<div class="mkCart" style="--atv:#d97706">${esc(String(meuC.id).slice(0, 3))}</div>` }), zIndexOffset: 1500 }).addTo(g)
         .bindPopup(`<div class="pp-t">Seu cartão-programa</div><div class="pp-n">${esc(meuC.nome)}</div><div class="pp-t">${esc(meuC.local)} e proximidades • perímetro ${meuC.raio || RAIO_CART} m</div><div class="pp-a"><a href="${linkRota(meuC.lat, meuC.lng)}" target="_blank" rel="noopener">Rota até aqui</a></div>`);
     }
+    /* VTR só com setor(es) oficial(is): destaca os setores, escurece o resto */
+    const meusSet = !meuC ? setoresOficiais(v.setor) : [];
+    if (meusSet.length) { const ps = meusSet.flatMap(z => z.polys); if (focoCartOn(s)) mascaraFoco(g, ps); for (const p of ps) L.polygon(p, { color: "#d97706", weight: 3.5, fillColor: "#f59e0b", fillOpacity: .08, interactive: false }).addTo(g); }
+    /* destino da rota: o local da atividade de agora (ou da próxima) do cartão; sem cartão, o centro do setor */
+    const destino = () => { if (meuC && meuC.lat) { const it = itemVigente(s, meuC) || momentoCart(s, meuC).prox, q = it && localItem(s, meuC, it); return q ? { lat: q.lat, lng: q.lng, nome: (it && (it.local || atvNome(it))) || meuC.local } : { lat: meuC.lat, lng: meuC.lng, nome: meuC.local }; }
+      const z = meusSet[0]; if (z) { const lb = ((TOPO.sec[z.cicom] || {})[z.setor] || {}).lb; if (lb) return { lat: lb[0], lng: lb[1], nome: rotSetor(z) }; } return null; };
+    { const rc = L.control({ position: "topleft" }); rc.onAdd = () => { const d = L.DomUtil.create("div", "cpRota"); L.DomEvent.disableClickPropagation(d);
+        const atual = () => { const t = destino(); d.innerHTML = t ? `<a class="btn sm gold" target="_blank" rel="noopener" href="${linkRota(t.lat, t.lng)}">${ic("pin", 14)} Rota até ${esc(N(String(t.nome || "o próximo ponto")).slice(0, 34))}</a>` : ""; };
+        atual(); const iv = setInterval(() => { if (!document.body.contains(d)) return clearInterval(iv); atual(); }, 60000); return d; }; rc.addTo(m); }
+    if (!meuC && meusSet.length) m.fitBounds(meusSet.flatMap(z => z.polys).flat(), { padding: [12, 12], maxZoom: 17 }); else
     if (meuC && meuC.lat) { const ap = areaPolysCart(s, meuC); if (ap.length && ["setor", "oficial"].includes(modoAreaCart(s))) m.fitBounds(ap.flat(), { padding: [12, 12], maxZoom: 17 }); else m.setView([meuC.lat, meuC.lng], 16); } else if (pts.length) m.fitBounds(pts, { padding: [16, 16] });
     let eu = null, prec = null, segue = true, antes = null, parado = null, dentroC = null;
     m.on("dragstart", () => { segue = false; });
