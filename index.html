@@ -5180,8 +5180,8 @@ function desenhaAreasPMAM(grupo) {
     lblLim(v.lb, esc(k.replace(" CICOM", "")), "limCic").addTo(grupo); }
   /* uma linha por divisa, como no mapa oficial: vermelha entre CICOMs, mais grossa quando também divide CPAs (ou é o limite externo) */
   for (const x of TOPO.ln.c) if (x.k.some(k => ks.has(k))) { const cp = new Set(x.k.map(k => TOPO.cic[k].cpa)), divCpa = !TOPO.ssp && (x.k.length < 2 || cp.size > 1);
-    L.polyline(x.l, { color: "#dc2626", weight: divCpa ? 3.4 : 2, opacity: 1, interactive: false }).addTo(grupo); }
-  if (TOPO.ssp && !f.cicom) for (const [c, ls] of Object.entries(TOPO.ln.p)) if (!f.cpa || c === f.cpa) for (const l of ls) L.polyline(l, { color: "#b91c1c", weight: 3.6, opacity: 1, interactive: false }).addTo(grupo);
+    L.polyline(x.l, { color: "#dc2626", weight: divCpa ? 4.5 : 3.2, opacity: 1, interactive: false }).addTo(grupo); }
+  if (TOPO.ssp && !f.cicom) for (const [c, ls] of Object.entries(TOPO.ln.p)) if (!f.cpa || c === f.cpa) for (const l of ls) L.polyline(l, { color: "#7f1d1d", weight: 5.5, opacity: 1, interactive: false }).addTo(grupo);
 }
 /* Limites oficiais da SSP-AM (camadas públicas do painel geoseguranca, ArcGIS): DIP/CICOM, setores e CPA.
    Baixados ao abrir o sistema e guardados no aparelho por 7 dias; sem conexão, vale o mapa digitalizado embutido. */
@@ -5356,7 +5356,7 @@ function desenhaArea(grupo, s, destaque, semSetores, comLinhas = true) {
   const a = areaServico(s); if (!a) return null;
   const todos = [], k = a.nome, v = TOPO.cic[k];
   if (v) { for (const r of v.f) { L.polygon(r, { stroke: false, fillColor: "#1d4f91", fillOpacity: .04, interactive: false }).addTo(grupo); todos.push(...r); }
-    if (comLinhas) for (const x of TOPO.ln.c) if (x.k.includes(k)) L.polyline(x.l, { color: "#dc2626", weight: 2.6, opacity: 1, interactive: false }).addTo(grupo);
+    if (comLinhas) for (const x of TOPO.ln.c) if (x.k.includes(k)) L.polyline(x.l, { color: "#dc2626", weight: 3.2, opacity: 1, interactive: false }).addTo(grupo);
     if (comLinhas) for (const x of TOPO.ln.s) if (x.k[0] === k) L.polyline(x.l, { color: "#1e3a8a", weight: 1.4, opacity: .85, interactive: false }).addTo(grupo); }
   else for (const b of a.bairros) { L.polygon(b.c, { color: "#1d4f91", weight: 2.5, fillColor: "#1d4f91", fillOpacity: .04, interactive: false }).addTo(grupo); todos.push(...b.c); }
   const hl = new Set(setoresOficiais(destaque).map(x => nomeSetorOf(x.cicom, x.setor)));
