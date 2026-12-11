@@ -5171,12 +5171,14 @@ function filtroLim() { return LS.get("mf_lim_filtro", {}) || {}; }
 function cicomsDoFiltro(f) { return Object.keys(TOPO.cic).filter(k => (!f.cpa || TOPO.cic[k].cpa === f.cpa) && (!f.cicom || k === f.cicom)); }
 /* cores das zonas (CPAs), como na legenda do mapa oficial */
 const COR_ZONA = { "CPA CENTRO-OESTE": "#bdf2e6", "CPA CENTRO-SUL": "#f6c4f6", "CPA LESTE": "#fbcaca", "CPA NORTE": "#c4d6f8", "CPA OESTE": "#c2f2c2", "CPA SUL": "#fbebbd" };
+/* no modo edição de pontos, tocar numa área cria o ponto em vez de abrir a ficha da área */
+const cliqueEdita = e => { if (!S.geoEdit) return; L.DomEvent.stop(e); setTimeout(() => { S.mapa && S.mapa.closePopup(); novoPonto(e.latlng); }, 0); };
 const lblLim = (pos, html, cls) => L.marker(pos, { interactive: false, keyboard: false, icon: L.divIcon({ className: "", iconSize: null, html: `<div class="${cls}">${html}</div>` }) });
 /* camada CPAs e CICOMs */
 function desenhaAreasPMAM(grupo) {
   const f = filtroLim(), ks = new Set(cicomsDoFiltro(f));
   for (const k of ks) { const v = TOPO.cic[k], cor = COR_CPA[v.cpa] || "#475569", a = AREAS[k] || {};
-    for (const [i, r] of v.f.entries()) L.polygon([r, ...((v.h || [])[i] || [])], { stroke: false, fillColor: COR_ZONA[v.cpa] || cor, fillOpacity: .5 }).addTo(grupo)
+    for (const [i, r] of v.f.entries()) L.polygon([r, ...((v.h || [])[i] || [])], { stroke: false, fillColor: COR_ZONA[v.cpa] || cor, fillOpacity: .5 }).addTo(grupo).on("click", cliqueEdita)
       .bindPopup(`<div class="pp-t">${esc(N(v.cpa || ""))}</div><div class="pp-n">${esc(k)}</div>${(a.bairros || []).length ? `<div class="pp-t">Bairros: ${a.bairros.map(x => esc(x.nome) + (x.parcial ? ` (${String(x.pct).replace(".", ",")}%)` : "")).filter((x, i, l) => l.indexOf(x) === i).join(", ")}</div>` : ""}<div class="pp-t">${Object.keys(TOPO.sec[k] || {}).length} setores</div><div class="pp-t" style="opacity:.7">${esc(TOPO.ssp ? FONTE_SSP : FONTE_LIM)}</div>`);
     lblLim(v.lb, esc(k.replace(" CICOM", "")), "limCic").addTo(grupo); }
   /* uma linha por divisa, como no mapa oficial: vermelha entre CICOMs, mais grossa quando também divide CPAs (ou é o limite externo) */
@@ -5238,7 +5240,7 @@ function desenhaSetoresPMAM(grupo, exceto) {
   for (const x of TOPO.ln.s) if (ks.has(x.k[0])) L.polyline(x.l, { color: "#1e3a8a", weight: 1.4, opacity: .85, interactive: false }).addTo(grupo);
   for (const k of ks) for (const [n, v] of Object.entries(TOPO.sec[k] || {})) {
     const sel = f.setor && f.cicom === k && String(f.setor) === n;
-    for (const p of v.p) L.polygon(p, { stroke: sel, color: "#d97706", weight: 3, fillColor: "#d97706", fillOpacity: sel ? .18 : 0 }).addTo(grupo)
+    for (const p of v.p) L.polygon(p, { stroke: sel, color: "#d97706", weight: 3, fillColor: "#d97706", fillOpacity: sel ? .18 : 0 }).addTo(grupo).on("click", cliqueEdita)
       .bindPopup(`<div class="pp-n">${esc(k)} · Setor ${n}</div><div class="pp-t">${esc(N((TOPO.cic[k] || {}).cpa || ""))}</div><div class="pp-t" style="opacity:.7">${esc(TOPO.ssp ? FONTE_SSP : FONTE_LIM)}</div>`);
     if (k !== exceto) lblLim(v.lb, n, "limSet").addTo(grupo); }
 }
@@ -5388,6 +5390,7 @@ function abaGeo(el) {
       ${(ex(s).cartoes || []).length ? `<label class="chk" style="min-height:0"><input type="checkbox" id="lyC" checked> Cartões</label>` : ""}
       ${(ex(s).cartoes || []).length && areaServico(s) && !S.obs ? `<label class="chk" style="min-height:0"><input type="checkbox" id="lySb" ${LS.get("mf_sombra", true) ? "checked" : ""}> Áreas de sombra</label>` : ""}
       <span class="sp"></span>${S.obs ? "" : `<button class="btn sm" id="geEd">${ic("edit")} Editar pontos</button>`}<button class="btn sm" id="geC">${ic("pin")} Centralizar</button></div>
+    <div class="chips" id="geTipos" hidden style="margin:6px 0"></div>
     <div id="mapa" style="height:62vh;min-height:360px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:var(--bg2)"></div>
     <div class="tiny mt" id="geInfo">Posições enviadas pelo link de cada VTR (opção "Localizar-me no mapa"). Posição com mais de 15 min fica apagada.</div>
     <div id="geLista" class="mt"></div>`;
@@ -5427,7 +5430,10 @@ function abaGeo(el) {
     if (S.focoCart) { const fc = (ex(s).cartoes || []).find(x => x.id === S.focoCart); S.focoCart = null; if (fc && fc.lat) { m.setView([fc.lat, fc.lng], 17, { animate: false }); setTimeout(() => S.geoLayers.c.eachLayer(l => { if (l._cartId === fc.id && l.openPopup) l.openPopup(); }), 300); } }
     setTimeout(() => { if (S.mapa === m) m.invalidateSize(); }, 200);
   }).catch(e => { $("#mapa").innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; });
-  if ($("#geEd", el)) $("#geEd", el).onclick = () => { S.geoEdit = !S.geoEdit; $("#geEd", el).classList.toggle("gold", S.geoEdit); $("#geInfo", el).textContent = S.geoEdit ? "Modo edição: toque no mapa para criar um ponto; arraste os pontos para corrigir; toque num ponto para renomear ou excluir." : "Posições enviadas pelo link de cada VTR. Posição com mais de 15 min fica apagada."; desenhaCamadas(); };
+  if ($("#geEd", el)) $("#geEd", el).onclick = () => { S.geoEdit = !S.geoEdit; $("#geEd", el).classList.toggle("gold", S.geoEdit);
+    { const bx = $("#geTipos", el); bx.hidden = !S.geoEdit; S.geoTipo = S.geoTipo || "atencao";
+      const pinta = () => { bx.innerHTML = `<span class="tiny"><b>Tipo do ponto:</b></span>` + Object.entries(PONTO_TIPOS).map(([k, [l, c]]) => `<button type="button" class="chip ${S.geoTipo === k ? "on" : ""}" data-tp="${k}" style="border-left:6px solid ${c}">${esc(l)}</button>`).join(""); };
+      pinta(); bx.onclick = e => { const b = e.target.closest("[data-tp]"); if (b) { S.geoTipo = b.dataset.tp; pinta(); } }; } $("#geInfo", el).textContent = S.geoEdit ? "Modo edição: escolha o tipo e toque no mapa; o ponto já fica salvo e você pode digitar o nome na hora. Arraste para corrigir; toque num ponto para editar ou excluir." : "Posições enviadas pelo link de cada VTR. Posição com mais de 15 min fica apagada."; desenhaCamadas(); };
   $("#geC", el).onclick = () => { if (!S.mapa) return; const pts = [...(s.pontos || []).map(p => [p.lat, p.lng]), ...S.vtrs.filter(v => v.lat).map(v => [v.lat, v.lng])]; pts.length ? S.mapa.fitBounds(pts, { padding: [30, 30] }) : S.mapa.setView(CENTRO, 16); };
 }
 function desenhaCamadas(ajustar) {
@@ -5472,7 +5478,21 @@ function desenhaCamadas(ajustar) {
   if (gl) gl.innerHTML = `<div class="card"><h3>${ic("car")} Localização das viaturas</h3>${lista.map(({ v, velho, cor, sa }) => `<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span class="dot" style="color:${cor}"></span><b style="min-width:90px">${esc(nomeVtr(v))}</b><span class="sp tiny">${esc(v.status || "—")} ${esc(F(v.status_obs || ""))}${sa && !sa.dentro && !velho ? ` <span class="bd bad">fora da área</span>` : ""}</span><span class="tiny ${v.lat && !velho ? "" : "late"}">${v.gps_off ? "localização encerrada pelo comando" : v.gps_gu_off ? "guarnição desligou a localização" + (v.pos_em ? " (última " + esc(hhmm(v.pos_em)) + ")" : "") : v.lat ? (velho ? "posição antiga " : "") + esc(hhmm(v.pos_em)) : "sem posição"}</span></div>`).join("") || `<p class="tiny">Sem viaturas.</p>`}</div>`;
   if (ajustar) { const pts = [...(s.pontos || []).filter(p => p.tipo !== "base").map(p => [p.lat, p.lng]), ...S.vtrs.filter(v => v.lat).map(v => [v.lat, v.lng]), ...(areaPts || [])]; if (pts.length) m.fitBounds(pts, { padding: [30, 30], maxZoom: 17, animate: false }); }
 }
-function novoPonto(ll) { editaPonto({ id: "n" + Date.now(), tipo: "setor", nome: "", lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6), novo: true }); }
+/* ponto rápido: toque no mapa cria e salva na hora; o nome pode ser digitado logo em seguida */
+async function novoPonto(ll) {
+  const s = S.srv, tipo = S.geoTipo || "atencao", n = (s.pontos || []).filter(p => p.tipo === tipo).length + 1;
+  const z = setorDoPonto(ll.lat, ll.lng), q = { id: "n" + Date.now(), tipo, nome: up(PONTO_TIPOS[tipo][0] + " " + n), lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6), obs: z ? up(rotSetor(z)) : "" };
+  await salvaSrv({ pontos: [...(s.pontos || []), q] }, "Ponto criado."); desenhaCamadas();
+  if (!S.mapa) return;
+  const pp = L.popup({ closeButton: true, autoClose: true }).setLatLng(ll).setContent(`<form class="pRap"><div class="pp-t">${esc(PONTO_TIPOS[tipo][0])}${z ? " · " + esc(rotSetor(z)) : ""}</div>
+    <input name="nome" class="up" value="${esc(N(q.nome))}" aria-label="Nome do ponto" style="min-height:36px;width:100%"><div class="row" style="gap:6px;margin-top:6px"><button class="btn sm pri">Salvar nome</button><button type="button" class="btn sm" data-mais>Mais opções</button><button type="button" class="btn sm bad" data-del>Desfazer</button></div></form>`).openOn(S.mapa);
+  const f = pp.getElement() && pp.getElement().querySelector(".pRap"); if (!f) return;
+  f.nome.focus(); f.nome.select();
+  const atual = () => (S.srv.pontos || []).find(x => x.id === q.id);
+  f.onsubmit = async e => { e.preventDefault(); const p = atual(); if (!p) return; await salvaSrv({ pontos: S.srv.pontos.map(x => x.id === q.id ? { ...x, nome: up(f.nome.value) || x.nome } : x) }, "Nome salvo."); S.mapa.closePopup(); desenhaCamadas(); };
+  f.querySelector("[data-mais]").onclick = () => { const p = atual(); S.mapa.closePopup(); if (p) editaPonto(p); };
+  f.querySelector("[data-del]").onclick = async () => { await salvaSrv({ pontos: S.srv.pontos.filter(x => x.id !== q.id) }, "Ponto removido."); S.mapa.closePopup(); desenhaCamadas(); };
+}
 function editaPonto(p) {
   const s = S.srv;
   const sh = openModal(`<div class="sh"><h2>${p.novo ? "Novo ponto" : "Editar ponto"}</h2><button class="ib" data-x>${ic("x")}</button></div>
