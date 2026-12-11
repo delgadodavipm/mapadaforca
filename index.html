@@ -4396,7 +4396,7 @@ async function carregaServico(silencioso) {
   const r = rota(); const id = r[2]; if (r[0] !== "cmd" || r[1] !== "s" || !id) return;
   try {
     const [s, vs, evs, regs] = await Promise.all([S.api.getServico(id), S.api.listViaturas(id), S.api.listEventos(id), S.api.listRegistros(id)]);
-    S.srv = s; S.vtrs = vs; S.evs = evs; S.regs = regs;
+    S.srv = s; S.vtrs = vs.filter(vAtiva); S.vtrsSaiu = vs.filter(v => !vAtiva(v)); S.evs = evs; S.regs = regs;
   } catch (e) { if (!silencioso) throw e; return; }
   desenhaServico(silencioso);
   envioAutomatico();
@@ -4533,29 +4533,59 @@ function abaVtr(el) {
   const ds = $("#distSet", el); if (ds) ds.onclick = () => definirSetor(S.vtrs);
   const ic2 = $("#impCpe", el); if (ic2) ic2.onclick = () => importaCpe();
   const eq = $("#eqUsa", el); if (eq) eq.onclick = () => telaEquipes();
+  if ((S.vtrsSaiu || []).length) el.insertAdjacentHTML("beforeend", `<details class="card mt" style="margin-bottom:84px"><summary><b>Substituídas no turno (fora do quantitativo): ${S.vtrsSaiu.length}</b></summary>
+    ${S.vtrsSaiu.map(v => { const x = saiuDe(v), c = cmtDe(v); return `<div class="row" style="gap:8px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><b>${esc(nomeVtr(v))}</b><span class="tiny">${esc(N(v.opm || ""))}${c ? " · " + idPM(c.posto, c.nome, "", { fmt: "html" }) : ""}</span><span class="tiny sp">substituída pela ${esc(limpaPrefixo(x.para))} às ${esc(hmin(x.hora))}${x.motivo ? " (" + esc(F(x.motivo)) + ")" : ""}${x.destino ? ` · seguiu para ${esc(F(x.destino))}` : ""}</span>${podeUI("editar_vtr") ? `<button class="chip" data-desf="${esc(v.id)}">Desfazer</button>` : ""}</div>`; }).join("")}</details>`);
+  $$("[data-desf]", el).forEach(b => b.onclick = async () => { const v = S.vtrsSaiu.find(x => x.id === b.dataset.desf); if (!v || !(await confirma(`Desfazer a substituição da ${esc(nomeVtr(v))}? Ela volta a contar no quantitativo.`))) return;
+    const x = saiuDe(v), w = S.vtrs.find(y => y.id === x.para_id);
+    try { await S.api.saveViatura({ ...v, substituicoes: (v.substituicoes || []).filter(y => !y.saiu), id: v.id, servico_id: S.srv.id });
+      if (w) await S.api.saveViatura({ ...w, substituicoes: (w.substituicoes || []).filter(y => y.de_id !== v.id), id: w.id, servico_id: S.srv.id });
+      toast("Substituição desfeita.", "ok"); carregaServico(true); } catch (er) { toast(errMsg(er), "err"); } });
   $$("[data-cont]", el).forEach(b => b.onclick = () => editarVtrStaff(b.dataset.cont ? S.vtrs.find(v => v.id === b.dataset.cont) : null));
 }
 /* ---- substituição de viatura: mantém o registro (guarnição, status, produtividade) e não altera o quantitativo ---- */
+/* VTR que saiu da operação, substituída por outra VTR com outra guarnição: fica no histórico e fora do quantitativo */
+const saiuDe = v => (v.substituicoes || []).find(x => x.saiu);
+const vAtiva = v => !saiuDe(v);
 function textoSubst(v) {
-  return (v.substituicoes || []).map(x => `VTR ${limpaPrefixo(x.de)} substituída pela ${limpaPrefixo(x.para)} às ${hmin(x.hora)}${x.motivo ? " (" + F(x.motivo) + ")" : ""}`).join("; ");
+  return (v.substituicoes || []).filter(x => !x.saiu).map(x => `VTR ${limpaPrefixo(x.de)} substituída pela ${limpaPrefixo(x.para)}${x.outra_gu ? ", com outra guarnição," : ""} às ${hmin(x.hora)}${x.motivo ? " (" + F(x.motivo) + ")" : ""}${x.destino ? `; a ${limpaPrefixo(x.de)} seguiu para ${F(x.destino)}` : ""}`).join("; ");
 }
 function substituirVtr(v) {
   const sh = openModal(`<div class="sh"><h2>Substituir ${esc(nomeVtr(v))}</h2><button class="ib" data-x>${ic("x")}</button></div>
-    <p class="tiny">A guarnição, o setor, o status e a produtividade continuam no mesmo registro. A viatura substituída fica registrada no turno e não é somada no quantitativo.</p>
-    <form id="fsb"><div class="grid g2">
-      <div><label class="f">Nova viatura (prefixo) *</label><input name="para" class="up" data-num="digitos" inputmode="numeric" required autocomplete="off" placeholder="Ex.: 1322"></div>
+    <form id="fsb">
+    <div class="seg mt" style="margin-top:0"><label class="chk" style="min-height:0"><input type="radio" name="modo" value="mesma" checked> Só troca a viatura (a mesma guarnição segue)</label>
+      <label class="chk" style="min-height:0"><input type="radio" name="modo" value="outra"> Outra viatura com outra guarnição, já cadastrada neste serviço</label></div>
+    <p class="tiny" id="sbAj">A guarnição, o setor, o status e a produtividade continuam no mesmo registro. A viatura substituída fica registrada no turno e não é somada no quantitativo.</p>
+    <div class="grid g2">
+      <div id="sbPara"><label class="f">Nova viatura (prefixo) *</label><input name="para" class="up" data-num="digitos" inputmode="numeric" autocomplete="off" placeholder="Ex.: 1322"></div>
+      <div id="sbOutra" hidden><label class="f">Viatura que assume a missão *</label><select name="outra"><option value="">Escolha…</option>${S.vtrs.filter(x => x.id !== v.id).map(x => `<option value="${esc(x.id)}">${esc(nomeVtr(x))} – ${esc(N(x.opm || ""))}${cmtDe(x) ? " – " + esc(N(cmtDe(x).nome || "")) : ""}</option>`).join("")}</select></div>
+      <div id="sbDest" hidden style="grid-column:1/-1"><label class="f">Destino da VTR ${esc(limpaPrefixo(v.prefixo))}</label><input name="destino" class="up" autocomplete="off" placeholder="Ex.: CPA LESTE, OUTRA MISSÃO"></div>
       <div><label class="f">Horário da troca</label><input name="hora" type="time" value="${hhmm(new Date())}"></div>
       <div style="grid-column:1/-1"><label class="f">Motivo</label><input name="motivo" list="dlMotSub" autocomplete="off" placeholder="Ex.: pane mecânica"></div>
     </div>
     <datalist id="dlMotSub">${["Pane mecânica", "Pneu furado", "Abastecimento", "Avaria em ocorrência", "Problema elétrico", "Manutenção"].map(x => `<option value="${x}">`).join("")}</datalist>
     <div class="row mt"><span class="sp"></span><button type="button" class="btn" data-x>Cancelar</button><button class="btn gold">${ic("check")} Registrar substituição</button></div></form>`);
   const f = $("#fsb", sh); f.para.focus();
+  const modo = () => f.modo.value;
+  f.onchange = ev => { if (ev.target.name !== "modo") return; const o = modo() === "outra";
+    $("#sbPara", sh).hidden = o; $("#sbOutra", sh).hidden = !o; $("#sbDest", sh).hidden = !o;
+    $("#sbAj", sh).textContent = o ? `A VTR ${limpaPrefixo(v.prefixo)} e a sua guarnição saem da operação e ficam no histórico do turno; a outra VTR assume a missão e só ela entra no quantitativo.` : "A guarnição, o setor, o status e a produtividade continuam no mesmo registro. A viatura substituída fica registrada no turno e não é somada no quantitativo."; };
   f.onsubmit = async e => {
     e.preventDefault();
+    if (modo() === "outra") {
+      const w = S.vtrs.find(x => x.id === f.outra.value); if (!w) return toast("Escolha a viatura que assume a missão.", "err");
+      const hora = f.hora.value || hhmm(new Date()), motivo = up(f.motivo.value).slice(0, 80), destino = up(f.destino.value).slice(0, 80), em = new Date().toISOString();
+      try {
+        await S.api.saveViatura({ ...w, substituicoes: [...(w.substituicoes || []), { de: v.prefixo, para: w.prefixo, hora, motivo, destino, outra_gu: true, de_id: v.id, em }], id: w.id, servico_id: S.srv.id });
+        await S.api.saveViatura({ ...v, substituicoes: [...(v.substituicoes || []), { saiu: true, de: v.prefixo, para: w.prefixo, para_id: w.id, hora, motivo, destino, em }], id: v.id, servico_id: S.srv.id });
+        try { await S.api.addEvento && S.api.addEvento({ servico_id: S.srv.id, viatura_id: w.id, codigo: "SV/20", obs: `Assumiu a missão da VTR ${limpaPrefixo(v.prefixo)}` }); } catch (_) { }
+        closeModal(); toast(`VTR ${limpaPrefixo(v.prefixo)} substituída pela ${limpaPrefixo(w.prefixo)}. A ${limpaPrefixo(v.prefixo)} saiu do quantitativo.`, "ok"); carregaServico(true);
+      } catch (er) { toast(errMsg(er), "err"); }
+      return;
+    }
     const para = limpaPrefixo(f.para.value);
     if (!para) return toast("Informe o prefixo da nova viatura.", "err");
     if (para === limpaPrefixo(v.prefixo)) return toast("É a mesma viatura.", "err");
-    if (S.vtrs.some(x => x.id !== v.id && limpaPrefixo(x.prefixo) === para)) return toast(`A VTR ${para} já está em outro registro deste serviço.`, "err");
+    if (S.vtrs.some(x => x.id !== v.id && limpaPrefixo(x.prefixo) === para)) return toast(`A VTR ${para} já está cadastrada neste serviço. Se ela veio com outra guarnição, escolha "Outra viatura com outra guarnição".`, "err");
     const subs = [...(v.substituicoes || []), { de: v.prefixo, para, hora: f.hora.value || hhmm(new Date()), motivo: up(f.motivo.value).slice(0, 80), em: new Date().toISOString() }];
     try {
       await S.api.saveViatura({ ...v, prefixo: para, substituicoes: subs, id: v.id, servico_id: S.srv.id });
@@ -6381,7 +6411,7 @@ async function telaObservador(app, token) {
       app.innerHTML = fimObs(m); return;
     }
     if (!sidMode) LS.set(kci, ci); OBS.inicia();
-    S.srv = r.servico; S.vtrs = r.viaturas || []; S.regs = r.registros || []; S.evs = []; S.obs = r.convite;
+    S.srv = r.servico; S.vtrs = (r.viaturas || []).filter(vAtiva); S.vtrsSaiu = (r.viaturas || []).filter(v => !vAtiva(v)); S.regs = r.registros || []; S.evs = []; S.obs = r.convite;
     desenha(silencioso);
   };
   const fimObs = m => `<div class="wrap narrow"><div class="card mt2"><h3>${ic("lock")} Acesso indisponível</h3><p>${esc(m)}</p><p class="tiny">Se precisar continuar acompanhando, peça um novo convite ao comando da operação.</p><a class="btn" href="#/">Início</a></div></div>`;
