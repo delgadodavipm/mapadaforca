@@ -5176,11 +5176,48 @@ function desenhaAreasPMAM(grupo) {
   const f = filtroLim(), ks = new Set(cicomsDoFiltro(f));
   for (const k of ks) { const v = TOPO.cic[k], cor = COR_CPA[v.cpa] || "#475569", a = AREAS[k] || {};
     for (const [i, r] of v.f.entries()) L.polygon([r, ...((v.h || [])[i] || [])], { stroke: false, fillColor: COR_ZONA[v.cpa] || cor, fillOpacity: .5 }).addTo(grupo)
-      .bindPopup(`<div class="pp-t">${esc(N(v.cpa || ""))}</div><div class="pp-n">${esc(k)}</div>${(a.bairros || []).length ? `<div class="pp-t">Bairros: ${a.bairros.map(x => esc(x.nome) + (x.parcial ? ` (${String(x.pct).replace(".", ",")}%)` : "")).filter((x, i, l) => l.indexOf(x) === i).join(", ")}</div>` : ""}<div class="pp-t">${Object.keys(TOPO.sec[k] || {}).length} setores</div><div class="pp-t" style="opacity:.7">${esc(FONTE_LIM)}</div>`);
+      .bindPopup(`<div class="pp-t">${esc(N(v.cpa || ""))}</div><div class="pp-n">${esc(k)}</div>${(a.bairros || []).length ? `<div class="pp-t">Bairros: ${a.bairros.map(x => esc(x.nome) + (x.parcial ? ` (${String(x.pct).replace(".", ",")}%)` : "")).filter((x, i, l) => l.indexOf(x) === i).join(", ")}</div>` : ""}<div class="pp-t">${Object.keys(TOPO.sec[k] || {}).length} setores</div><div class="pp-t" style="opacity:.7">${esc(TOPO.ssp ? FONTE_SSP : FONTE_LIM)}</div>`);
     lblLim(v.lb, esc(k.replace(" CICOM", "")), "limCic").addTo(grupo); }
   /* uma linha por divisa, como no mapa oficial: vermelha entre CICOMs, mais grossa quando também divide CPAs (ou é o limite externo) */
-  for (const x of TOPO.ln.c) if (x.k.some(k => ks.has(k))) { const cp = new Set(x.k.map(k => TOPO.cic[k].cpa)), divCpa = x.k.length < 2 || cp.size > 1;
+  for (const x of TOPO.ln.c) if (x.k.some(k => ks.has(k))) { const cp = new Set(x.k.map(k => TOPO.cic[k].cpa)), divCpa = !TOPO.ssp && (x.k.length < 2 || cp.size > 1);
     L.polyline(x.l, { color: "#dc2626", weight: divCpa ? 3.4 : 2, opacity: 1, interactive: false }).addTo(grupo); }
+  if (TOPO.ssp && !f.cicom) for (const [c, ls] of Object.entries(TOPO.ln.p)) if (!f.cpa || c === f.cpa) for (const l of ls) L.polyline(l, { color: "#b91c1c", weight: 3.6, opacity: 1, interactive: false }).addTo(grupo);
+}
+/* Limites oficiais da SSP-AM (camadas públicas do painel geoseguranca, ArcGIS): DIP/CICOM, setores e CPA.
+   Baixados ao abrir o sistema e guardados no aparelho por 7 dias; sem conexão, vale o mapa digitalizado embutido. */
+const LIM_SSP = { base: "https://services3.arcgis.com/5yrshRp0yzXAppIi/arcgis/rest/services/", dip: "dips_capital_gdb/FeatureServer/0", set: "divisao_seguranca/FeatureServer/1", cpa: "CPA_Seccional/FeatureServer/0" };
+const FONTE_SSP = "Limites de CPA, CICOM (DIP) e setores: SSP-AM, painel Geosegurança (ArcGIS).";
+function aneisGeo(g) { const P = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []; return P.map(p => p.map(r => r.slice(0, -1).map(q => [+q[1].toFixed(6), +q[0].toFixed(6)]))); }
+function aplicaLimitesSSP(d) {
+  const cpaN = x => "CPA " + up(String(x || "").replace(/^CPA\s*\/?\s*(Seccional)?\s*/i, "").trim()).replace(/\s*-\s*|\s+/g, "-").replace("CENTRO-SUL", "CENTRO-SUL");
+  const cpaDip = {}; for (const f of d.set) cpaDip[f.properties.ID_DIP_CIC] = cpaN(f.properties.CPA_Seccio);
+  const cic = {}, sec = {}, lc = [], ls = [], lp = {};
+  for (const f of d.dip) { const k = f.properties.NOME_CICOM || (f.properties.ID_DIP + "ª CICOM"), ps = aneisGeo(f.geometry); if (!ps.length) continue;
+    const cpa = cpaDip[f.properties.ID_DIP] || (TOPO.cic[k] || {}).cpa || "";
+    cic[k] = { cpa, f: ps.map(p => p[0]), h: ps.map(p => p.slice(1)), lb: centroAnel(ps.map(p => p[0]).sort((a, b) => b.length - a.length)[0]) };
+    for (const p of ps) for (const r of p) lc.push({ k: [k], l: [...r, r[0]] }); }
+  const kDip = {}; for (const f of d.dip) kDip[f.properties.ID_DIP] = f.properties.NOME_CICOM || (f.properties.ID_DIP + "ª CICOM");
+  for (const f of d.set) { const k = kDip[f.properties.ID_DIP_CIC], n = String(f.properties.NUMERO_SET), ps = aneisGeo(f.geometry); if (!k || !ps.length) continue;
+    (sec[k] = sec[k] || {})[n] = { p: ps.map(p => p[0]), lb: centroAnel(ps.map(p => p[0]).sort((a, b) => b.length - a.length)[0]) };
+    for (const p of ps) for (const r of p) ls.push({ k: [k], l: [...r, r[0]] }); }
+  for (const f of d.cpa) { const c = cpaN(f.properties.NOME_CPA); for (const p of aneisGeo(f.geometry)) for (const r of p) (lp[c] = lp[c] || []).push([...r, r[0]]); }
+  if (Object.keys(cic).length < 20 || ls.length < 100) return false;
+  Object.assign(TOPO, { cic, sec, ln: { c: lc, s: ls, p: lp }, ssp: true });
+  for (const k of Object.keys(SETORES_PMAM)) delete SETORES_PMAM[k];
+  for (const [k, ss] of Object.entries(sec)) SETORES_PMAM[k] = Object.fromEntries(Object.entries(ss).map(([n, v]) => [n, v.p]));
+  CONTORNOS.cicoms = Object.fromEntries(Object.entries(cic).map(([k, v]) => [k, { cpa: v.cpa, c: v.f }]));
+  return true;
+}
+async function carregaLimitesSSP() {
+  try { const c = LS.get("mf_lim_ssp", null); if (c && c.d && Date.now() - c.t < 7 * 864e5 && aplicaLimitesSSP(c.d)) return true; } catch (e) { }
+  try {
+    const q = u => fetch(LIM_SSP.base + u + "/query?where=1%3D1&outFields=*&returnGeometry=true&f=geojson&geometryPrecision=6&outSR=4326").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(j => j.features || []);
+    const [dip, set, cpa] = await Promise.all([q(LIM_SSP.dip), q(LIM_SSP.set), q(LIM_SSP.cpa)]);
+    const slim = fs => fs.map(f => ({ properties: f.properties, geometry: f.geometry })), d = { dip: slim(dip), set: slim(set), cpa: slim(cpa) };
+    if (!aplicaLimitesSSP(d)) return false;
+    try { LS.set("mf_lim_ssp", { t: Date.now(), d }); } catch (e) { }
+    window.dispatchEvent(new Event("mf-limites")); return true;
+  } catch (e) { return false; }
 }
 const FONTE_LIM = "Limites de CICOM e setores: mapa de 2015 (SEPLANCTI/SSP-AM), digitalizado; fora da cobertura do mapa, bairros do OpenStreetMap (ODbL). Limite aproximado.";
 /* setores das CICOMs (linhas azuis do mapa de 2015, digitalizadas; limite aproximado) */
@@ -5201,7 +5238,7 @@ function desenhaSetoresPMAM(grupo, exceto) {
   for (const k of ks) for (const [n, v] of Object.entries(TOPO.sec[k] || {})) {
     const sel = f.setor && f.cicom === k && String(f.setor) === n;
     for (const p of v.p) L.polygon(p, { stroke: sel, color: "#d97706", weight: 3, fillColor: "#d97706", fillOpacity: sel ? .18 : 0 }).addTo(grupo)
-      .bindPopup(`<div class="pp-n">${esc(k)} · Setor ${n}</div><div class="pp-t">${esc(N((TOPO.cic[k] || {}).cpa || ""))}</div><div class="pp-t" style="opacity:.7">${esc(FONTE_LIM)}</div>`);
+      .bindPopup(`<div class="pp-n">${esc(k)} · Setor ${n}</div><div class="pp-t">${esc(N((TOPO.cic[k] || {}).cpa || ""))}</div><div class="pp-t" style="opacity:.7">${esc(TOPO.ssp ? FONTE_SSP : FONTE_LIM)}</div>`);
     if (k !== exceto) lblLim(v.lb, n, "limSet").addTo(grupo); }
 }
 const CENTRO = [-3.1365, -60.0225];
@@ -7864,6 +7901,8 @@ setInterval(() => { $$("[data-since]").forEach(e => { const ts = e.dataset.since
 (async function boot() {
   aplicaTema();
   $("#hTitulo").textContent = CFG.TITULO || "MAPA DA FORÇA";
+  carregaLimitesSSP();
+  window.addEventListener("mf-limites", () => { const G = S.geoLayers; if (!S.mapa || !G || !G.p) return; G.p.clearLayers(); G.st.clearLayers(); desenhaAreasPMAM(G.p); desenhaSetoresPMAM(G.st, (areaServico(S.srv) || {}).nome); try { desenhaCamadas(false); } catch (e) { } });
   const usar = CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY;
   S.api = usar ? apiSupabase(CFG.SUPABASE_URL.trim(), CFG.SUPABASE_ANON_KEY.trim()) : apiDemo();
   if (!usar) { const b = $("#demoBar"); b.classList.remove("hide"); if (window.MF_LOCAL) { b.textContent = "Modo local de teste: os dados ficam neste navegador. Para guardar uma cópia, use Conta > Exportar backup."; b.style.background = "var(--accbg)"; b.style.color = "var(--acc)"; } }
