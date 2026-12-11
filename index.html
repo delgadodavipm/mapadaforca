@@ -4352,10 +4352,11 @@ async function formServico(s, base) {
     const letra = (d.escala_dias || {})[dt]; const cap = letra && (d.capitaes || {})[letra];
     if (cap) { f.cmt_operacao.value = `${cap.posto} ${cap.nome}${cap.ci ? " (" + cap.ci + ")" : ""}`.trim(); info.push(`Escala: equipe ${letra} – ${cap.posto} ${cap.nome} (CI ${cap.ci})`);
       if (cap.ci) S.api.staffLookup(cap.ci).then(p => { if (p && f.data.value === dt) f.cmt_operacao.value = `${up(p.posto)} ${up(p.nome_guerra || cap.nome)} (${cap.ci})`; }).catch(() => {}); }
-    else if (d.escala_dias) info.push("Data fora da escala de capitães do modelo.");
+    else if (d.escala_dias) { f.cmt_operacao.value = ""; info.push("Data fora da escala de capitães do modelo: informe o comandante."); }
     const co = (d.coordenadores || []).find(c => c.data === dt);
     if (co) { f.coord.value = `${co.posto} ${co.nome}${co.ci ? " (" + co.ci + ")" : ""}`.trim();
       if (co.ci) S.api.staffLookup(co.ci).then(p => { if (p && f.data.value === dt) f.coord.value = `${up(p.posto)} ${up(p.nome_guerra || co.nome)} (${co.ci})`; }).catch(() => {}); info.push(`Coordenador: ${co.posto} ${co.nome}${co.pr ? " – PR " + co.pr : ""}`); }
+    else if ((d.coordenadores || []).length) { const ult = d.coordenadores.map(c => c.data).sort().pop(); f.coord.value = ""; info.push(`Sem coordenador na escala para esta data (a escala de coordenadores vai até ${fmtData(ult)}): informe o coordenador.`); }
     $("#escInfo", sh).textContent = info.join(" • ");
   };
   const aplicaFonte = () => {
@@ -4375,7 +4376,7 @@ async function formServico(s, base) {
   };
   if (novo) { if (f.fonte) f.fonte.onchange = () => { aplicaFonte(); proximoDia(); aplicaEscala(); }; f.data.onchange = aplicaEscala; aplicaFonte(); proximoDia(); aplicaEscala(); }
   const rids = novo ? "srv_novo" : "srv_" + s.id, rrs = RASC.get(rids);
-  if (rrs) { f.insertAdjacentHTML("afterbegin", avisoRascunho(rrs)); aplicaCampos(f, rrs.d); }
+  if (rrs) { f.insertAdjacentHTML("afterbegin", avisoRascunho(rrs)); aplicaCampos(f, rrs.d); if (novo) aplicaEscala(); }
   f.insertAdjacentHTML("beforeend", `<div class="rascSt"></div>`);
   const ras = autoRascunho(f, rids, lerCampos);
   { const dsc = $("[data-descarta]", f); if (dsc) dsc.onclick = () => { ras.limpa(); closeModal(); formServico(s, base); }; }
