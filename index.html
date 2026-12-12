@@ -7890,7 +7890,7 @@ async function relatorioCpmPdf() {
   const tabela = (x, t, tit, rot) => { let yy = yT; cel(x, yy, TW, 3, tit, { size: 6.8 }); yy += 3;
     cel(x, yy, cw[0], 6.4, rot, { size: 4.9, max: 3 }); cel(x + cw[0], yy, cw[1], 6.4, ""); doc.setFont("times", "bold"); doc.setFontSize(4.4); doc.text("PREVISTO", x + cw[0] + cw[1] / 2 + 0.7, yy + 5.8, { angle: 90 });
     let xx = x + cw[0] + cw[1]; cel(xx, yy, TW - cw[0] - cw[1], 2.4, "EMPREGADO", { size: 5.4 });
-    for (let i = 2; i < cw.length; i++) { cel(xx, yy + 2.4, cw[i], 4, ["OF", "ASP", "AL OF", "ST", "SGT", "CB", "SD", "TOTAL", "FALTAS"][i - 2], { size: 5 }); xx += cw[i]; } yy += 6.4;
+    for (let i = 2; i < cw.length; i++) { const t = ["OF", "ASP", "AL OF", "ST", "SGT", "CB", "SD", "TOTAL", "FALTAS"][i - 2]; cel(xx, yy + 2.4, cw[i], 4, t, { size: t.length > 4 ? 4.3 : 5 }); xx += cw[i]; } yy += 6.4;
     for (const l of [...LINHAS_CPM, "TOTAL"]) { cel(x, yy, cw[0], rh, l, { size: 5.6, max: 2 }); let x2 = x + cw[0];
       ["prev", ...REL_COLS, "tot", "falta"].forEach((c, i) => { cel(x2, yy, cw[i + 1], rh, V[`${t}.${l}.${c}`], { font: "calibri", bold: l === "TOTAL", size: 6.2 }); x2 += cw[i + 1]; }); yy += rh; }
     return yy; };
