@@ -2586,6 +2586,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 :root:not([data-tema="claro"]) .bd.ord{color:#5eead4}:root:not([data-tema="claro"]) .bd.segb{color:#fbbf24}:root:not([data-tema="claro"]) .code.indisp b,:root:not([data-tema="claro"]) .code.indisp.on{color:#8ea8ff}.code.neutro b{color:var(--acc)}
 .code.on{border-color:var(--acc);background:var(--accbg);box-shadow:0 0 0 1px var(--acc)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
+@media(max-width:480px){.hideSm{display:none}}
 .chip.on{background:var(--acc,#1d4f91);border-color:var(--acc,#1d4f91);color:#fff}
 .chip.ocp:not(.on){border-color:#d97706;background:color-mix(in srgb,#f59e0b 14%,transparent)}
 .chip.on.rep{background:#b45309;border-color:#b45309}
@@ -3741,12 +3742,15 @@ function telaInicio(app) {
       <a class="big" href="#/cmd"><span class="ic" style="background:var(--accbg);color:var(--acc)">${ic("shield")}</span>
         <span><b>Comando</b><span class="muted">Painel do serviço, mapa da força e relatório</span></span></a>
     </div>
-    ${(() => { const rs = RASC.lista().filter(r => r.href); return rs.length ? `<div class="card mt2"><h3>${ic("clock")} Preenchimento em andamento</h3><div class="grid">${rs.map(r => `<a class="btn gold" style="justify-content:space-between" href="${esc(r.href)}"><span>Continuar: ${esc(r.tit || "cadastro")}</span><span class="tiny">salvo às ${hmin(hhmm(new Date(r.em)))}</span></a>`).join("")}</div></div>` : ""; })()}
+    ${(() => { const rs = RASC.lista().filter(r => r.href); return rs.length ? `<div class="card mt2"><h3>${ic("clock")} Preenchimento em andamento</h3><div class="grid">${rs.map(r => `<div class="rascL" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px"><a class="btn gold" style="justify-content:space-between;min-width:0;gap:8px" href="${esc(r.href)}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Continuar: ${esc(r.tit || "cadastro")}</span><span class="tiny" style="white-space:nowrap">${hmin(hhmm(new Date(r.em)))}</span></a><button type="button" class="btn" data-rdel="${esc(r.id)}" title="Cancelar este preenchimento" aria-label="Cancelar preenchimento">${ic("x", 16)}<span class="hideSm"> Cancelar</span></button></div>`).join("")}</div></div>` : ""; })()}
     ${ml.length ? `<div class="card mt2"><h3>${ic("radio")} Minhas viaturas neste aparelho</h3><div class="grid">
       ${ml.map(m => `<a class="btn" style="justify-content:space-between" href="#/v/${esc(m.token)}"><span>${esc(m.nome || m.prefixo)}</span><span class="tiny">${esc(N(m.operacao || ""))} • ${esc(fmtDataT(m.data))}</span></a>`).join("")}
     </div></div>` : ""}
     <p class="tiny mt2" style="text-align:center">Uso restrito à Polícia Militar. Os dados pessoais informados (nome, CI e telefone) são usados apenas pelo comando da operação durante o serviço.</p>
   </div>`;
+  $$("[data-rdel]", app).forEach(b => b.onclick = () => {
+    if (!b.dataset.conf) { b.dataset.conf = "1"; b.classList.add("bad"); b.innerHTML = `${ic("trash", 16)} Apagar?`; setTimeout(() => { if (b.isConnected && b.dataset.conf) { delete b.dataset.conf; b.classList.remove("bad"); b.innerHTML = `${ic("x", 16)}<span class="hideSm"> Cancelar</span>`; } }, 4000); return; }
+    RASC.del(b.dataset.rdel); toast("Preenchimento cancelado.", "ok"); telaInicio(app); });
 }
 
 /* ============================== TELA: CÓDIGO / FORM PM ============================== */
