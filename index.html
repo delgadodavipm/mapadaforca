@@ -2395,6 +2395,9 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:9px 15px;border-radius:var(--rc);border:1px solid var(--line2);background:var(--card);font-weight:500;text-decoration:none;color:var(--tx);white-space:nowrap;transition:background .12s,border-color .12s}
 .limFiltro select{min-height:34px;flex:1 1 150px;max-width:220px}
 .cpRota .btn{box-shadow:0 2px 6px rgba(0,0,0,.3);white-space:nowrap;max-width:72vw;overflow:hidden;text-overflow:ellipsis}
+  .relAj{background:color-mix(in srgb,var(--gold) 22%,transparent)!important;border-color:var(--gold)!important}
+  .relTb input{min-width:46px;width:100%;min-height:30px;padding:2px 4px;text-align:center}.relTb td:first-child{white-space:nowrap}
+  .relEd h3{margin:10px 0 2px;font-size:15px}
   .limCic{transform:translate(-50%,-170%);color:#b91c1c;font:800 15px/1 system-ui;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
   .limSet{transform:translate(-50%,-50%);color:#1e3a8a;font:700 12px/1.05 system-ui;text-align:center;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff}
   .limSet small{display:block;color:#b45309;font-size:10px;font-weight:700}
@@ -4909,7 +4912,7 @@ function abaRel(el) {
   el.innerHTML = `
     <div class="card noprint"><h3>${ic("file")} Documento oficial para o CPM</h3>
       <p class="tiny" style="margin-top:-6px">O relatório é preenchido automaticamente com os dados do serviço (efetivo, viaturas, faltas, atrasos, produtividade e detidos), no modelo do anexo da O.Op. Confira os itens 5 e 8 abaixo, baixe o PDF e assine.</p>
-      <div class="row"><button class="btn pri" id="pdfCpm">${ic("print")} Baixar PDF do relatório</button>
+      <div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn gold" id="revRel">${ic("edit")} Revisar e preencher campos</button><button class="btn pri" id="pdfCpm">${ic("print")} Baixar PDF do relatório</button>
       <a class="btn" href="https://assinador.iti.br/" target="_blank" rel="noopener">Assinar no gov.br</a>
       <a class="btn" href="https://sistemas.sefaz.am.gov.br/siged/login" target="_blank" rel="noopener">Abrir o SIGED</a></div>
       <p class="tiny mt" style="margin-bottom:0">gov.br: envie o PDF no Assinador, assine com a conta gov.br (nível prata ou ouro) e baixe o arquivo assinado. SIGED: crie o documento, anexe o PDF e assine com login e senha, como nas ordens de operação.</p></div>
@@ -4941,6 +4944,7 @@ function abaRel(el) {
   el.oninput = e => { if (e.target.matches("[data-mat],[data-ob],#info")) salvar(); };
   $("#pt", el).onclick = () => relatorioCpmPdf();
   $("#pdfCpm", el).onclick = () => relatorioCpmPdf();
+  $("#revRel", el).onclick = () => relRevisar();
   $("#cpRel", el).onclick = () => copiar(textoRelatorio());
   $("#waRel", el).onclick = () => whats(textoRelatorio());
 }
@@ -7771,82 +7775,167 @@ function linhaCpm(c) {
   return "CPM (SEDE)";
 }
 function colPosto(p) { const k = rotPosto(p); return ["CEL", "TC", "MAJ", "CAP", "TEN"].includes(k) ? "OF" : k === "ASP" ? "ASP" : k === "AL OF" ? "AL OF" : k === "SUB TEN" ? "ST" : k === "AL SD" ? "SD" : k; }
-async function relatorioCpmPdf() {
-  try {
-    await carregaScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
-    await carregaScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
-  } catch (e) { return toast(e.message, "err"); }
-  const s = S.srv, e = ex(s), { jsPDF } = window.jspdf, doc = new jsPDF({ unit: "mm", format: "a4" });
-  const W = 210, M = 12, azul = [29, 79, 145], cinza = [238, 241, 244];
+/* ===================== RELATÓRIO DE OPERAÇÃO (anexo da O.Op) =====================
+   Preenchido com os dados do serviço; qualquer campo pode ser retificado na revisão (fica em extras.rel_aj).
+   O PDF reproduz o formulário do anexo, sem as anotações de assinatura laterais e sem o rodapé do documento de origem. */
+const REL_BRASAO_ESQ = "data:image/jpeg;base64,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";
+const REL_BRASAO_DIR = "data:image/jpeg;base64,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";
+const REL_COLS = ["OF", "ASP", "AL OF", "ST", "SGT", "CB", "SD"];
+const REL_AB = [["coletivos", "COLETIVOS"], ["motos", "MOTOCICLETAS"], ["automovel", "AUTOMÓVEL"], ["taxi", "TÁXI"], ["mototaxi", "MOTOTÁXI"], ["caminhao", "CAMINHÃO"], ["bares", "BARES E SIMILARES"], ["pessoas", "PESSOAS"]];
+const REL_OC = [["arma_fogo", "APREENSÃO DE ARMA DE FOGO"], ["veic_recuperado", "VEÍCULO RECUPERADO"], ["arma_branca", "APREENSÃO DE ARMA BRANCA"], ["dip", "APRESENTAÇÃO EM DIP"], ["entorpecentes", "APREENSÃO DE ENTORPECENTES"], ["flagrante", "FLAGRANTE"], ["veic_apreendido", "VEÍCULO APREENDIDO"], ["tco", "TCO"], ["detidos_adultos", "DETIDOS (ADULTOS)"], ["detidos_menores", "DETIDOS (MENORES)"]];
+const REL_OBS = [["positivos", "PONTOS POSITIVOS DA OPERAÇÃO:"], ["negativos", "PONTOS NEGATIVOS DA OPERAÇÃO:"], ["sugestoes", "SUGESTÕES:"], ["outros", "OUTROS:"]];
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+/* valores automáticos, campo a campo (chave plana → texto) */
+function relAuto(s) {
+  const e = ex(s), V = {}, z = v => v ? String(v).padStart(2, "0") : "";
   const fs = S.regs.filter(r => r.tipo === "falta"), at = S.regs.filter(r => r.tipo === "atraso"), { detidos } = prodOcorr(S.regs);
-  const PT = prodTotal(s, S.vtrs, S.regs).tot, n = k => n2(+PT[k] || 0), mat = s.materiais || {}, ob = s.observacoes || {};
-  const base = { theme: "grid", styles: { fontSize: 7.5, cellPadding: 1.2, lineColor: [150, 158, 168], lineWidth: 0.15, textColor: 20, valign: "middle" }, headStyles: { fillColor: cinza, textColor: 20, fontStyle: "bold", halign: "center" }, margin: { left: M, right: M } };
-  let y = 12;
-  doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
-  ["GOVERNO DO ESTADO DO AMAZONAS", "POLÍCIA MILITAR DO AMAZONAS", "COMANDO DE POLICIAMENTO METROPOLITANO", "SEÇÃO DE INSTRUÇÃO E OPERAÇÕES"].forEach(t => { doc.text(t, W / 2, y, { align: "center" }); y += 4.3; });
-  doc.setFontSize(11); doc.text("RELATÓRIO DE OPERAÇÃO", W / 2, y + 1.5, { align: "center" }); y += 5;
-  const turno = up(s.turno), mk = c => c ? "X" : " ";
-  doc.autoTable({ ...base, startY: y, body: [
-    [{ content: "EVENTO: " + up((e.tipo === "ordinario" ? "" : "OPERAÇÃO ") + s.operacao), colSpan: 2, styles: { fontStyle: "bold" } }, { content: "DATA: " + fmtData(s.data).replace(/\s*\(.*\)/, ""), styles: { fontStyle: "bold" } }],
-    [{ content: `TURNO: (${mk(/ÚNICO/.test(turno))}) ÚNICO   (${mk(/^1/.test(turno))}) 1º TURNO   (${mk(/^2/.test(turno))}) 2º TURNO`, colSpan: 2 }, "HORÁRIO: " + up(s.horario || "")]
-  ], columnStyles: { 2: { cellWidth: 55 } } });
-  const sec = t => { y = doc.lastAutoTable.finalY + 4; if (y > 270) { doc.addPage(); y = 14; } doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(...azul); doc.text(t, M, y); doc.setTextColor(20); y += 1.5; };
-  sec("1. COMANDAMENTO");
-  doc.autoTable({ ...base, startY: y, body: [["CPA RESPONSÁVEL", up(s.cpa_resp || "")], ["COORD. OPERAÇÃO", idPMs(s.coord || "", { caps: true, fmt: "txt" })], ["CMT OPERAÇÃO", idPMs(s.cmt_operacao || "", { caps: true, fmt: "txt" })], ["LOCAL", up(s.pr || "")]], columnStyles: { 0: { cellWidth: 42, fontStyle: "bold", fillColor: cinza } } });
-  // 2. recursos humanos
-  const cols = ["OF", "ASP", "AL OF", "ST", "SGT", "CB", "SD"];
-  const R = Object.fromEntries(LINHAS_CPM.map(l => [l, { c: Object.fromEntries(cols.map(k => [k, 0])), tot: 0, falta: 0, vPrev: 0, vEmp: 0 }]));
-  const ape = { prev: 0, emp: 0 };
-  for (const v of S.vtrs) { const r = R[linhaCpm(v.comando || sugereComando(v.opm) || "")]; const pe = up(v.tipo) === "A PÉ"; if (!pe) r.vEmp += +v.qtd || 1; for (const i of v.integrantes || []) { r.c[colPosto(i.posto)]++; r.tot++; if (pe) ape.emp++; } }
-  for (const f of fs) R[linhaCpm(sugereComando(f.dados.opm) || f.dados.opm || "")].falta++;
-  for (const p of s.previsto || []) R[linhaCpm(p.comando || p.rotulo)].vPrev += +p.vtr || 0;
-  const tot = { c: Object.fromEntries(cols.map(k => [k, 0])), tot: 0, falta: 0, vPrev: 0, vEmp: 0 };
-  for (const l of LINHAS_CPM) { const r = R[l]; cols.forEach(k => tot.c[k] += r.c[k]); tot.tot += r.tot; tot.falta += r.falta; tot.vPrev += r.vPrev; tot.vEmp += r.vEmp; }
-  const z = v => v ? n2(v) : "";
-  sec("2. RECURSOS HUMANOS");
-  const vtrTot = tot.vEmp, vtrPrev = tot.vPrev;
-  doc.autoTable({ ...base, startY: y, head: [[{ content: "2.1 EFETIVO GERAL", colSpan: 4 }], [{ content: "2.1.1 EFETIVO A PÉ", colSpan: 2 }, { content: "2.1.2 VIATURAS", colSpan: 2 }], ["PREVISTO", "EMPREGADO", "PREVISTO", "EMPREGADO"]],
-    body: [[z(ape.prev) || "–", z(ape.emp) || "–", z(vtrPrev) || "–", z(vtrTot) || "00"]], bodyStyles: { halign: "center", fontStyle: "bold" } });
-  y = doc.lastAutoTable.finalY + 2;
-  doc.autoTable({ ...base, startY: y, head: [[{ content: "RESUMO GERAL DE EFETIVO EMPREGADO", colSpan: 10 }], ["GRANDE COMANDO", ...cols, "TOTAL", "FALTAS"]],
-    body: [...LINHAS_CPM.map(l => [l, ...cols.map(k => z(R[l].c[k])), z(R[l].tot), z(R[l].falta)]), ["TOTAL", ...cols.map(k => z(tot.c[k])), n2(tot.tot), z(tot.falta) || "00"]],
-    columnStyles: { 0: { halign: "left", cellWidth: 42 } }, bodyStyles: { halign: "center" },
-    didParseCell: d => { if (d.section === "body" && d.row.index === LINHAS_CPM.length) { d.cell.styles.fontStyle = "bold"; d.cell.styles.fillColor = [229, 237, 247]; } } });
-  y = doc.lastAutoTable.finalY + 2;
-  doc.autoTable({ ...base, startY: y, head: [[{ content: "RESUMO GERAL DE VIATURAS EMPREGADAS", colSpan: 4 }], ["GRANDE COMANDO", "PREVISTAS", "EMPREGADAS", "FALTAS"]],
-    body: [...LINHAS_CPM.filter(l => R[l].vPrev || R[l].vEmp).map(l => [l, z(R[l].vPrev), z(R[l].vEmp), z(Math.max(0, R[l].vPrev - R[l].vEmp))]), ["TOTAL", z(tot.vPrev), n2(tot.vEmp), z(Math.max(0, tot.vPrev - tot.vEmp)) || "00"]],
-    columnStyles: { 0: { halign: "left", cellWidth: 42 } }, bodyStyles: { halign: "center" },
-    didParseCell: d => { if (d.section === "body" && d.row.index === d.table.body.length - 1) { d.cell.styles.fontStyle = "bold"; d.cell.styles.fillColor = [229, 237, 247]; } } });
-  // 3 e 4
-  const vazio = (k, m) => Array.from({ length: Math.max(m, k) }, (_, i) => i);
-  sec("3. CONTROLE DE FALTAS");
-  const fl = vazio(fs.length, 4).map(i => { const r = fs[i]; return [i + 1, r ? up(r.dados.posto) : "", r ? up(r.dados.nome) : "", r ? r.dados.ci || "" : "", r ? up(r.dados.opm || "") : ""]; });
-  doc.autoTable({ ...base, startY: y, head: [["ORD", "GRAD", "NOME", "IDT", "OPM"]], body: fl, columnStyles: { 0: { halign: "center", cellWidth: 10 }, 3: { halign: "center", cellWidth: 18 } } });
-  sec("4. CONTROLE DE ATRASOS");
-  const al = vazio(at.length, 3).map(i => { const r = at[i]; return [i + 1, r ? up(r.dados.posto) : "", r ? up(r.dados.nome) : "", r ? up(r.dados.opm || "") : "", r ? r.dados.ci || "" : "", r ? hmin(r.dados.chegada || "") : "", r ? up(r.dados.atraso || "") : ""]; });
-  doc.autoTable({ ...base, startY: y, head: [["ORD", "GRAD", "NOME", "OPM", "IDT", "HORÁRIO DE CHEGADA", "TEMPO DE ATRASO"]], body: al, columnStyles: { 0: { halign: "center", cellWidth: 10 }, 4: { halign: "center" }, 5: { halign: "center" }, 6: { halign: "center" } } });
-  sec("5. MATERIAIS EMPREGADOS");
-  const mm = MATERIAIS.map((m, i) => [i + 1, m, z(+mat[m] || 0)]);
-  doc.autoTable({ ...base, startY: y, head: [["ORD", "MATERIAL", "QUANTIDADE", "ORD", "MATERIAL", "QUANTIDADE"]], body: mm.slice(0, 5).map((r, i) => [...r, ...(mm[i + 5] || ["", "", ""])]), columnStyles: { 0: { halign: "center", cellWidth: 10 }, 2: { halign: "center" }, 3: { halign: "center", cellWidth: 10 }, 5: { halign: "center" } } });
-  sec("6. PRODUTIVIDADE");
-  const ab = [["COLETIVOS", "coletivos"], ["TÁXI", "taxi"], ["MOTOCICLETA", "motos"], ["MOTOTÁXI", "mototaxi"], ["AUTOMÓVEL", "automovel"], ["CAMINHÃO", "caminhao"], ["BARES E SIMILARES", "bares"], ["PESSOAS", "pessoas"]];
-  const oc = [["APREENSÃO DE ARMA DE FOGO", "arma_fogo"], ["APREENSÃO DE ARMA BRANCA", "arma_branca"], ["APREENSÃO DE ENTORPECENTES", "entorpecentes"], ["VEÍCULO APREENDIDO", "veic_apreendido"], ["VEÍCULO RECUPERADO", "veic_recuperado"], ["APRESENTAÇÃO EM DIP", "dip"], ["FLAGRANTE", "flagrante"], ["TCO", "tco"], ["DETIDOS (ADULTOS)", "detidos_adultos"], ["DETIDOS (MENORES)", "detidos_menores"]];
-  const pr = Array.from({ length: Math.max(ab.length, oc.length) }, (_, i) => [ab[i] ? ab[i][0] : "", ab[i] ? n(ab[i][1]) : "", oc[i] ? oc[i][0] : "", oc[i] ? n(oc[i][1]) : ""]);
-  doc.autoTable({ ...base, startY: y, head: [[{ content: "ABORDAGENS", colSpan: 2 }, { content: "OCORRÊNCIAS", colSpan: 2 }]], body: pr, columnStyles: { 1: { halign: "center", cellWidth: 20, fontStyle: "bold" }, 3: { halign: "center", cellWidth: 20, fontStyle: "bold" } } });
-  sec("7. CONTROLE DE DETIDOS");
-  const dl = vazio(detidos.length, 3).map(i => { const d = detidos[i]; return [i + 1, d ? up(d.nome || "") : "", d ? up(d.endereco || "") : "", d ? d.idade || "" : "", d ? up(d.destino || "") : "", d ? up(d.motivo || d.natureza || "") : "", d ? up(d.vitima || "") : ""]; });
-  doc.autoTable({ ...base, startY: y, head: [["ORD", "NOME", "ENDEREÇO", "IDADE", "DESTINO", "MOTIVO", "VÍTIMA"]], body: dl, columnStyles: { 0: { halign: "center", cellWidth: 10 }, 3: { halign: "center", cellWidth: 12 } } });
-  sec("8. OBSERVAÇÕES");
-  doc.autoTable({ ...base, startY: y, body: [["PONTOS POSITIVOS DA OPERAÇÃO:", ob.positivos || ""], ["PONTOS NEGATIVOS DA OPERAÇÃO:", ob.negativos || ""], ["SUGESTÕES:", ob.sugestoes || ""], ["OUTROS:", [ob.outros, s.info].filter(Boolean).join("\n")]], columnStyles: { 0: { cellWidth: 52, fontStyle: "bold", fillColor: cinza } }, bodyStyles: { minCellHeight: 9, valign: "top" } });
-  y = doc.lastAutoTable.finalY + 10; if (y > 255) { doc.addPage(); y = 30; }
-  const meses = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-  const hj = new Date(); doc.setFont("helvetica", "normal"); doc.setFontSize(9);
-  doc.text(`Manaus, ${hj.getDate() === 1 ? "1º" : hj.getDate()} de ${meses[hj.getMonth()]} de ${hj.getFullYear()}.`, W / 2, y, { align: "center" });
-  y += 22; doc.setFont("helvetica", "normal"); // M-1 2.5.9: sem negrito e sem traço
-  doc.text(idPMs(s.cmt_operacao || "", { fmt: "txt" }).replace(/\s*\(\d+\)$/, ""), W / 2, y, { align: "center" }); doc.text("CMT DA OPERAÇÃO", W / 2, y + 4.5, { align: "center" });
-  const np = doc.getNumberOfPages(); for (let i = 1; i <= np; i++) { doc.setPage(i); doc.setFontSize(7); doc.setTextColor(120); if (i > 1) doc.text(String(i), W - M, 290, { align: "right" }); doc.setTextColor(20); }
+  const PT = prodTotal(s, S.vtrs, S.regs).tot, mat = s.materiais || {}, ob = s.observacoes || {};
+  const [a, m, d] = String(s.data || "").split("-"), tn = up(s.turno || "");
+  Object.assign(V, { evento: up((e.tipo === "ordinario" ? "" : "OPERAÇÃO ") + (s.operacao || "")), data: d ? `${d}/${m}/${a}` : "", turno: /ÚNICO|UNICO/.test(tn) ? "U" : /^1/.test(tn) ? "1" : /^2/.test(tn) ? "2" : "", horario: up(s.horario || ""),
+    cpa: up(s.cpa_resp || ""), coord: idPMs(s.coord || "", { caps: true, fmt: "txt" }), cmt: idPMs(s.cmt_operacao || "", { caps: true, fmt: "txt" }), local: up(s.pr || "") });
+  const R = Object.fromEntries(LINHAS_CPM.map(l => [l, { ape: { c: {}, tot: 0, falta: 0 }, vtr: { c: {}, tot: 0, falta: 0, prev: 0, n: 0 } }]));
+  for (const v of S.vtrs) { const r = R[linhaCpm(v.comando || sugereComando(v.opm) || "")], pe = up(v.tipo) === "A PÉ", g = pe ? r.ape : r.vtr; if (!pe) g.n += +v.qtd || 1;
+    for (const i of v.integrantes || []) { const k = colPosto(i.posto); g.c[k] = (g.c[k] || 0) + 1; g.tot++; } }
+  for (const f of fs) R[linhaCpm(sugereComando(f.dados.opm) || f.dados.opm || "")].vtr.falta++;
+  for (const p of s.previsto || []) R[linhaCpm(p.comando || p.rotulo)].vtr.prev += +p.vtr || 0;
+  const T = { ape: { c: {}, tot: 0, falta: 0, prev: 0 }, vtr: { c: {}, tot: 0, falta: 0, prev: 0 } };
+  for (const l of LINHAS_CPM) for (const t of ["ape", "vtr"]) { const g = R[l][t];
+    for (const k of REL_COLS) { V[`${t}.${l}.${k}`] = z(g.c[k]); T[t].c[k] = (T[t].c[k] || 0) + (g.c[k] || 0); }
+    V[`${t}.${l}.prev`] = t === "vtr" ? z(g.prev) : ""; V[`${t}.${l}.tot`] = z(g.tot); V[`${t}.${l}.falta`] = z(g.falta);
+    T[t].tot += g.tot; T[t].falta += g.falta; T[t].prev += g.prev || 0; }
+  for (const t of ["ape", "vtr"]) { for (const k of REL_COLS) V[`${t}.TOTAL.${k}`] = z(T[t].c[k]); V[`${t}.TOTAL.prev`] = t === "vtr" ? z(T[t].prev) : ""; V[`${t}.TOTAL.tot`] = z(T[t].tot); V[`${t}.TOTAL.falta`] = z(T[t].falta); }
+  fs.slice(0, 20).forEach((r, i) => { V[`falta.${i}.grad`] = up(r.dados.posto || ""); V[`falta.${i}.nome`] = up(r.dados.nome || ""); V[`falta.${i}.idt`] = r.dados.ci || ""; V[`falta.${i}.opm`] = up(r.dados.opm || ""); });
+  at.slice(0, 11).forEach((r, i) => { V[`atraso.${i}.grad`] = up(r.dados.posto || ""); V[`atraso.${i}.nome`] = up(r.dados.nome || ""); V[`atraso.${i}.opm`] = up(r.dados.opm || ""); V[`atraso.${i}.idt`] = r.dados.ci || ""; V[`atraso.${i}.cheg`] = hmin(r.dados.chegada || ""); V[`atraso.${i}.tempo`] = up(r.dados.atraso || ""); });
+  MATERIAIS.forEach(m => { V[`mat.${m}`] = z(+mat[m] || 0); });
+  for (const [k] of [...REL_AB, ...REL_OC]) V[`prod.${k}`] = z(+PT[k] || 0);
+  detidos.slice(0, 11).forEach((x, i) => { V[`det.${i}.nome`] = up(x.nome || ""); V[`det.${i}.end`] = up(x.endereco || ""); V[`det.${i}.idade`] = x.idade || ""; V[`det.${i}.dest`] = up(x.destino || ""); V[`det.${i}.mot`] = up(x.motivo || x.natureza || ""); V[`det.${i}.vit`] = up(x.vitima || ""); });
+  for (const [k] of REL_OBS) V[`obs.${k}`] = k === "outros" ? [ob.outros, s.info].filter(Boolean).join("\n") : (ob[k] || "");
+  const hj = new Date(); V.dia = String(hj.getDate()); V.mes = MESES[hj.getMonth()]; V.ano = String(hj.getFullYear());
+  V.assina = idPMs(s.cmt_operacao || "", { fmt: "txt" }).replace(/\s*\(\d+\)$/, "");
+  return V;
+}
+function relValores(s) { return { ...relAuto(s), ...(ex(s).rel_aj || {}) }; }
+/* revisão: todos os campos do formulário, com o automático e o que foi retificado */
+function relRevisar() {
+  const s = S.srv, A = relAuto(s), aj = { ...(ex(s).rel_aj || {}) }, V = { ...A, ...aj };
+  const inp = (k, o = {}) => `<input data-rk="${esc(k)}" value="${esc(V[k] ?? "")}" class="${aj[k] !== undefined ? "relAj" : ""}" ${o.num ? 'inputmode="numeric"' : ""} style="${o.w ? "width:" + o.w : ""}" placeholder="${esc(o.ph || "")}">`;
+  const tab = t => `<div class="scroll"><table class="tb relTb"><tr><th>${t === "ape" ? "Efetivo a pé" : "Viaturas"}</th><th>Prev.</th>${REL_COLS.map(c => `<th>${c}</th>`).join("")}<th>Total</th><th>Faltas</th></tr>
+    ${[...LINHAS_CPM, "TOTAL"].map(l => `<tr><td>${esc(l)}</td>${["prev", ...REL_COLS, "tot", "falta"].map(c => `<td>${inp(`${t}.${l}.${c}`, { num: true })}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  const linhas = (pref, n, cols) => `<div class="scroll"><table class="tb relTb"><tr><th>Ord</th>${cols.map(([, l]) => `<th>${l}</th>`).join("")}</tr>${Array.from({ length: n }, (_, i) => `<tr><td>${i + 1}</td>${cols.map(([c]) => `<td>${inp(`${pref}.${i}.${c}`)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  const sh = openModal(`<div class="sh"><h2>Revisar o relatório</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <p class="tiny" style="margin-top:0">Os campos vêm preenchidos pelo sistema. Altere o que precisar retificar ou complete o que estiver em branco; os campos alterados ficam destacados e são guardados neste serviço.</p>
+    <div class="relEd grid">
+      <h3>Cabeçalho e comandamento</h3>
+      <div class="grid g2"><label class="f">Evento${inp("evento")}</label><label class="f">Data${inp("data", { ph: "dd/mm/aaaa" })}</label>
+        <label class="f">Turno<select data-rk="turno">${[["", "—"], ["U", "Único"], ["1", "1º turno"], ["2", "2º turno"]].map(([v, l]) => `<option value="${v}" ${V.turno === v ? "selected" : ""}>${l}</option>`).join("")}</select></label><label class="f">Horário${inp("horario")}</label>
+        <label class="f">CPA responsável${inp("cpa")}</label><label class="f">Coord. operação${inp("coord")}</label><label class="f">Cmt operação${inp("cmt")}</label><label class="f">Local${inp("local")}</label></div>
+      <h3>2.1.1 Efetivo a pé</h3>${tab("ape")}
+      <h3>2.1.2 Viaturas</h3><p class="tiny" style="margin:-4px 0 4px">Previsto: VTR previstas. OF a SD e Total: policiais embarcados. Faltas: policiais faltosos.</p>${tab("vtr")}
+      <h3>3. Controle de faltas</h3>${linhas("falta", 20, [["grad", "Grad"], ["nome", "Nome"], ["idt", "IDT"], ["opm", "OPM"]])}
+      <h3>4. Controle de atrasos</h3>${linhas("atraso", 11, [["grad", "Grad"], ["nome", "Nome"], ["opm", "OPM"], ["idt", "IDT"], ["cheg", "Chegada"], ["tempo", "Atraso"]])}
+      <h3>5. Materiais empregados</h3><div class="prod">${MATERIAIS.map(m => `<label>${m}${inp("mat." + m, { num: true })}</label>`).join("")}</div>
+      <h3>6. Produtividade</h3><div class="prod">${[...REL_AB, ...REL_OC].map(([k, l]) => `<label>${l}${inp("prod." + k, { num: true })}</label>`).join("")}</div>
+      <h3>7. Controle de detidos</h3>${linhas("det", 11, [["nome", "Nome"], ["end", "Endereço"], ["idade", "Idade"], ["dest", "Destino"], ["mot", "Motivo"], ["vit", "Vítima"]])}
+      <h3>8. Observações</h3>${REL_OBS.map(([k, l]) => `<label class="f">${l}<textarea data-rk="obs.${k}" rows="3" class="${aj["obs." + k] !== undefined ? "relAj" : ""}">${esc(V["obs." + k] || "")}</textarea></label>`).join("")}
+      <h3>Local, data e assinatura</h3><div class="grid g2"><label class="f">Dia${inp("dia")}</label><label class="f">Mês${inp("mes")}</label><label class="f">Ano${inp("ano")}</label><label class="f">Nome sob a assinatura${inp("assina")}</label></div>
+    </div>
+    <div class="row mt" style="position:sticky;bottom:0;background:var(--card);padding:8px 0;gap:6px;flex-wrap:wrap"><button type="button" class="btn" id="rlRest">${ic("refresh")} Voltar aos automáticos</button><span class="sp"></span><span class="tiny" id="rlSt"></span><button type="button" class="btn pri" id="rlPdf">${ic("print")} Salvar e gerar PDF</button></div>`);
+  let tm;
+  const coleta = () => { const n = {}; $$("[data-rk]", sh).forEach(i => { const k = i.dataset.rk, v = i.value; if (String(A[k] ?? "") !== v) n[k] = v; }); return n; };
+  const salva = async () => { const n = coleta(); await salvaSrv({ extras: { ...ex(S.srv), rel_aj: n } }); $("#rlSt", sh).textContent = "Salvo às " + hhmm(new Date()); return n; };
+  sh.oninput = e => { const i = e.target.closest("[data-rk]"); if (!i) return; i.classList.toggle("relAj", String(A[i.dataset.rk] ?? "") !== i.value); clearTimeout(tm); $("#rlSt", sh).textContent = "Salvando…"; tm = setTimeout(() => salva().catch(() => { $("#rlSt", sh).textContent = "Erro ao salvar"; }), 800); };
+  $("#rlRest", sh).onclick = async () => { if (!(await confirmaDentro(sh, "Descartar todas as retificações e voltar aos dados do sistema?"))) return; await salvaSrv({ extras: { ...ex(S.srv), rel_aj: {} } }); closeModal(); relRevisar(); };
+  $("#rlPdf", sh).onclick = async () => { clearTimeout(tm); try { await salva(); } catch (_) { } relatorioCpmPdf(); };
+}
+async function relatorioCpmPdf() {
+  try { await carregaScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"); } catch (e) { return toast(e.message, "err"); }
+  const s = S.srv, V = relValores(s), { jsPDF } = window.jspdf, doc = new jsPDF({ unit: "mm", format: "a4" });
+  const X0 = 11, X1 = 202, W = X1 - X0, AZ = [46, 95, 147], AZE = [31, 64, 110], VERDE = [196, 215, 155], LIN = [60, 60, 60];
+  doc.setLineWidth(0.18); doc.setDrawColor(...LIN);
+  const cel = (x, y, w, h, t, o = {}) => {
+    if (o.fill) { doc.setFillColor(...o.fill); doc.rect(x, y, w, h, o.semBorda ? "F" : "FD"); } else if (!o.semBorda) doc.rect(x, y, w, h);
+    if (t === undefined || t === null || t === "") return;
+    doc.setFont(o.font || "times", o.bold === false ? "normal" : "bold"); doc.setFontSize(o.size || 6.6); doc.setTextColor(...(o.cor || [20, 20, 20]));
+    const ls = doc.splitTextToSize(String(t), Math.max(2, w - 1.2)).slice(0, o.max || 3), lh = (o.size || 6.6) * 0.36;
+    const ty = y + h / 2 - (ls.length - 1) * lh / 2 + lh * 0.33, al = o.align || "center", tx = al === "left" ? x + 0.8 : al === "right" ? x + w - 0.8 : x + w / 2;
+    doc.text(ls, tx, ty, { align: al }); doc.setTextColor(20, 20, 20);
+  };
+  const barra = (y, t, h = 3.6) => { cel(X0, y, W, h, t, { fill: AZ, cor: [255, 255, 255], size: 7.4 }); return y + h; };
+  const val = (k, o = {}) => ({ font: "helvetica", bold: false, size: 6.6, ...o, txt: V[k] ?? "" });
+  // ---------- folha 1 ----------
+  let y = 10;
+  cel(X0, y, 19.5, 11.3); cel(X0, y, 19.5, 7.5, "VISTO", { semBorda: true, size: 6.4 }); cel(X0, y + 8.4, 19.5, 2.9, "SCMT CPA", { fill: AZ, cor: [255, 255, 255], size: 5.8 });
+  cel(X1 - 19.5, y, 19.5, 11.3); cel(X1 - 19.5, y, 19.5, 7.5, "VISTO", { semBorda: true, size: 6.4 }); cel(X1 - 19.5, y + 8.4, 19.5, 2.9, "CMT CPA", { fill: AZ, cor: [255, 255, 255], size: 5.8 });
+  try { doc.addImage(REL_BRASAO_ESQ, "JPEG", X0 + 22, y + 0.3, 13.5, 10.7); doc.addImage(REL_BRASAO_DIR, "JPEG", X1 - 33.5, y + 0.3, 11.7, 9.3); } catch (_) { }
+  doc.setFont("helvetica", "bold"); doc.setFontSize(5.6); ["GOVERNO DO ESTADO DO AMAZONAS", "POLÍCIA MILITAR DO AMAZONAS", "COMANDO DE POLICIAMENTO METROPOLITANO", "SEÇÃO DE INSTRUÇÃO E OPERAÇÕES"].forEach((t, i) => doc.text(t, X0 + W / 2, y + 1.8 + i * 2.1, { align: "center" }));
+  doc.setFillColor(...AZ); doc.rect(X0 + 19.5, y + 8.4, W - 39, 2.9, "F"); y += 11.3;
+  cel(X0, y, 19, 4.4, "EVENTO:", { fill: AZ, cor: [255, 255, 255], size: 8.4, align: "left" }); { const v = val("evento"); cel(X0 + 19, y, W - 19 - 66, 4.4, v.txt, { ...v, size: 7.6, align: "left" }); }
+  cel(X1 - 66, y, 15, 4.4, "DATA:", { fill: AZ, cor: [255, 255, 255], size: 8.4 }); cel(X1 - 51, y, 51, 4.4, V.data || "____/____/______", { font: "helvetica", bold: false, size: 7.6 }); y += 4.4;
+  cel(X0, y, 19, 6.2, "TURNO:", { fill: AZ, cor: [255, 255, 255], size: 7.6, align: "left" });
+  const tW = (W - 19 - 66 + 15) / 3; [["U", "ÚNICO"], ["1", "1º TURNO"], ["2", "2º TURNO"]].forEach(([k, l], i) => cel(X0 + 19 + i * tW, y, tW, 6.2, `( ${V.turno === k ? "X" : "  "} ) ${l}`, { size: 7.4 }));
+  cel(X1 - 51, y, 15, 6.2, "HORÁRIO:", { fill: AZ, cor: [255, 255, 255], size: 7.4 }); cel(X1 - 36, y, 36, 6.2, V.horario, { font: "helvetica", bold: false, size: 7.4 }); y += 6.2;
+  y = barra(y, "1.COMANDAMENTO");
+  for (const [k, l] of [["cpa", "CPA RESPONSÁVEL"], ["coord", "COORD. OPERAÇÃO"], ["cmt", "CMT OPERAÇÃO"], ["local", "LOCAL"]]) { cel(X0, y, 39, 3.6, l, { size: 6.6 }); cel(X0 + 39, y, W - 39, 3.6, V[k], { font: "helvetica", bold: false, size: 6.6, align: "left" }); y += 3.6; }
+  y = barra(y, "2. RECURSOS HUMANOS"); y = barra(y, "2.1 EFETIVO GERAL", 3.2);
+  const SEP = 6.5, TW = (W - SEP) / 2, cw = [27, 4.6, 6.2, 6.2, 6.2, 6.2, 6.2, 6.2, 6.2, 7.2, 7.4]; { const sc = TW / cw.reduce((a, b) => a + b, 0); for (let i = 0; i < cw.length; i++) cw[i] *= sc; }
+  const rh = 4.15, yT = y, nL = LINHAS_CPM.length + 1;
+  const tabela = (x, t, tit, rot) => { let yy = yT; cel(x, yy, TW, 3, tit, { size: 6.8 }); yy += 3;
+    cel(x, yy, cw[0], 6.4, rot, { size: 4.9, max: 3 }); cel(x + cw[0], yy, cw[1], 6.4, ""); doc.setFont("times", "bold"); doc.setFontSize(4.4); doc.text("PREVISTO", x + cw[0] + cw[1] / 2 + 0.7, yy + 5.8, { angle: 90 });
+    let xx = x + cw[0] + cw[1]; cel(xx, yy, TW - cw[0] - cw[1], 2.4, "EMPREGADO", { size: 5.4 });
+    for (let i = 2; i < cw.length; i++) { cel(xx, yy + 2.4, cw[i], 4, ["OF", "ASP", "AL OF", "ST", "SGT", "CB", "SD", "TOTAL", "FALTAS"][i - 2], { size: 5 }); xx += cw[i]; } yy += 6.4;
+    for (const l of [...LINHAS_CPM, "TOTAL"]) { cel(x, yy, cw[0], rh, l, { size: 5.6, max: 2 }); let x2 = x + cw[0];
+      ["prev", ...REL_COLS, "tot", "falta"].forEach((c, i) => { cel(x2, yy, cw[i + 1], rh, V[`${t}.${l}.${c}`], { font: "helvetica", bold: l === "TOTAL", size: 6.2 }); x2 += cw[i + 1]; }); yy += rh; }
+    return yy; };
+  tabela(X0, "ape", "2.1.1 EFETIVO A PÉ", "RESUMO GERAL DE EFETIVO EMPREGADO"); y = tabela(X0 + TW + SEP, "vtr", "2.1.2 VIATURAS", "RESUMO GERAL DE VIATURAS EMPREGADAS");
+  doc.setFillColor(...AZ); doc.rect(X0 + TW, yT, SEP, y - yT, "F");
+  // 3. faltas
+  y = barra(y, "3. CONTROLE DE FALTAS"); const lh3 = 3.5;
+  const fc = [[7, "ORD"], [16, "GRAD"], [45, "NOME"], [12, "IDT"], [TW - 80, "OPM"]], fd = [[7, "ORD"], [16, "GRAD"], [45, "NOME"], [TW - 68, "IDT"]];
+  const linhasT = (x, cols, y0, n, ini, pref, keys, hh = 3) => { let xx = x; cols.forEach(([w, t]) => { cel(xx, y0, w, hh, t, { size: 5.4, max: 2 }); xx += w; });
+    for (let i = 0; i < n; i++) { xx = x; const yy = y0 + hh + i * lh3; cols.forEach(([w], j) => { cel(xx, yy, w, lh3, j === 0 ? String(ini + i + 1) : V[`${pref}.${ini + i}.${keys[j - 1]}`], j === 0 ? { font: "helvetica", bold: false, size: 5.6 } : { font: "helvetica", bold: false, size: 5.8, align: j === 2 ? "left" : "center" }); xx += w; }); }
+    return y0 + hh + n * lh3; };
+  linhasT(X0, fc, y, 10, 0, "falta", ["grad", "nome", "idt", "opm"]); const y3 = linhasT(X0 + TW + SEP, fd, y, 10, 10, "falta", ["grad", "nome", "idt"]);
+  doc.setFillColor(...AZ); doc.rect(X0 + TW, y, SEP, y3 - y, "F"); y = y3;
+  // 4. atrasos
+  y = barra(y, "4. CONTROLE DE ATRASOS");
+  y = linhasT(X0, [[7, "ORD"], [17, "GRAD"], [71.5, "NOME"], [12, "OPM"], [20, "IDT"], [24, "HORÁRIO DE CHEGADA"], [39.5, "TEMPO DE ATRASO"]], y, 11, 0, "atraso", ["grad", "nome", "opm", "idt", "cheg", "tempo"], 4.4);
+  // 5. materiais
+  y = barra(y, "5. MATERIAIS EMPREGADOS");
+  { const mc = [[7, "ORD"], [50, "MATERIAL"], [TW - 57, "QUANTIDADE"]]; const desenha = (x, ini) => { let xx = x; mc.forEach(([w, t]) => { cel(xx, y, w, 3, t, { size: 5.8 }); xx += w; });
+      for (let i = 0; i < 5; i++) { const m = MATERIAIS[ini + i], yy = y + 3 + i * 3.4; xx = x; [String(ini + i + 1), m, V["mat." + m]].forEach((t, j) => { cel(xx, yy, mc[j][0], 3.4, t, { font: j === 1 ? "times" : "helvetica", bold: false, size: 5.8 }); xx += mc[j][0]; }); } };
+    desenha(X0, 0); desenha(X0 + TW + SEP, 5); doc.setFillColor(...AZ); doc.rect(X0 + TW, y, SEP, 3 + 5 * 3.4, "F"); y += 3 + 5 * 3.4; }
+  // 6. produtividade
+  y = barra(y, "6. PRODUTIVIDADE");
+  { const ph = 3.6; cel(X0, y, TW, 3, "ABORDAGENS", { size: 6.6 }); cel(X0 + TW + SEP, y, TW, 3, "OCORRÊNCIAS", { size: 6.6 }); const y0 = y + 3;
+    const lw = [13, 20, 10.5, 13, 20, TW - 76.5]; let xx = X0;
+    cel(xx, y0, lw[0], ph * 3, "VEÍCULOS", { bold: false, size: 5.6 }); cel(X0 + lw[0] + lw[1] + lw[2], y0, lw[3], ph * 3, "VEÍCULOS", { bold: false, size: 5.6 });
+    for (let i = 0; i < 3; i++) { const yy = y0 + i * ph; cel(X0 + lw[0], yy, lw[1], ph, REL_AB[i][1], { bold: false, size: 5.4 }); cel(X0 + lw[0] + lw[1], yy, lw[2], ph, V["prod." + REL_AB[i][0]], { font: "helvetica", size: 6 });
+      cel(X0 + lw[0] + lw[1] + lw[2] + lw[3], yy, lw[4], ph, REL_AB[i + 3][1], { bold: false, size: 5.4 }); cel(X0 + TW - lw[5], yy, lw[5], ph, V["prod." + REL_AB[i + 3][0]], { font: "helvetica", size: 6 }); }
+    const yb = y0 + 3 * ph; cel(X0, yb, lw[0] + lw[1], ph * 2, "BARES E SIMILARES", { bold: false, size: 5.4 }); cel(X0 + lw[0] + lw[1], yb, lw[2], ph * 2, V["prod.bares"], { font: "helvetica", size: 6 });
+    cel(X0 + lw[0] + lw[1] + lw[2], yb, lw[3] + lw[4], ph * 2, "PESSOAS", { bold: false, size: 5.4 }); cel(X0 + TW - lw[5], yb, lw[5], ph * 2, V["prod.pessoas"], { font: "helvetica", size: 6 });
+    const ow = [37, 9.5, 32, TW - 78.5], xo = X0 + TW + SEP;
+    for (let i = 0; i < 5; i++) { const yy = y0 + i * ph, a = REL_OC[i * 2], b = REL_OC[i * 2 + 1]; let x2 = xo;
+      [[a[1], 0], [V["prod." + a[0]], 1], [b[1], 0], [V["prod." + b[0]], 1]].forEach(([t, isv], j) => { cel(x2, yy, ow[j], ph, t, isv ? { font: "helvetica", size: 6 } : { bold: false, size: 5.3 }); x2 += ow[j]; }); }
+    doc.setFillColor(...AZ); doc.rect(X0 + TW, y, SEP, 3 + 5 * ph, "F"); y = y0 + 5 * ph; }
+  // ---------- folha 2 ----------
+  doc.addPage(); y = 10;
+  cel(X0, y, W, 3.6, "7. CONTROLE DE DETIDOS", { fill: AZE, cor: [255, 255, 255], size: 7.4 }); y += 3.6;
+  y = linhasT(X0, [[7, "ORD"], [52, "NOME"], [56, "ENDEREÇO"], [9, "IDADE"], [15, "DESTINO"], [12.5, "MOTIVO"], [39.5, "VÍTIMA"]], y, 11, 0, "det", ["nome", "end", "idade", "dest", "mot", "vit"]);
+  cel(X0, y, W, 3.8, "8. OBSERVAÇÕES", { fill: AZE, cor: [255, 255, 255], size: 7.6 }); y += 3.8;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(7);
+  for (const [k, l] of REL_OBS) { cel(X0, y, W, 3.5, l, { fill: VERDE, cor: [255, 255, 255], size: 7 }); y += 3.5;
+    const ls = doc.splitTextToSize(String(V["obs." + k] || "").toUpperCase(), W - 3); const n = Math.max(5, ls.length);
+    for (let i = 0; i < n; i++) { cel(X0, y, W, 3.5, ls[i] || "", { font: "helvetica", bold: false, size: 6.8, align: "left" }); y += 3.5; } }
+  y += 17; doc.setFont("helvetica", "normal"); doc.setFontSize(6.8);
+  const xm = 117, lnD = 10, lnM = 26;
+  doc.text("Manaus,", xm, y); doc.line(xm + 9, y + 0.4, xm + 9 + lnD, y + 0.4); doc.text(V.dia || "", xm + 9 + lnD / 2, y - 0.3, { align: "center" });
+  doc.text("de", xm + 9 + lnD + 1, y); doc.line(xm + 13 + lnD, y + 0.4, xm + 13 + lnD + lnM, y + 0.4); doc.text(V.mes || "", xm + 13 + lnD + lnM / 2, y - 0.3, { align: "center" });
+  doc.text("de " + (V.ano || ""), xm + 14 + lnD + lnM, y);
+  y += 28; doc.setLineWidth(0.25); doc.line(68, y, 128, y); doc.setFontSize(6.8);
+  if (V.assina) doc.text(String(V.assina), 98, y + 3.4, { align: "center" });
+  doc.text("CMT DA OPERAÇÃO", 98, y + (V.assina ? 6.6 : 3.4), { align: "center" });
   const nome = `Relatorio_${(s.operacao || "operacao").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "_")}_${s.data}.pdf`;
-  doc.save(nome); toast("PDF salvo. Agora assine no gov.br ou anexe no SIGED.", "ok");
+  doc.save(nome); toast("PDF salvo. Assine no gov.br, no SIGED ou imprima para assinatura física.", "ok");
   return nome;
 }
 
