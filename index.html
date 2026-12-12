@@ -27,7 +27,6 @@ window.MF_CONFIG = {
   SUBTITULO: "Polícia Militar do Amazonas"
 };
 </script>
-
 <script>
 //---------------------------------------------------------------------
 //
@@ -3333,9 +3332,12 @@ function apiSupabase(url, key) {
     async pubServico(c) { return chk(await sb.rpc("pub_servico", { p_codigo: c })); },
     async pubLookup(c, m) { return chk(await sb.rpc("pub_lookup", { p_codigo: c, p_matricula: m })); },
     async buscaNome(c, q) { return chk(await sb.rpc("pub_busca_nome", { p_codigo: c || "", p_q: q })); },
-    async pubSubmit(c, d) { return chk(await sb.rpc("pub_submit", { p_codigo: c, p_dados: { ...normVtr(d), _hp: d._hp || "" } })); },
+    async pubSubmit(c, d) { return chk(await sb.rpc("pub_submit", { p_codigo: c, p_dados: { ...normVtr(d), _hp: d._hp || "", _lat: d._lat ?? "", _lng: d._lng ?? "" } })); },
     async pubGet(t) { return chk(await sb.rpc("pub_get", { p_token: t })); },
     async ativaLink(t) { return chk(await sb.rpc("pub_ativa_link", { p_link: t })); },
+    async aprovaVtr(id, ok) { return chk(await sb.rpc("aprova_vtr", { p_id: id, p_ok: ok })); },
+    async liberaOficial(sid, ci, f, p) { return chk(await sb.rpc("libera_oficial", { p_sid: sid, p_ci: ci, p_funcao: f, p_perms: p || {} })); },
+    async revogaOficial(sid, ci) { return chk(await sb.rpc("revoga_oficial", { p_sid: sid, p_ci: ci })); },
     async novoLinkVtr(id) { return chk(await sb.rpc("novo_link_vtr", { p_id: id })); },
     async pubRecupera(c, ci, tel) { return chk(await sb.rpc("pub_recupera", { p_codigo: c, p_ci: ci, p_tel: tel })); },
     async pubUpdate(t, d) { const n = normVtr(d); delete n.setor_fixo; delete n.substituicoes; delete n.gps_off; return chk(await sb.rpc("pub_update", { p_token: t, p_dados: n })); },
@@ -3526,9 +3528,10 @@ function apiDemo() {
       if (d.viaturas.some(v => v.servico_id === s.id && nPf(v.prefixo) === nPf(n.prefixo))) err(`A VTR ${n.prefixo} já foi cadastrada neste serviço. Se precisar corrigir, use o link de edição ou fale com o comando.`);
       const cf = conflito(s.id, null, n.integrantes); if (cf) err("CI " + cf);
       aprende(n.integrantes);
-      const v = { ...n, id: uid(), servico_id: s.id, status: "", status_obs: "", status_em: null, ordem: 0, origem: "publico", token: uid(), criado_em: now(), atualizado_em: now() };
-      d.viaturas.push(v); d.eventos.push({ id: evId(), servico_id: s.id, viatura_id: v.id, codigo: "CADASTRO", obs: "Cadastrada pela guarnição", autor: "GU " + v.prefixo, em: now() });
-      save(d); return { id: v.id, token: v.token };
+      const via = aprovaAutoLocal(s, n.integrantes, raw._lat, raw._lng);
+      const v = { ...n, id: uid(), servico_id: s.id, status: "", status_obs: "", status_em: null, ordem: 0, origem: "publico", token: uid(), criado_em: now(), atualizado_em: now(), aprovada: !!via, aprov_info: via ? { via, em: now() } : { pendente_em: now() } };
+      d.viaturas.push(v); d.eventos.push({ id: evId(), servico_id: s.id, viatura_id: v.id, codigo: "CADASTRO", obs: via ? "Cadastrada pela guarnição" : "Cadastrada pela guarnição – aguardando aprovação", autor: "GU " + v.prefixo, em: now() });
+      save(d); return { id: v.id, token: v.token, aprovada: !!via };
     },
     async pubRecupera(c, ci, tel) {
       const d = D(); const s = d.servicos.find(x => x.codigo === up(c)); if (!s || s.estado === "encerrado") err("Serviço não encontrado ou encerrado.");
@@ -3536,6 +3539,12 @@ function apiDemo() {
       return d.viaturas.filter(v => v.servico_id === s.id && (v.integrantes || []).some(i => digits(i.matricula) === m && digits(i.telefone).slice(-9) === t)).map(v => ({ token: v.token, prefixo: v.prefixo, tipo: v.tipo, opm: v.opm }));
     },
     async ativaLink(t) { const d = D(); let v = d.viaturas.find(x => (x.link_token || x.token) === t && x.link_token); if (v) { if (v.link_usado_em) err("Este link já foi aberto em outro aparelho. O link da VTR é pessoal e não pode ser repassado. Peça ao comando para reenviar o link."); v.token = uid(); v.link_usado_em = now(); save(d); return { token: v.token }; } v = d.viaturas.find(x => x.token === t); if (!v) err("Link inválido ou VTR removida pelo comando."); if (!v.link_token) v.link_token = t === v.token ? uid() : v.link_token; v.link_usado_em = v.link_usado_em || now(); save(d); return { token: v.token }; },
+    async aprovaVtr(id, ok) { const d = D(), v = d.viaturas.find(x => x.id === id); if (!v) err("VTR não encontrada.");
+      if (ok) { v.aprovada = true; v.aprov_info = { via: "comando", em: now() }; } else d.viaturas = d.viaturas.filter(x => x.id !== id);
+      d.eventos.push({ id: evId(), servico_id: v.servico_id, viatura_id: ok ? v.id : null, codigo: ok ? "APROVADA" : "RECUSADA", obs: ok ? "Cadastro aprovado" : "Cadastro da VTR " + v.prefixo + " recusado", autor: "COMANDO", em: now() }); save(d); return { ok: true }; },
+    async liberaOficial(sid, ci, f, p) { const d = D(), s = d.servicos.find(x => x.id === sid), c = digits(ci); if (c.length < 3) err("Informe a CI.");
+      s.extras = s.extras || {}; s.extras.funcoes = [...(s.extras.funcoes || []).filter(x => digits(x.ci) !== c), { ci: c, nome: "", posto: "", funcao: f, perms: p || {}, por: "COMANDO", em: now() }]; save(d); return { ok: true, nome: "CI " + c }; },
+    async revogaOficial(sid, ci) { const d = D(), s = d.servicos.find(x => x.id === sid); s.extras.funcoes = (s.extras.funcoes || []).filter(x => digits(x.ci) !== digits(ci)); save(d); return { ok: true }; },
     async novoLinkVtr(id) { const d = D(); const v = d.viaturas.find(x => x.id === id); v.link_token = uid(); v.link_usado_em = null; save(d); return { link_token: v.link_token }; },
     async pubGet(t) { const d = D(); const v = d.viaturas.find(x => x.token === t); if (!v) err("Cadastro não encontrado (pode ter sido removido pelo comando)."); const s = d.servicos.find(x => x.id === v.servico_id); if (s.estado === "encerrado") err("Serviço encerrado."); const vv = { ...v }; delete vv.token; return { servico: srvPub(s), viatura: vv }; },
     async pubUpdate(t, raw) {
@@ -3764,6 +3773,7 @@ async function telaCodigo(app, codigo) {
     <button type="button" class="btn blk" id="btRec" style="margin-bottom:10px">${ic("link")} Já cadastrei minha VTR: recuperar o link</button>
     ${!rr && APARELHO.gu() ? `<div class="card" id="guSalva" style="border-left:4px solid var(--acc)"><div class="row" style="gap:8px"><span class="sp"><b>Guarnição salva neste aparelho</b><div class="tiny">${esc(nomeVtr(APARELHO.gu()))} • ${esc(N(APARELHO.gu().opm || ""))} • ${n2((APARELHO.gu().integrantes || []).length)} PM</div></span><button type="button" class="btn gold sm" id="guUsa">${ic("check")} Usar e revisar</button></div></div>` : ""}
     <form id="fv">${rr ? avisoRascunho(rr) : ""}${formVtr(rr ? rr.d : {}, srv, false)}
+    ${(srv.extras || {}).aprovacao !== false ? `<label class="chk mt"><input type="checkbox" id="guLoc" ${(srv.extras || {}).local_ativo ? "checked" : ""}> Confirmar pela minha localização <span class="tiny">(se a guarnição estiver junto do comandante, o cadastro é aprovado na hora; senão, aguarda aprovação do comando)</span></label>` : ""}
     <input type="text" name="_hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
     <div class="card"><label class="chk" style="min-height:0;margin-bottom:8px"><input type="checkbox" id="guAp" ${APARELHO.on() ? "checked" : ""}> Guardar os dados da guarnição neste aparelho para os próximos serviços</label>
     <div class="tiny" style="margin:-4px 0 10px">Ficam só neste celular, não no sistema. ${APARELHO.gu() || Object.keys(APARELHO.pms()).length ? `<a href="#" id="guApaga">Apagar os dados salvos</a>` : ""}</div>
@@ -3781,11 +3791,12 @@ async function telaCodigo(app, codigo) {
     const d = lerFormVtr($("#fv")); const v = validaVtr(d); if (v) return toast(v, "err");
     d._hp = $("#fv")._hp.value;
     const bt = $("#btEnv"); bt.disabled = true;
+    if ($("#guLoc") && $("#guLoc").checked && navigator.geolocation) await new Promise(ok => navigator.geolocation.getCurrentPosition(p => { d._lat = p.coords.latitude; d._lng = p.coords.longitude; ok(); }, () => ok(), { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 }));
     try {
       const r = await S.api.pubSubmit(srv.codigo, d);
       ra.limpa(); APARELHO.guarda(d);
       minhas.add({ token: r.token, prefixo: limpaPrefixo(d.prefixo), nome: nomeVtr(normVtr(d)), operacao: srv.operacao, data: srv.data });
-      telaEnviado(app, r.token, srv, d);
+      telaEnviado(app, r.token, srv, d, r.aprovada);
     } catch (er) { toast(errMsg(er), "err"); bt.disabled = false; }
   };
 }
@@ -3818,12 +3829,13 @@ function cardServicoPub(s) {
     <div class="muted mt" style="font-size:14px">${ic("clock", 14)} ${esc(fmtDataT(s.data))} • ${esc(N(s.turno))} • ${esc(s.horario)}</div>
     ${s.pr ? `<div class="muted" style="font-size:14px">${ic("pin", 14)} PR: ${esc(N(s.pr))}</div>` : ""}</div>`;
 }
-function telaEnviado(app, token, srv, d) {
+function telaEnviado(app, token, srv, d, aprovada) {
   const link = baseUrl() + "?t=" + token;
   app.innerHTML = `<div class="wrap narrow"><div class="card mt2" style="text-align:center">
     <div style="width:64px;height:64px;border-radius:50%;background:var(--okbg);color:var(--ok);display:grid;place-items:center;margin:4px auto 10px">${ic("check", 34)}</div>
     <h2 style="margin:0">Cadastro enviado!</h2>
     <p class="muted">${esc(nomeVtr(normVtr(d)))} • ${esc(N(up(d.opm)))}</p>
+    ${aprovada === false ? `<div class="rasc" style="text-align:left">${ic("clock")} <b>Aguardando aprovação do comando.</b> A VTR só entra no mapa da força depois que o comandante ou o supervisor aprovar.</div>` : ""}
     <p style="font-size:14px">Este é o <b>link da sua VTR</b>. Com ele você corrige os dados (enquanto o preenchimento estiver aberto) e informa o <b>status/destino</b> durante o serviço. Ele já ficou salvo neste aparelho.</p>
     <div class="grid mt"><a class="btn pri" href="#/v/${esc(token)}">${ic("radio")} Abrir minha VTR</a>
     <button class="btn" id="cpL">${ic("copy")} Copiar link</button>
@@ -4412,7 +4424,7 @@ async function carregaServico(silencioso) {
   const r = rota(); const id = r[2]; if (r[0] !== "cmd" || r[1] !== "s" || !id) return;
   try {
     const [s, vs, evs, regs] = await Promise.all([S.api.getServico(id), S.api.listViaturas(id), S.api.listEventos(id), S.api.listRegistros(id)]);
-    S.srv = s; S.vtrs = vs.filter(vAtiva); S.vtrsSaiu = vs.filter(v => !vAtiva(v)); S.evs = evs; S.regs = regs;
+    S.srv = s; S.vtrs = vs.filter(v => vAtiva(v) && v.aprovada !== false); S.vtrsPend = vs.filter(v => vAtiva(v) && v.aprovada === false); S.vtrsSaiu = vs.filter(v => !vAtiva(v)); S.evs = evs; S.regs = regs;
   } catch (e) { if (!silencioso) throw e; return; }
   desenhaServico(silencioso);
   envioAutomatico();
@@ -4500,7 +4512,11 @@ function abaVtr(el) {
   const s = S.srv, f = S.filtro;
   const grupos = [...new Set(S.vtrs.map(v => v.comando || "SEM GRANDE COMANDO"))].sort();
   const rascV = RASC.lista().filter(r => r.id === "st_novo_" + S.srv.id || S.vtrs.some(v => r.id === "st_" + v.id));
-  el.innerHTML = `${rascV.map(r => { const v = S.vtrs.find(x => r.id === "st_" + x.id); return `<div class="rasc">${ic("clock", 15)}<span class="sp">${v ? "Edição da " + esc(nomeVtr(v)) : "Cadastro de viatura"} em andamento, salvo às <b>${hmin(hhmm(new Date(r.em)))}</b>.</span><button class="btn sm gold" data-cont="${esc(v ? v.id : "")}">Continuar</button></div>`; }).join("")}${cardPrevisto()}${cardFaltas()}${cardFuncoes()}<div class="row noprint mt">
+  const pend = S.vtrsPend || [];
+  el.innerHTML = `${pend.length ? `<div class="card" style="border-color:var(--gold)"><h3>${ic("clock")} Aguardando aprovação (${pend.length})</h3>
+      <p class="tiny" style="margin-top:-6px">Cadastradas pelo link do serviço. Só entram no quantitativo e no mapa depois de aprovadas.</p>
+      ${pend.map(v => { const c = cmtDe(v); return `<div class="row" style="gap:8px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><b>${esc(nomeVtr(v))}</b><span class="tiny sp">${esc(N(v.opm || ""))}${c ? " · " + idPM(c.posto, c.nome, c.matricula, { fmt: "html" }) : ""} · ${(v.integrantes || []).length} PM</span>
+        <button class="btn sm ok" data-apv="${esc(v.id)}">${ic("check", 14)} Aprovar</button><button class="btn sm bad" data-rec="${esc(v.id)}">${ic("x", 14)} Recusar</button></div>`; }).join("")}</div>` : ""}${rascV.map(r => { const v = S.vtrs.find(x => r.id === "st_" + x.id); return `<div class="rasc">${ic("clock", 15)}<span class="sp">${v ? "Edição da " + esc(nomeVtr(v)) : "Cadastro de viatura"} em andamento, salvo às <b>${hmin(hhmm(new Date(r.em)))}</b>.</span><button class="btn sm gold" data-cont="${esc(v ? v.id : "")}">Continuar</button></div>`; }).join("")}${cardPrevisto()}${cardFaltas()}${cardFuncoes()}<div class="row noprint mt">
       ${podeUI("editar_vtr") ? `<button class="btn" id="impCpe" title="Cole a relação enviada pelas unidades do CPE (WhatsApp) e adicione ao mapa">${ic("plus")} Importar VTRs (mensagem, foto ou arquivo)</button><button class="btn" id="eqUsa">${ic("users")} Equipes salvas</button>` : ""}
       ${S.vtrs.length ? `<button class="btn" id="distSet">${ic("pin")} Distribuir setores</button>` : ""}
       <input id="fq" placeholder="Buscar VTR, nome, CI, setor..." value="${esc(f.q)}" style="flex:2;min-width:180px">
@@ -4549,6 +4565,9 @@ function abaVtr(el) {
   const ds = $("#distSet", el); if (ds) ds.onclick = () => definirSetor(S.vtrs);
   const ic2 = $("#impCpe", el); if (ic2) ic2.onclick = () => importaCpe();
   const eq = $("#eqUsa", el); if (eq) eq.onclick = () => telaEquipes();
+  $$("[data-apv],[data-rec]", el).forEach(b => b.onclick = async () => { const ok = !!b.dataset.apv, v = (S.vtrsPend || []).find(x => x.id === (b.dataset.apv || b.dataset.rec)); if (!v) return;
+    if (!ok && !(await confirma(`Recusar o cadastro da ${esc(nomeVtr(v))}? O cadastro será apagado.`, "Recusar", true))) return;
+    try { await S.api.aprovaVtr(v.id, ok); toast(ok ? "VTR aprovada." : "Cadastro recusado.", "ok"); carregaServico(true); } catch (er) { toast(errMsg(er), "err"); } });
   if ((S.vtrsSaiu || []).length) el.insertAdjacentHTML("beforeend", `<details class="card mt" style="margin-bottom:84px"><summary><b>Substituídas no turno (fora do quantitativo): ${S.vtrsSaiu.length}</b></summary>
     ${S.vtrsSaiu.map(v => { const x = saiuDe(v), c = cmtDe(v); return `<div class="row" style="gap:8px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><b>${esc(nomeVtr(v))}</b><span class="tiny">${esc(N(v.opm || ""))}${c ? " · " + idPM(c.posto, c.nome, "", { fmt: "html" }) : ""}</span><span class="tiny sp">substituída pela ${esc(limpaPrefixo(x.para))} às ${esc(hmin(x.hora))}${x.motivo ? " (" + esc(F(x.motivo)) + ")" : ""}${x.destino ? ` · seguiu para ${esc(F(x.destino))}` : ""}</span>${podeUI("editar_vtr") ? `<button class="chip" data-desf="${esc(v.id)}">Desfazer</button>` : ""}</div>`; }).join("")}</details>`);
   $$("[data-desf]", el).forEach(b => b.onclick = async () => { const v = S.vtrsSaiu.find(x => x.id === b.dataset.desf); if (!v || !(await confirma(`Desfazer a substituição da ${esc(nomeVtr(v))}? Ela volta a contar no quantitativo.`))) return;
@@ -4559,6 +4578,13 @@ function abaVtr(el) {
   $$("[data-cont]", el).forEach(b => b.onclick = () => editarVtrStaff(b.dataset.cont ? S.vtrs.find(v => v.id === b.dataset.cont) : null));
 }
 /* ---- substituição de viatura: mantém o registro (guarnição, status, produtividade) e não altera o quantitativo ---- */
+/* aprovação automática (mesma regra do servidor): CI na lista do serviço ou guarnição perto do comandante */
+function distM(a, b, c, d) { const R = 6371000, r = x => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
+function aprovaAutoLocal(s, integ, la, lo) { const e = s.extras || {};
+  if (e.aprovar_vtr === "nao") return "sem_aprovacao";
+  const cis = (e.escala_cis || []).map(digits).filter(x => x.length >= 3); if ((integ || []).some(i => cis.includes(digits(i.matricula)))) return "escala";
+  const l = e.loc_cmt; if (l && la != null && la !== "" && Date.now() - new Date(l.em) < 3 * 36e5 && distM(+l.lat, +l.lng, +la, +lo) <= (+l.raio || 300)) return "local";
+  return null; }
 /* VTR que saiu da operação, substituída por outra VTR com outra guarnição: fica no histórico e fora do quantitativo */
 const saiuDe = v => (v.substituicoes || []).find(x => x.saiu);
 const vAtiva = v => !saiuDe(v);
@@ -5026,6 +5052,47 @@ function abaCfg(el) {
   };
   const dl = $("#dl", el);
   if (dl) dl.onclick = async () => { if (!(await confirma(`Excluir a Operação ${esc(N(up(s.operacao)))} de ${esc(fmtDataT(s.data))} com ${S.vtrs.length} viatura(s)?`, "Excluir", true))) return; try { await S.api.delServico(s.id); S.srv = null; toast("Serviço excluído.", "ok"); ir("cmd"); } catch (x) { toast(errMsg(x), "err"); } };
+  abaAcesso(el);
+
+}
+
+/* ---- acesso ao serviço: aprovação das VTRs do link e funções dos oficiais/policiais ---- */
+const FUNCOES_SRV = [["coord", "Coordenador"], ["cmt", "Comandante da operação"], ["supervisor", "Supervisor / fiscal"], ["auxiliar", "Auxiliar (função específica)"], ["leitor", "Leitor (só visualiza)"]];
+const PERMS_AUX = [["relatorio", "Relatório"], ["frota", "Frota"], ["ocorrencias", "Ocorrências"], ["texto", "Texto do mapa da força"], ["cartoes", "Cartões-programa"]];
+function abaAcesso(el) {
+  const s = S.srv, e = ex(s), l = e.loc_cmt, fs = (e.funcoes || []).slice().sort((a, b) => antig(a.posto) - antig(b.posto));
+  const locOk = l && Date.now() - new Date(l.em) < 3 * 36e5;
+  el.insertAdjacentHTML("afterbegin", `<div class="card"><h3>${ic("lock")} Acesso ao serviço</h3>
+    <label class="chk"><input type="checkbox" id="acAp" ${e.aprovar_vtr !== "nao" ? "checked" : ""}> Exigir aprovação das VTRs cadastradas pelo link</label>
+    <p class="tiny" style="margin:-2px 0 8px">Com a opção ligada, a VTR fica em "Aguardando aprovação" (aba Viaturas) até o comandante ou o supervisor aprovar. É aprovada na hora quando:</p>
+    <div class="grid g2">
+      <div><label class="f">Guarnição junto de mim (localização)</label>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" id="acLoc">${ic("pin", 14)} Marcar minha posição agora</button>
+        <select id="acRaio" style="width:auto">${[100, 300, 500, 1000].map(r => `<option value="${r}" ${(+(l || {}).raio || 300) === r ? "selected" : ""}>até ${r} m</option>`).join("")}</select>
+        ${l ? `<button class="btn sm" id="acLocOff">${ic("x", 14)} Desligar</button>` : ""}</div>
+        <div class="tiny">${locOk ? `Ativa desde ${hhmm(new Date(l.em))} (vale por 3 h).` : l ? "Posição marcada há mais de 3 h: marque de novo na formatura." : "Marque na formatura, no local do PR."}</div></div>
+      <div><label class="f">CI escaladas (uma por linha ou separadas por vírgula)</label><textarea id="acCis" rows="3" inputmode="numeric">${esc((e.escala_cis || []).join("\n"))}</textarea>
+        <div class="tiny">Se algum integrante da VTR tiver uma dessas CI, o cadastro é aprovado sozinho.</div></div></div>
+    <div class="row mt"><span class="sp"></span><button class="btn pri sm" id="acSv">${ic("check")} Salvar regras</button></div>
+    <h3 class="mt">${ic("users")} Oficiais e policiais com função neste serviço</h3>
+    <p class="tiny" style="margin-top:-6px">Só o criador do serviço, o coordenador e o comandante da operação dão acesso. Ninguém concede função acima da sua nem retira acesso de quem tem função igual ou superior. O acesso termina sozinho 2 dias após a data do serviço. O policial precisa ter entrado no aplicativo com a conta Google e informado a CI.</p>
+    ${fs.length ? fs.map(f => `<div class="row" style="gap:8px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span class="sp">${f.nome ? idPM(f.posto, f.nome, f.ci, { fmt: "html" }) : "CI " + esc(f.ci)} · <b>${esc((FUNCOES_SRV.find(x => x[0] === f.funcao) || [0, f.funcao])[1])}</b>${f.funcao === "auxiliar" ? ` <span class="tiny">(${Object.keys(f.perms || {}).filter(k => f.perms[k]).map(k => (PERMS_AUX.find(x => x[0] === k) || [0, k])[1]).join(", ") || "sem permissões"})</span>` : ""}</span><button class="btn sm bad" data-rev="${esc(f.ci)}">${ic("x", 14)} Retirar</button></div>`).join("") : `<div class="tiny">Nenhuma função dada ainda.</div>`}
+    <form id="acF" class="grid g2 mt"><div><label class="f">CI</label><input name="ci" data-num="digitos" inputmode="numeric" maxlength="8" required></div>
+      <div><label class="f">Função</label><select name="fn">${FUNCOES_SRV.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select></div>
+      <div id="acPerms" style="grid-column:1/-1" hidden><label class="f">O auxiliar pode</label><div class="chips">${PERMS_AUX.map(([k, t]) => `<label class="chip"><input type="checkbox" data-pm="${k}"> ${t}</label>`).join("")}</div></div>
+      <div style="grid-column:1/-1" class="row"><span class="sp"></span><button class="btn gold sm">${ic("plus")} Dar acesso</button></div></form></div>`);
+  const f = $("#acF", el);
+  f.fn.onchange = () => { $("#acPerms", el).hidden = f.fn.value !== "auxiliar"; };
+  const salva = async (campos, msg) => { try { await salvaSrv({ extras: { ...ex(S.srv), ...campos } }, msg); render(); } catch (er) { toast(errMsg(er), "err"); } };
+  $("#acSv", el).onclick = () => salva({ aprovar_vtr: $("#acAp", el).checked ? "sim" : "nao", escala_cis: [...new Set($("#acCis", el).value.split(/[\s,;]+/).map(digits).filter(x => x.length >= 3))] }, "Regras salvas.");
+  $("#acLoc", el).onclick = () => { if (!navigator.geolocation) return toast("Este aparelho não informa a localização.", "err");
+    navigator.geolocation.getCurrentPosition(p => salva({ loc_cmt: { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), em: new Date().toISOString(), raio: +$("#acRaio", el).value } }, "Posição marcada. Vale por 3 horas."),
+      () => toast("Não foi possível obter a localização. Libere o acesso à localização no navegador.", "err"), { enableHighAccuracy: true, timeout: 12000 }); };
+  const off = $("#acLocOff", el); if (off) off.onclick = () => { const x = { ...ex(S.srv) }; delete x.loc_cmt; salvaSrv({ extras: x }, "Aprovação por localização desligada.").then(render); };
+  f.onsubmit = async ev => { ev.preventDefault(); const perms = {}; $$("[data-pm]", f).forEach(c => { if (c.checked) perms[c.dataset.pm] = true; });
+    try { const r = await S.api.liberaOficial(s.id, f.ci.value, f.fn.value, perms); toast(`Acesso dado a ${r.nome || "CI " + digits(f.ci.value)}.`, "ok"); carregaServico(true); } catch (er) { toast(errMsg(er), "err"); } };
+  $$("[data-rev]", el).forEach(b => b.onclick = async () => { if (!(await confirma(`Retirar o acesso da CI ${esc(b.dataset.rev)} a este serviço?`, "Retirar", true))) return;
+    try { await S.api.revogaOficial(s.id, b.dataset.rev); toast("Acesso retirado.", "ok"); carregaServico(true); } catch (er) { toast(errMsg(er), "err"); } });
 }
 
 /* ============================== COMANDO E CONTROLE ============================== */
