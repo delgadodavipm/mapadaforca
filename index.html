@@ -2595,13 +2595,16 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .hN{flex:1;min-width:0;display:flex;flex-direction:column}.hN b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hV{white-space:nowrap}
 @media(max-width:480px){.hRow .bd{display:none}}
 .sedeIc span{display:inline-block;transform:translate(-50%,-50%);background:#1e3a8a;color:#fff;font:700 11px/1 system-ui;padding:4px 6px;border-radius:6px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);white-space:nowrap}
-.uLista{padding:4px 0}
-.uRow{display:grid;grid-template-columns:38px minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid var(--line)}
-.uRow:first-child{border-top:0}.uRow[hidden]{display:none}
-.uTx{min-width:0;display:flex;flex-direction:column;gap:1px}.ell{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.uAv{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font:700 13px/1 system-ui;background:var(--accbg);color:var(--acc)}
-.uAv.ok{background:var(--okbg);color:var(--ok)}.uAv.warn{background:var(--warnbg,var(--accbg));color:var(--warn)}.uAv.neu,.uAv.bad{opacity:.75}
-@media(max-width:560px){.uRow{grid-template-columns:34px minmax(0,1fr) auto;gap:10px;padding:10px 12px}.uAv{width:34px;height:34px}}
+.uLista{padding:2px 0}
+.uRow{border-top:1px solid var(--line)}.uRow:first-child{border-top:0}.uRow[hidden]{display:none}
+.uLin{display:grid;grid-template-columns:32px minmax(0,1fr) auto auto 32px;align-items:center;gap:10px;padding:8px 12px 8px 14px;min-height:52px}
+.uLin .btn.sm{min-height:34px;padding:4px 10px}.uBt{display:flex;gap:6px}
+.ell{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.uAv{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:700 12px/1 system-ui;background:var(--accbg);color:var(--acc)}
+.uAv.ok{background:var(--okbg);color:var(--ok)}.uAv.warn{color:var(--warn)}.uAv.neu,.uAv.bad{opacity:.7}
+.uMais{width:32px;height:32px;min-height:32px}.uMais svg{transition:transform .15s}.uMais.on svg{transform:rotate(90deg)}
+.uDet{display:grid;gap:4px;padding:2px 14px 12px 56px;font-size:13px}.uDet[hidden]{display:none}.uDet span{display:inline-block;min-width:110px;color:var(--tx3)}
+@media(max-width:560px){.uLin{grid-template-columns:28px minmax(0,1fr) auto 28px;gap:8px;padding:8px 8px 8px 10px}.uSt{display:none}.uAv{width:28px;height:28px}.uDet{padding-left:46px}.uDet span{min-width:90px}}
 .axBox[hidden]{display:none!important}
 .sedeIc.sup span{background:#b45309;font-size:12px;padding:5px 8px;z-index:2}
 #simBar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:8px;padding:8px 12px;background:#7c2d12;color:#fff;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.25)}#simBar .btn{color:#fff;border-color:rgba(255,255,255,.5);background:transparent}#simBar .btn.gold{background:#f59e0b;color:#111;border-color:#f59e0b}
@@ -2880,6 +2883,8 @@ function baseUrl() { return location.origin + location.pathname; }
 
 /* ============================== ÍCONES ============================== */
 const IC = {
+  chev: '<path d="m9 18 6-6-6-6"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
   send: '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
   camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
@@ -4735,11 +4740,15 @@ async function telaUsuarios(app) {
   const dono = !S.api.demo && S.api.isDono ? await S.api.isDono() : false;
   const linha = p => { const st = situacaoAcesso(p), eu = p.id === S.perfil.id, nome = [N(p.posto), N(p.nome)].filter(Boolean).join(" ") || p.email || "Conta sem nome";
     const ini = (N(p.nome) || p.email || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join("").toUpperCase();
-    const det = [p.matricula && "CI " + p.matricula, p.telefone && fmtTel(p.telefone), !p.matricula && (p.posto || p.nome) && p.email].filter(Boolean).join(" · ");
-    const bt = eu ? `<span class="bd acc">Você</span>` : st[0] === "venc" ? `<button class="btn sm gold" data-ax="${esc(p.id)}">${ic("refresh", 14)}<span class="hideSm"> Renovar</span></button>` : st[0] === "pend" ? `<button class="btn sm ok" data-ax="${esc(p.id)}">${ic("check", 14)}<span class="hideSm"> Liberar</span></button>` : `<button class="btn sm" data-ax="${esc(p.id)}" title="Gerenciar acesso">${ic("edit", 14)}<span class="hideSm"> Gerenciar</span></button>`;
-    return `<div class="uRow" data-busca="${esc(up([nome, p.matricula, p.email, p.telefone].join(" ")))}"><span class="uAv ${st[2]}">${esc(ini)}</span>
-      <div class="uTx"><b class="ell">${esc(nome)}</b><div class="tiny ell">${esc(det)}</div><div class="tiny ell">${esc(resumoCurto(p))}</div></div>
-      <span class="bd ${st[2]} hideSm">${esc(st[1])}</span>${bt}</div>`; };
+    const bt = eu ? `<span class="bd acc">Você</span>`
+      : st[0] === "pend" ? `<button class="btn sm ok" data-ax="${esc(p.id)}" title="Liberar acesso">${ic("check", 14)}<span class="hideSm"> Liberar</span></button><button class="btn sm bad" data-rc="${esc(p.id)}" title="Recusar e bloquear">${ic("x", 14)}<span class="hideSm"> Recusar</span></button>`
+      : st[0] === "venc" ? `<button class="btn sm gold" data-ax="${esc(p.id)}" title="Renovar acesso">${ic("refresh", 14)}<span class="hideSm"> Renovar</span></button>`
+      : `<button class="btn sm" data-ax="${esc(p.id)}" title="Gerenciar acesso">${ic("edit", 14)}<span class="hideSm"> Gerenciar</span></button>`;
+    const det = [["CI", p.matricula], ["Telefone", p.telefone && fmtTel(p.telefone)], ["E-mail", p.email], ["Acesso", resumoCurto(p)], ["Situação", st[1]], ["Permissões", p.papel === "comando" || p.papel === "leitor" ? resumoPerms(p) : ""], ["Cadastrado em", p.criado_em && fmtValidade(p.criado_em)]].filter(x => x[1]);
+    return `<div class="uRow" data-busca="${esc(up([nome, p.matricula, p.email, p.telefone].join(" ")))}"><div class="uLin">
+      <span class="uAv ${st[2]}">${esc(ini)}</span><b class="ell">${esc(nome)}</b><span class="bd ${st[2]} uSt">${esc(st[0] === "ativo" && p.acesso_ate ? "até " + fmtValidade(p.acesso_ate) : st[0] === "venc" ? "Vencido" : st[1])}</span>
+      <span class="uBt">${bt}</span><button type="button" class="ib uMais" data-mais title="Ver detalhes" aria-label="Ver detalhes" aria-expanded="false">${ic("chev", 16)}</button></div>
+      <div class="uDet" hidden>${det.map(([k, v]) => `<div><span>${esc(k)}</span>${esc(v)}</div>`).join("")}</div></div>`; };
   app.innerHTML = `<div class="wrap narrow"><div class="row mt"><a class="ib" href="#/cmd">${ic("back")}</a><h2 style="margin:0" class="sp">Acessos</h2></div>
     <p class="muted">Libere, renove ou ajuste o acesso de cada oficial em <b>Gerenciar</b>: tipo de acesso (só acompanhar, comando operacional ou completo), quais serviços vê e até quando.</p>
     ${isAdmin() ? `<div class="card" style="margin-bottom:14px"><h3>${ic("shield")} Configuração geral</h3>
@@ -4778,6 +4787,9 @@ async function telaUsuarios(app) {
   $("#convAc", app).onclick = () => telaConvitesAcesso(() => telaUsuarios(app), null, "acompanhar");
   ligaListaConvites($("#cvLista", app), cvs, () => telaUsuarios(app));
   { const q = $("#usQ", app); q.oninput = () => { const t = up(q.value).trim(); $$("#usL .uRow", app).forEach(c => c.hidden = !!t && !c.dataset.busca.includes(t)); $$("#usL details", app).forEach(d => { if (t) d.open = true; }); }; }
+  $("#usL", app).addEventListener("click", async e => {
+    const m = e.target.closest("[data-mais]"); if (m) { const d = m.closest(".uRow").querySelector(".uDet"); d.hidden = !d.hidden; m.setAttribute("aria-expanded", String(!d.hidden)); m.classList.toggle("on", !d.hidden); return; }
+    const rc = e.target.closest("[data-rc]"); if (rc) { if (!(await confirma("Recusar esta conta? Ela fica bloqueada e não acessa o sistema. Se for alguém conhecido, use Liberar."))) return; try { await S.api.setAcesso(rc.dataset.rc, { papel: "bloqueado" }); toast("Conta recusada e bloqueada.", "ok"); telaUsuarios(app); } catch (x) { toast(errMsg(x), "err"); } } });
   $$("[data-ax]", app).forEach(b => b.onclick = () => editaAcesso(ps.find(x => x.id === b.dataset.ax), () => telaUsuarios(app)));
 }
 
@@ -7431,23 +7443,26 @@ function estadoConv(c) {
 }
 function itemConv(c) {
   const st = estadoConv(c);
-  return `<div class="cvIt" data-id="${esc(c.id)}"><div class="row" style="gap:6px"><span class="sp"><b>${esc(nomeConv(c))}</b> <span class="tiny">CI ${esc(c.ci)}${c.email ? " • " + esc(c.email) : ""}</span></span><span class="bd ${st[0]}">${st[1]}</span></div>
-    <div class="tiny">${esc(resumoPerms(c))}${c.servicos ? ` • ${c.servicos.length} serviço(s)` : " • todos os serviços"}${c.acesso_ate ? " • até " + esc(fmtValidade(c.acesso_ate)) : ""}</div>
-    <div class="tiny">${c.usado_em ? `Usado em ${esc(fmtValidade(c.usado_em))}${c.usado_email ? ` pela conta <b>${esc(c.usado_email)}</b>${c.usado_nome ? " (" + esc(c.usado_nome) + ")" : ""}` : ""}` : `Link válido até ${esc(fmtValidade(c.expira_em))}${c.email ? "" : " • sem e-mail: você confirma quem entrar"}`}</div>
-    ${st[2] === "conf" ? htmlConfirmaConv(c) : ""}
-    ${st[2] === "aberto" ? `<div class="row" style="gap:6px;margin-top:6px"><button class="chip" data-ca="wa">${ic("wa", 13)} Reenviar</button><button class="chip" data-ca="cp">${ic("copy", 13)} Copiar link</button><button class="chip" data-ca="rv" style="color:var(--bad)">${ic("x", 13)} Revogar</button></div>` : ""}</div>`;
+  const det = [["CI", c.ci], ["E-mail", c.email], ["Acesso", resumoPerms(c) + (c.servicos ? ` • ${c.servicos.length} serviço(s)` : " • todos os serviços")], ["Válido até", c.acesso_ate && fmtValidade(c.acesso_ate)],
+    c.usado_em ? ["Usado em", fmtValidade(c.usado_em) + (c.usado_email ? ` pela conta ${c.usado_email}${c.usado_nome ? " (" + c.usado_nome + ")" : ""}` : "")] : ["Link válido até", fmtValidade(c.expira_em) + (c.email ? "" : " • sem e-mail: você confirma quem entrar")]].filter(x => x[1]);
+  const acoes = st[2] === "aberto" ? `<button class="btn sm" data-ca="wa" title="Reenviar pelo WhatsApp">${ic("wa", 14)}</button><button class="btn sm" data-ca="cp" title="Copiar link">${ic("copy", 14)}</button><button class="btn sm bad" data-ca="rv" title="Revogar">${ic("x", 14)}</button>` : "";
+  return `<div class="uRow cvIt" data-id="${esc(c.id)}"><div class="uLin"><span class="uAv ${st[0]}">${ic("mail", 15)}</span><b class="ell">${esc(nomeConv(c))}</b><span class="bd ${st[0]} uSt">${st[1]}</span><span class="uBt">${acoes}</span>
+    <button type="button" class="ib uMais" data-mais title="Ver detalhes" aria-label="Ver detalhes" aria-expanded="false">${ic("chev", 16)}</button></div>
+    ${st[2] === "conf" ? `<div style="padding:0 0 8px 50px">${htmlConfirmaConv(c)}</div>` : ""}
+    <div class="uDet" hidden>${det.map(([k, v]) => `<div><span>${esc(k)}</span>${esc(v)}</div>`).join("")}</div></div>`;
 }
 function htmlListaConvites(cs) {
   const g = k => cs.filter(c => estadoConv(c)[2] === k);
   const conf = g("conf"), ab = g("aberto"), ac = g("aceito"), fim = g("fim");
   if (!cs.length) return `<div class="card"><p class="tiny" style="margin:0">Nenhum convite enviado. Use Convidar oficial para criar o primeiro.</p></div>`;
-  return `${conf.length ? `<div class="grp">Aguardando sua confirmação (${conf.length})</div><div class="card">${conf.map(itemConv).join("")}</div>` : ""}
-    ${ab.length ? `<div class="grp">Enviados, aguardando o convidado (${ab.length})</div><div class="card">${ab.map(itemConv).join("")}</div>` : ""}
-    ${ac.length ? `<div class="grp">Aceitos (${ac.length})</div><div class="card">${ac.map(itemConv).join("")}</div>` : ""}
-    ${fim.length ? `<details class="mt"><summary class="tiny" style="cursor:pointer">Revogados, recusados e expirados (${fim.length})</summary><div class="card mt">${fim.map(itemConv).join("")}</div></details>` : ""}`;
+  return `${conf.length ? `<div class="grp">Aguardando sua confirmação (${conf.length})</div><div class="card uLista">${conf.map(itemConv).join("")}</div>` : ""}
+    ${ab.length ? `<div class="grp">Enviados, aguardando o convidado (${ab.length})</div><div class="card uLista">${ab.map(itemConv).join("")}</div>` : ""}
+    ${ac.length ? `<div class="grp">Aceitos (${ac.length})</div><div class="card uLista">${ac.map(itemConv).join("")}</div>` : ""}
+    ${fim.length ? `<details class="mt"><summary class="tiny" style="cursor:pointer">Revogados, recusados e expirados (${fim.length})</summary><div class="card uLista mt">${fim.map(itemConv).join("")}</div></details>` : ""}`;
 }
 function ligaListaConvites(el, cs, recarrega) {
   el.onclick = async e => {
+    const m = e.target.closest("[data-mais]"); if (m) { const d = m.closest(".uRow").querySelector(".uDet"); d.hidden = !d.hidden; m.setAttribute("aria-expanded", String(!d.hidden)); m.classList.toggle("on", !d.hidden); return; }
     if (await cliqueConfirmaConv(e, cs, recarrega)) return;
     const b = e.target.closest("[data-ca]"); if (!b) return; const c = cs.find(x => x.id === b.closest("[data-id]").dataset.id); if (!c) return;
     if (b.dataset.ca === "wa") whats(textoConvAcesso(c), c.telefone);
