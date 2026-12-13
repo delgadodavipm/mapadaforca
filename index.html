@@ -3638,8 +3638,11 @@ function apiDemo() {
     async painelOpm(opm) { const d = D(); const desc = opmDescIds(opm);
       return { acessos: "direto", lotacoes: (d.lotacoes || []).filter(l => l.opm_id === opm && l.situacao !== "revogada" && (!l.valido_ate || new Date(l.valido_ate) > new Date())), pendencias: (d.pendencias || []).filter(p => p.situacao === "pendente" && desc.includes(p.opm_id)) }; },
     async painelUnificado(opm, ini, fim) { const d = D(), desc = opmDescIds(opm);
-      return { servicos: d.servicos.filter(s => desc.includes(s.opm_id) && sobrepoe(janelaSrv(s), [+new Date(ini), +new Date(fim)])).map(s => ({ id: s.id, operacao: s.operacao, data: s.data, horario: s.horario, turno: s.turno, estado: s.estado, opm_id: s.opm_id, tipo: (s.extras || {}).tipo, area: (s.extras || {}).area,
-          viaturas: d.viaturas.filter(v => v.servico_id === s.id).map(v => ({ id: v.id, prefixo: v.prefixo, tipo: v.tipo, qtd: v.qtd, opm: v.opm, origem_opm: v.origem_opm || (opmDoTexto(v.opm) || {}).id || null, setor: v.setor, status: v.status, aprovada: v.aprovada !== false, cede_de: v.cede_de || null, cedida_para: v.cedida_para || null, ativa: vAtiva(v), cis: (v.integrantes || []).map(i => i.matricula).filter(Boolean), n: (v.integrantes || []).length })) })),
+      const rgDe = sid => { const l = (d.registros || []).filter(r => r.servico_id === sid), conta = {}; for (const r of l.filter(r => r.tipo === "ocorrencia")) for (const [k, n] of Object.entries((r.dados || {}).conta || {})) conta[k] = (conta[k] || 0) + (+n || 0);
+        return { ocorrencia: l.filter(r => r.tipo === "ocorrencia").length, falta: l.filter(r => r.tipo === "falta").length, atraso: l.filter(r => r.tipo === "atraso").length, conta }; };
+      return { pendencias: (d.pendencias || []).filter(p => p.situacao === "pendente" && desc.includes(p.opm_id)).length,
+        servicos: d.servicos.filter(s => (desc.includes(s.opm_id) || d.viaturas.some(v => v.servico_id === s.id && desc.includes(v.origem_opm || (opmDoTexto(v.opm) || {}).id))) && sobrepoe(janelaSrv(s), [+new Date(ini), +new Date(fim)])).map(s => ({ id: s.id, operacao: s.operacao, data: s.data, horario: s.horario, turno: s.turno, estado: s.estado, opm_id: s.opm_id, tipo: (s.extras || {}).tipo, area: (s.extras || {}).area, codigos: s.codigos, produtividade: s.produtividade || {}, registros: rgDe(s.id),
+          viaturas: d.viaturas.filter(v => v.servico_id === s.id).map(v => ({ id: v.id, prefixo: v.prefixo, tipo: v.tipo, qtd: v.qtd, opm: v.opm, origem_opm: v.origem_opm || (opmDoTexto(v.opm) || {}).id || null, setor: v.setor, status: v.status, aprovada: v.aprovada !== false, cede_de: v.cede_de || null, cedida_para: v.cedida_para || null, ativa: vAtiva(v), lat: v.lat, lng: v.lng, pos_em: v.pos_em, status_em: v.status_em, produtividade: v.produtividade || {}, cis: (v.integrantes || []).map(i => i.matricula).filter(Boolean), n: (v.integrantes || []).length })) })),
         turno: (d.lotacoes || []).filter(l => desc.includes(l.opm_id) && l.situacao === "ativa" && ["spm", "cpo", "ssa"].includes(l.funcao_id) && (!l.valido_ate || new Date(l.valido_ate) > new Date(ini))).map(l => ({ opm_id: l.opm_id, funcao_id: l.funcao_id, nome: l.posto + " " + l.nome, assumida: l.assumida })) }; },
     async srvsMesmoHorario(sid) { const d = D(), s = d.servicos.find(x => x.id === sid); if (!s) return []; const j = janelaSrv(s);
       return d.servicos.filter(x => x.id !== sid && x.estado !== "encerrado" && sobrepoe(janelaSrv(x), j)).map(x => ({ id: x.id, operacao: x.operacao, data: x.data, horario: x.horario, opm: (opmById(x.opm_id) || {}).sigla || "" })); },
@@ -3754,7 +3757,7 @@ async function render() {
       if (r[1] === "sugestoes" && isAdmin()) return telaSugestoes(app);
       if (r[1] === "opms" && isAdmin()) return telaOpms(app);
       if (r[1] === "opm" && r[2]) return telaGestaoOpm(app, decodeURIComponent(r[2]), r[3]);
-      if (r[1] === "unificado" && r[2]) return telaUnificado(app, decodeURIComponent(r[2]));
+      if ((r[1] === "unificado" || r[1] === "painel") && r[2]) return telaUnificado(app, decodeURIComponent(r[2]));
       if (r[1] === "minhas") return telaMinhasOpms(app);
       return telaServicos(app);
     }
@@ -3772,7 +3775,7 @@ $("#btnUser").onclick = () => {
   openModal(`<div class="sh"><h2>Minha conta</h2><button class="ib" data-x>${ic("x")}</button></div>
     <div class="card"><b>${esc((p.posto || "") + " " + (p.nome || ""))}</b><div class="tiny">${esc(S.sess?.email || "")}</div>
     <div class="mt"><span class="bd ${p.papel === "admin" ? "acc" : p.papel === "comando" ? "ok" : "warn"}">${esc(up(p.papel || "-"))}</span></div></div>
-    <div class="grid mt">${podeAcessos() ? `<a class="btn" href="#/cmd/usuarios">${ic("users")} Gerenciar acessos</a>` : ""}${isAdmin() ? `<button class="btn" id="verComo">${ic("eye")} Ver como outra função</button>` : ""}${isAdmin() ? `<a class="btn" href="#/cmd/sugestoes">${ic("msg")} Sugestões recebidas</a><a class="btn" href="#/cmd/opms">${ic("layers")} Estrutura das OPMs</a>` : ""}${!isAdmin() && isStaff() ? `<a class="btn" href="#/cmd/minhas">${ic("layers")} Minhas OPMs e funções</a>` : ""}
+    <div class="grid mt">${podeAcessos() ? `<a class="btn" href="#/cmd/usuarios">${ic("users")} Gerenciar acessos</a>` : ""}${isAdmin() ? `<button class="btn" id="verComo">${ic("eye")} Ver como outra função</button>` : ""}${isAdmin() ? `<a class="btn" href="#/cmd/sugestoes">${ic("msg")} Sugestões recebidas</a><a class="btn" href="#/cmd/opms">${ic("layers")} Estrutura das OPMs</a><a class="btn" href="#/cmd/unificado/cg">${ic("chart")} Painel do Comando-Geral</a>` : ""}${!isAdmin() && isStaff() ? `<a class="btn" href="#/cmd/minhas">${ic("layers")} Minhas OPMs e funções</a>` : ""}
     <a class="btn" href="#/cmd">${ic("list")} Meus serviços</a>
     ${S.api.demo && S.api.local ? `<button class="btn" id="bkExp">${ic("file")} Exportar backup</button><label class="btn">${ic("refresh")} Importar backup<input type="file" id="bkImp" accept=".json" hidden></label>` : ""}
     ${S.api.demo && !S.api.local ? `<button class="btn" id="demoReset">${ic("refresh")} Restaurar dados de demonstração</button>` : ""}
@@ -4340,9 +4343,13 @@ async function cederVtr(v) {
 
 /* ============================== ESTRUTURA DAS OPMs (etapa 1) ============================== */
 /* árvore única: CPM → CPAs → CICOMs (base: divisão oficial da SSP-AM) + especializadas. O administrador geral mantém. */
-const OPM_TIPOS = [["cpm", "Comando de policiamento (CPM)"], ["cpa", "CPA"], ["cicom", "CICOM"], ["esp", "Unidade especializada"], ["outra", "Outra OPM"]];
+const OPM_TIPOS = [["cg", "Comando-Geral"], ["cpm", "Comando de policiamento (CPM)"], ["cpe", "Comando especializado (CPE)"], ["cpa", "CPA"], ["cicom", "CICOM"], ["esp", "Unidade especializada"], ["outra", "Outra OPM"]];
 function opmsBase() {
-  const o = [{ id: "cpm", sigla: "CPM", nome: "", tipo: "cpm", pai: null, ordem: 0, ativo: true }], cpas = {};
+  const o = [{ id: "cg", sigla: "COMANDO-GERAL", nome: "Comando-Geral da PMAM", tipo: "cg", pai: null, ordem: 0, ativo: true },
+    { id: "cpm", sigla: "CPM", nome: "Comando de Policiamento Metropolitano", tipo: "cpm", pai: "cg", ordem: 1, ativo: true },
+    { id: "cpe", sigla: "CPE", nome: "Comando de Policiamento Especializado", tipo: "cpe", pai: "cg", ordem: 2, ativo: true },
+    ...[["esp-bope", "BOPE", "Batalhão de Operações Policiais Especiais"], ["esp-1bpchq", "1º BPCHQ", "1º Batalhão de Polícia de Choque", ["1º BPCHQ", "1° BPCHQ", "1ºBPCHQ", "CHOQUE"]], ["esp-rocam", "2º BPCHQ/ROCAM", "Rondas Ostensivas Cândido Mariano", ["ROCAM", "2º BPCHQ", "2° BPCHQ", "2ºBPCHQ", "2 BPCHQ"]],
+      ["esp-graer", "GRAER", ""], ["esp-rpmon", "RPMON", ""], ["esp-cipcaes", "CIPCÃES", "", ["CIPCAES", "CIPCÃES", "CANIL"]]].map(([id, sigla, nome, ap], i) => ({ id, sigla, nome, tipo: "esp", pai: "cpe", ordem: i + 1, ativo: true, apelidos: ap || [] }))], cpas = {};
   for (const [k, v] of Object.entries(TOPO.cic || {})) { const c = v.cpa || "CPA"; (cpas[c] = cpas[c] || []).push(k); }
   Object.keys(cpas).sort().forEach((c, i) => { const id = "cpa-" + c.replace(/^CPA\s*/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
     o.push({ id, sigla: c, nome: "", tipo: "cpa", pai: "cpm", ordem: i + 1, ativo: true });
@@ -4355,7 +4362,9 @@ const opmFilhos = id => (S.opms || []).filter(o => (o.pai || null) === (id || nu
 function opmCpa(id) { let o = opmById(id), n = 0; while (o && o.tipo !== "cpa" && n++ < 9) o = opmById(o.pai); return o; }
 function opmCaminho(id) { const l = []; let o = opmById(id), n = 0; while (o && n++ < 9) { l.unshift(o.sigla); o = opmById(o.pai); } return l.join(" › "); }
 function opmDoTexto(t) { const x = up(t || "").replace(/\s+/g, " ").trim(); if (!x) return null; const L = S.opms && S.opms.length ? S.opms : opmsBase();
-  return L.find(o => up(o.sigla) === x) || L.find(o => o.tipo === "cicom" && new RegExp("^" + parseInt(o.sigla) + "\\s*ª?\\s*CICOM\\b").test(x)) || L.find(o => o.tipo === "cpa" && x.includes(up(o.sigla))) || null; }
+  return L.find(o => up(o.sigla) === x) || L.find(o => o.tipo === "cicom" && new RegExp("^" + parseInt(o.sigla) + "\\s*ª?\\s*CICOM\\b").test(x))
+    || L.filter(o => o.tipo === "esp" && ((o.apelidos || []).some(a => x.includes(up(a))) || x.includes(up(o.sigla)))).sort((a, b) => b.sigla.length - a.sigla.length)[0]
+    || L.find(o => ["cpe", "cpa"].includes(o.tipo) && x.includes(up(o.sigla))) || null; }
 function opmOpcoes(sel, soAtivas = true) {
   const L = S.opms && S.opms.length ? S.opms : opmsBase(), out = [`<option value="">Selecione…</option>`], vis = new Set();
   const rec = (id, nv) => { for (const o of L.filter(o => (o.pai || null) === id).sort((a, b) => (a.ordem - b.ordem) || a.sigla.localeCompare(b.sigla))) { if (vis.has(o.id)) continue; vis.add(o.id);
@@ -4372,7 +4381,7 @@ async function telaOpms(app) {
   await carregaOpms(true);
   const nivel = (o, nv) => `<div class="opmL" style="padding-left:${nv * 18}px"><div class="row" style="gap:8px;padding:7px 0;border-top:1px solid var(--line)">
       <span class="sp"><b>${esc(o.sigla)}</b>${o.nome ? ` <span class="tiny">${esc(o.nome)}</span>` : ""} <span class="bd">${esc((OPM_TIPOS.find(t => t[0] === o.tipo) || [0, o.tipo])[1])}</span>${o.ativo === false ? ` <span class="bd warn">inativa</span>` : ""}</span>
-      <a class="btn sm" href="#/cmd/opm/${encodeURIComponent(o.id)}" title="Funções, acessos e aprovações">${ic("users", 14)}</a><a class="btn sm" href="#/cmd/unificado/${encodeURIComponent(o.id)}" title="Mapa da força unificado">${ic("list", 14)}</a>
+      <a class="btn sm" href="#/cmd/opm/${encodeURIComponent(o.id)}" title="Funções, acessos e aprovações">${ic("users", 14)}</a><a class="btn sm" href="#/cmd/unificado/${encodeURIComponent(o.id)}" title="Painel da OPM">${ic("chart", 14)}</a>
       <button class="btn sm" data-add="${esc(o.id)}" title="Incluir OPM subordinada">${ic("plus", 14)}<span class="hideSm"> Subordinada</span></button>
       <button class="btn sm" data-ed="${esc(o.id)}" title="Editar">${ic("edit", 14)}</button></div>
     ${opmFilhos(o.id).map(f => nivel(f, nv + 1)).join("")}</div>`;
@@ -4471,7 +4480,7 @@ async function telaMinhasOpms(app) {
   app.innerHTML = `<div class="wrap narrow"><div class="row mt2"><a class="btn sm" href="#/cmd">${ic("back", 14)} Voltar</a></div>
     <div class="card mt"><h3>${ic("layers")} Minhas OPMs e funções</h3>
     ${ls.length ? ls.map(l => `<div class="row" style="gap:8px;padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span class="sp"><b>${esc(nomeFuncao(l.funcao_id))}</b> · ${esc(opmCaminho(l.opm_id))}${l.valido_ate ? ` <span class="tiny">até ${esc(fmtDataHora(l.valido_ate))}</span>` : ""}${l.situacao === "pendente" ? ` <span class="bd warn">aguardando aprovação</span>` : ""}</span>
-      <a class="btn sm" href="#/cmd/opm/${encodeURIComponent(l.opm_id)}">${ic("users", 14)} Gerir</a><a class="btn sm" href="#/cmd/unificado/${encodeURIComponent(l.opm_id)}">${ic("list", 14)} Mapa unificado</a></div>`).join("") : `<div class="tiny">Você ainda não tem função em nenhuma OPM.</div>`}
+      <a class="btn sm" href="#/cmd/opm/${encodeURIComponent(l.opm_id)}">${ic("users", 14)} Gerir</a><a class="btn sm" href="#/cmd/unificado/${encodeURIComponent(l.opm_id)}">${ic("chart", 14)} Painel</a></div>`).join("") : `<div class="tiny">Você ainda não tem função em nenhuma OPM.</div>`}
     <p class="tiny mt">Faltou o SSA, o CPO ou o SPM do turno? Abra a OPM em "Gerir" e use "Assumir função". O fiscal superior é avisado e pode confirmar ou desfazer.</p></div></div>`;
 }
 const fmtDataHora = iso => { const d = new Date(iso); return d.toLocaleDateString("pt-BR", { timeZone: "America/Manaus" }) + " " + d.toLocaleTimeString("pt-BR", { timeZone: "America/Manaus", hour: "2-digit", minute: "2-digit" }); };
@@ -4490,7 +4499,7 @@ async function telaGestaoOpm(app, opm, aba) {
       <span class="tiny">${l.assumida ? "Motivo: " + esc(l.motivo) : l.delegado_nome ? "por " + esc(N(l.delegado_nome)) : ""}${l.valido_ate ? " · até " + esc(fmtDataHora(l.valido_ate)) : ""}${Object.entries(l.autonomia || {}).filter(([, v]) => v === "aprovacao").length ? " · com aprovação: " + esc(Object.entries(l.autonomia).filter(([, v]) => v === "aprovacao").map(([k]) => (ACOES.find(a => a[0] === k) || [0, k])[1]).join(", ")) : ""}${l.repassar ? " · pode repassar acessos" : ""}</span></span>
       ${adm ? `<button class="btn sm bad" data-rev="${esc(l.id)}">${ic("x", 14)} Retirar</button>` : ""}</div>`;
   const tabs = [["pessoas", "Pessoas e funções"], ["turno", "Funções do turno"], ["aprov", `Aprovações${(p.pendencias || []).length ? " (" + p.pendencias.length + ")" : ""}`], ["catalogo", "Catálogo de funções"]];
-  app.innerHTML = `<div class="wrap narrow"><div class="row mt2" style="gap:6px;flex-wrap:wrap"><a class="btn sm" href="${isAdmin() ? "#/cmd/opms" : "#/cmd/minhas"}">${ic("back", 14)} Voltar</a><span class="sp"></span><a class="btn sm" href="#/cmd/unificado/${encodeURIComponent(opm)}">${ic("list", 14)} Mapa da força unificado</a></div>
+  app.innerHTML = `<div class="wrap narrow"><div class="row mt2" style="gap:6px;flex-wrap:wrap"><a class="btn sm" href="${isAdmin() ? "#/cmd/opms" : "#/cmd/minhas"}">${ic("back", 14)} Voltar</a><span class="sp"></span><a class="btn sm" href="#/cmd/unificado/${encodeURIComponent(opm)}">${ic("chart", 14)} Painel da OPM</a></div>
     <div class="card mt"><div class="tiny">${esc(opmCaminho(opm))}</div><h2 style="margin:2px 0 8px">${esc(o.sigla)}</h2>
     <div class="seg" style="flex-wrap:wrap">${tabs.map(([k, l]) => `<a href="#/cmd/opm/${encodeURIComponent(opm)}/${k}" class="${aba === k ? "on" : ""}" style="padding:6px 10px">${l}</a>`).join("")}</div></div>
     <div class="card mt" id="gB"></div></div>`;
@@ -4572,44 +4581,78 @@ async function telaGestaoOpm(app, opm, aba) {
   $$("[data-rev]", app).forEach(b => b.onclick = async () => { if (!(await confirma("Retirar esta função?", "Retirar", true))) return; try { await S.api.revogaLotacao(b.dataset.rev); toast("Função retirada.", "ok"); telaGestaoOpm(app, opm, aba); } catch (x) { toast(errMsg(x), "err"); } });
 }
 
-/* ============================== MAPA DA FORÇA UNIFICADO (etapa 5) ============================== */
+/* ============================== PAINEL DA OPM (dashboard interativo) ============================== */
+/* Um painel para cada OPM, com a soma das subordinadas: CICOM, CPA, CPM, CPE e Comando-Geral.
+   Cada viatura e cada policial contam uma vez, na OPM de origem; a viatura recebida por cessão não soma de novo. */
 async function telaUnificado(app, opm) {
   await carregaOpms();
   const o = opmById(opm); if (!o) { app.innerHTML = `<div class="wrap narrow"><div class="card mt2">OPM não encontrada.</div></div>`; return; }
   const q = S._unif || (S._unif = { data: hoje(), hor: "19h às 07h" });
-  app.innerHTML = `<div class="wrap"><div class="row mt2" style="gap:6px;flex-wrap:wrap"><a class="btn sm" href="#/cmd/opm/${encodeURIComponent(opm)}">${ic("back", 14)} ${esc(o.sigla)}</a></div>
-    <div class="card mt"><div class="tiny">${esc(opmCaminho(opm))}</div><h2 style="margin:2px 0 8px">Mapa da força unificado</h2>
-    <form id="fU" class="grid g3"><div><label class="f">Data</label><input type="date" name="data" value="${esc(q.data)}"></div><div><label class="f">Horário</label><input name="hor" value="${esc(q.hor)}" placeholder="19h às 07h"></div><div style="align-self:end"><button class="btn pri blk">${ic("refresh")} Atualizar</button></div></form></div>
+  const cam = []; { let x = o, n = 0; while (x && n++ < 12) { cam.unshift(x); x = opmById(x.pai); } }
+  app.innerHTML = `<div class="wrap"><div class="row mt2" style="gap:6px;flex-wrap:wrap">${cam.map((x, i) => i < cam.length - 1 ? `<a class="btn sm" href="#/cmd/unificado/${encodeURIComponent(x.id)}">${esc(x.sigla)}</a><span class="tiny">›</span>` : "").join("")}<span class="sp"></span><a class="btn sm" href="#/cmd/opm/${encodeURIComponent(opm)}">${ic("users", 14)} Funções e acessos</a></div>
+    <div class="card mt"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div class="sp"><div class="tiny">${esc(OPM_TIPOS.find(t => t[0] === o.tipo)?.[1] || "")}</div><h2 style="margin:2px 0 0">Painel – ${esc(o.sigla)}</h2>${o.nome ? `<div class="tiny">${esc(o.nome)}</div>` : ""}</div>
+      <form id="fU" class="row" style="gap:6px;flex-wrap:wrap;align-items:flex-end"><div><label class="f">Data</label><input type="date" name="data" value="${esc(q.data)}"></div><div><label class="f">Horário</label><input name="hor" value="${esc(q.hor)}" style="width:120px"></div><button class="btn pri">${ic("refresh")} Atualizar</button></form></div></div>
     <div id="uB" class="mt"><div class="spin"></div></div></div>`;
   $("#fU").onsubmit = e => { e.preventDefault(); q.data = e.target.data.value; q.hor = e.target.hor.value; telaUnificado(app, opm); };
   const j = janelaSrv({ data: q.data, horario: q.hor }); let r;
   try { r = await S.api.painelUnificado(opm, j[0], j[1]); } catch (x) { $("#uB").innerHTML = `<div class="card">${esc(errMsg(x))}</div>`; return; }
   if (!r) { $("#uB").innerHTML = `<div class="card">${ic("lock")} Você não tem função nesta OPM nem em OPM superior.</div>`; return; }
-  const B = $("#uB"), srvs = r.servicos || [], desc = opmDescIds(opm);
-  // registro único: cada prefixo/CI conta uma vez; a viatura recebida por cessão não soma de novo
+  const B = $("#uB"), srvs = r.servicos || [], desc = opmDescIds(opm), pf = x => up(x || "").replace(/\s/g, "");
   const vs = []; for (const s of srvs) for (const v of s.viaturas || []) if (v.ativa !== false && v.aprovada !== false) vs.push({ ...v, s });
-  const contadas = vs.filter(v => !v.cede_de), pf = x => up(x || "").replace(/\s/g, "");
-  const porPf = {}, porCi = {}; for (const v of vs.filter(v => !v.cedida_para)) { (porPf[pf(v.prefixo)] ||= []).push(v); for (const c of v.cis || []) (porCi[c] ||= []).push(v); }
+  const noEscopo = s => desc.includes(s.opm_id), daOrigem = v => desc.includes(v.origem_opm);
+  /* efetivo: viaturas desta OPM (e subordinadas) pela origem, onde quer que estejam empregadas; reforço: de outras OPMs nos serviços daqui */
+  const contadas = vs.filter(v => !v.cede_de && (daOrigem(v) || (noEscopo(v.s) && !v.origem_opm))), emprego = vs.filter(v => !v.cedida_para && (noEscopo(v.s) || daOrigem(v)));
+  const reforco = vs.filter(v => !v.cedida_para && noEscopo(v.s) && v.origem_opm && !daOrigem(v));
+  const porPf = {}, porCi = {}; for (const v of emprego) { (porPf[pf(v.prefixo)] ||= []).push(v); for (const c of v.cis || []) (porCi[c] ||= []).push(v); }
   const dupV = Object.entries(porPf).filter(([, l]) => new Set(l.map(v => v.s.id)).size > 1), dupC = Object.entries(porCi).filter(([, l]) => new Set(l.map(v => v.s.id)).size > 1);
-  const ehOp = s => (s.tipo || "operacao") !== "ordinario";
-  const ef = l => ({ vtr: l.length, pms: l.reduce((a, v) => a + (v.n || 0), 0) });
-  const tot = ef(contadas), emOrd = ef(vs.filter(v => !v.cedida_para && !ehOp(v.s))), emOp = ef(vs.filter(v => !v.cedida_para && ehOp(v.s)));
-  const raizes = opmFilhos(opm).length ? opmFilhos(opm) : [o];
-  const sob = (v, id) => { const d = opmDescIds(id); return d.includes(v.origem_opm); };
-  const linhas = raizes.map(x => { const l = contadas.filter(v => sob(v, x.id)); const ced = l.filter(v => v.cedida_para).length; return { x, ...ef(l), ced }; });
-  const semOrig = contadas.filter(v => !v.origem_opm || !desc.includes(v.origem_opm));
-  const turno = r.turno || [], vagas = desc.map(opmById).filter(x => x && TURNO_DA_OPM[x.tipo] && x.ativo !== false && !turno.some(t => t.opm_id === x.id && t.funcao_id === TURNO_DA_OPM[x.tipo]));
-  const setVazios = []; for (const x of desc.map(opmById).filter(x => x && x.tipo === "cicom")) { const ss = Object.keys(SETORES_PMAM[x.sigla] || {}); if (!ss.length || !srvs.some(s => s.opm_id === x.id)) continue;
-    const cob = new Set(); for (const v of vs) for (const t of setoresOficiais(v.setor)) if (t.cicom === x.sigla) cob.add(String(t.setor)); const fal = ss.filter(n => !cob.has(String(n))); if (fal.length) setVazios.push(x.sigla + ": S" + fal.join(", S")); }
-  const inc = [...dupV.map(([k, l]) => `VTR ${k} lançada em ${[...new Set(l.map(v => N(v.s.operacao)))].join(" e ")} no mesmo horário`), ...dupC.map(([k, l]) => `CI ${k} lançada em ${[...new Set(l.map(v => N(v.s.operacao)))].join(" e ")} no mesmo horário`),
-    ...vagas.map(x => `${nomeFuncao(TURNO_DA_OPM[x.tipo])} da ${x.sigla} vago`), ...(semOrig.length ? [`${semOrig.length} VTR sem OPM de origem reconhecida (${semOrig.slice(0, 8).map(v => v.prefixo).join(", ")}${semOrig.length > 8 ? "…" : ""})`] : []), ...setVazios.map(t => "Setores sem VTR – " + t)];
-  B.innerHTML = `<div class="grid g3">${[["Efetivo total (pela origem)", tot], ["Empregado no ordinário", emOrd], ["Empregado em operações e eventos", emOp]].map(([l, t]) => `<div class="card" style="margin:0"><div class="tiny">${l}</div><div style="font-size:26px;font-weight:800">${t.vtr} <span class="tiny">VTR</span> · ${t.pms} <span class="tiny">PM</span></div></div>`).join("")}</div>
-    <div class="card mt"><h3>${ic("layers")} Por OPM de origem</h3><div style="overflow-x:auto"><table class="tb"><thead><tr><th>OPM</th><th>VTR</th><th>PM</th><th>Cedidas a outro serviço</th></tr></thead>
-      <tbody>${linhas.map(l => `<tr><td><a href="#/cmd/unificado/${encodeURIComponent(l.x.id)}">${esc(l.x.sigla)}</a></td><td>${l.vtr}</td><td>${l.pms}</td><td>${l.ced}</td></tr>`).join("")}</tbody></table></div>
-      <div class="tiny mt">Cada viatura e cada policial contam uma vez, na OPM de origem. A viatura cedida continua no efetivo da origem e aparece empregada no serviço que a recebeu.</div></div>
-    <div class="card mt"><h3>${ic("alert")} Inconsistências (${inc.length})</h3>${inc.length ? inc.map(t => `<div class="alert ${/lançada/.test(t) ? "bad" : ""}" style="margin:4px 0">${ic("alert")} ${esc(t)}</div>`).join("") : `<div style="color:var(--ok)">${ic("check", 14)} Nenhuma inconsistência.</div>`}</div>
+  const ehOp = s => (s.tipo || "operacao") !== "ordinario", ef = l => ({ vtr: l.length, pms: l.reduce((a, v) => a + (v.n || 0), 0) });
+  const tot = ef(contadas), emOrd = ef(emprego.filter(v => !ehOp(v.s))), emOp = ef(emprego.filter(v => ehOp(v.s)));
+  const cat = v => v.status ? (codInfo({ codigos: v.s.codigos }, v.status).t || "neutro") : "sem";
+  const st = { livre: 0, ocupado: 0, indisp: 0, neutro: 0, sem: 0 }; for (const v of emprego) st[cat(v)]++;
+  const prod = {}; let oco = 0, fal = 0, atr = 0;
+  for (const s of srvs) { const rg = s.registros || {}; oco += +rg.ocorrencia || 0; fal += +rg.falta || 0; atr += +rg.atraso || 0;
+    for (const [k, n] of Object.entries(s.produtividade || {})) prod[k] = (prod[k] || 0) + (+n || 0); for (const [k, n] of Object.entries(rg.conta || {})) prod[k] = (prod[k] || 0) + (+n || 0); }
+  for (const v of vs) for (const [k, n] of Object.entries(v.produtividade || {})) prod[k] = (prod[k] || 0) + (+n || 0);
+  const filhos = opmFilhos(opm).filter(x => x.ativo !== false), sob = (v, id) => opmDescIds(id).includes(v.origem_opm);
+  const linhas = (filhos.length ? filhos : [o]).map(x => { const l = contadas.filter(v => sob(v, x.id)), sv = srvs.filter(s => opmDescIds(x.id).includes(s.opm_id));
+    return { x, ...ef(l), ced: l.filter(v => v.cedida_para).length, srv: sv.length, oco: sv.reduce((a, s) => a + (+(s.registros || {}).ocorrencia || 0), 0) }; });
+  const maxV = Math.max(1, ...linhas.map(l => l.vtr));
+  const semOrig = emprego.filter(v => noEscopo(v.s) && !v.origem_opm);
+  const turno = r.turno || [], vagas = desc.map(opmById).filter(x => x && TURNO_DA_OPM[x.tipo] && x.ativo !== false && srvs.some(s => opmDescIds(x.id).includes(s.opm_id)) && !turno.some(t => t.opm_id === x.id && t.funcao_id === TURNO_DA_OPM[x.tipo]));
+  const semSetor = emprego.filter(v => !String(v.setor || "").trim());
+  const inc = [...dupV.map(([k, l]) => ["bad", `VTR ${k} lançada em ${[...new Set(l.map(v => N(v.s.operacao)))].join(" e ")} no mesmo horário`]), ...dupC.map(([k, l]) => ["bad", `CI ${k} lançada em ${[...new Set(l.map(v => N(v.s.operacao)))].join(" e ")} no mesmo horário`]),
+    ...(r.pendencias ? [["", `${r.pendencias} aprovação(ões) aguardando na fila`, `#/cmd/opm/${encodeURIComponent(opm)}/aprov`]] : []), ...vagas.map(x => ["", `${nomeFuncao(TURNO_DA_OPM[x.tipo])} da ${x.sigla} vago`]),
+    ...(semSetor.length ? [["", `${semSetor.length} VTR sem setor (${semSetor.slice(0, 8).map(v => v.prefixo).join(", ")}${semSetor.length > 8 ? "…" : ""})`]] : []),
+    ...(semOrig.length ? [["", `${semOrig.length} VTR sem OPM de origem reconhecida (${semOrig.slice(0, 8).map(v => v.prefixo).join(", ")}${semOrig.length > 8 ? "…" : ""})`]] : []),
+    ...(fal ? [["", `${fal} falta(s) e ${atr} atraso(s) registrados`]] : [])];
+  const COR = { livre: "var(--ok)", ocupado: "var(--bad)", indisp: "#2563eb", neutro: "#94a3b8", sem: "#cbd5e1" }, totSt = Object.values(st).reduce((a, b) => a + b, 0) || 1;
+  const prodTop = PROD.filter(([k]) => prod[k]).sort((a, b) => prod[b[0]] - prod[a[0]]).slice(0, 10);
+  const kpi = (l, v, sub) => `<div class="card" style="margin:0"><div class="tiny">${l}</div><div style="font-size:26px;font-weight:800;line-height:1.2">${v}</div>${sub ? `<div class="tiny">${sub}</div>` : ""}</div>`;
+  B.innerHTML = `<div class="grid g3">${kpi("Efetivo em serviço (pela origem)", `${tot.vtr} <span class="tiny">VTR</span> · ${tot.pms} <span class="tiny">PM</span>`, `Ordinário: ${emOrd.vtr} VTR · Operações e eventos: ${emOp.vtr} VTR${reforco.length ? ` · Reforço de outras OPMs: ${reforco.length} VTR` : ""}`)}
+      ${kpi("Serviços no horário", srvs.length, `${srvs.filter(s => s.estado === "aberto").length} aberto(s)`)}${kpi("Ocorrências registradas", oco, `${fal} falta(s) · ${atr} atraso(s)`)}</div>
+    <div class="card mt"><h3>${ic("car")} Situação das viaturas</h3><div style="display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--line)">${Object.entries(st).filter(([, n]) => n).map(([k, n]) => `<span title="${k}" style="width:${n / totSt * 100}%;background:${COR[k]}"></span>`).join("")}</div>
+      <div class="row mt" style="gap:12px;flex-wrap:wrap">${[["livre", "Disponível"], ["ocupado", "Empenhada"], ["indisp", "Indisponível"], ["neutro", "Informativo"], ["sem", "Sem status"]].map(([k, l]) => `<span><span class="dot" style="color:${COR[k]}"></span> ${l}: <b>${st[k]}</b></span>`).join("")}</div></div>
+    <div class="card mt"><h3>${ic("layers")} ${filhos.length ? "Por OPM subordinada" : "Efetivo"}</h3>
+      ${linhas.map(l => `<a class="row" href="#/cmd/unificado/${encodeURIComponent(l.x.id)}" style="gap:8px;padding:7px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none;flex-wrap:wrap"><b style="min-width:120px">${esc(l.x.sigla)}</b>
+        <span class="sp" style="min-width:120px"><span style="display:block;height:10px;border-radius:5px;background:var(--acc,#1d4f91);width:${Math.max(2, l.vtr / maxV * 100)}%"></span></span>
+        <span class="tiny" style="min-width:210px;text-align:right">${l.vtr} VTR · ${l.pms} PM${l.ced ? ` · ${l.ced} cedida(s)` : ""} · ${l.srv} serviço(s) · ${l.oco} ocorr.</span></a>`).join("")}
+      <div class="tiny mt">Toque numa OPM para abrir o painel dela. Cada viatura e cada policial contam uma vez, na OPM de origem.</div></div>
+    <div class="card mt"><h3>${ic("pin")} Mapa das viaturas</h3><div id="uMapa" style="height:360px;border-radius:10px"></div><div class="tiny mt" id="uMapaT"></div></div>
+    <div class="grid g2 mt"><div class="card" style="margin:0"><h3>${ic("alert")} Alertas (${inc.length})</h3>${inc.length ? inc.map(([t, x, h]) => `<${h ? `a href="${h}"` : "div"} class="alert ${t}" style="margin:4px 0;display:flex">${ic("alert")} ${esc(x)}</${h ? "a" : "div"}>`).join("") : `<div style="color:var(--ok)">${ic("check", 14)} Nenhum alerta.</div>`}</div>
+      <div class="card" style="margin:0"><h3>${ic("list")} Produtividade</h3>${prodTop.length ? prodTop.map(([k, l]) => `<div class="row" style="padding:3px 0;border-top:1px solid var(--line)"><span class="sp">${esc(l)}</span><b>${prod[k]}</b></div>`).join("") : `<div class="tiny">Nada lançado neste horário.</div>`}</div></div>
     <div class="card mt"><h3>${ic("clock")} Funções do turno</h3>${turno.length ? turno.map(t => `<div class="row" style="padding:4px 0;border-top:1px solid var(--line)"><b>${esc(nomeFuncao(t.funcao_id))}</b>&nbsp;${esc((opmById(t.opm_id) || {}).sigla || "")}<span class="sp"></span>${esc(N(t.nome))}${t.assumida ? ` <span class="bd warn">assumiu</span>` : ""}</div>`).join("") : `<div class="tiny">Nenhuma função do turno registrada.</div>`}</div>
-    <div class="card mt"><h3>${ic("list")} Serviços no horário (${srvs.length})</h3>${srvs.length ? srvs.map(s => { const a = (s.viaturas || []).filter(v => v.ativa !== false && v.aprovada !== false && !v.cedida_para); return `<a class="row" href="#/cmd/s/${esc(s.id)}" style="gap:8px;padding:8px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none"><span class="sp"><b>${esc(N(s.operacao))}</b> <span class="bd">${ehOp(s) ? (s.tipo === "evento" ? "Evento" : "Operação") : "Ordinário"}</span><div class="tiny">${esc((opmById(s.opm_id) || {}).sigla || "")} · ${esc(fmtDataT(s.data))} · ${esc(s.horario || s.turno || "")}</div></span><span class="tiny">${a.length} VTR · ${a.reduce((x, v) => x + (v.n || 0), 0)} PM${a.some(v => v.cede_de) ? ` · ${a.filter(v => v.cede_de).length} recebida(s) por cessão` : ""}</span></a>`; }).join("") : `<div class="tiny">Nenhum serviço desta OPM e subordinadas neste horário.</div>`}</div>`;
+    <div class="card mt"><h3>${ic("list")} Serviços no horário (${srvs.length})</h3>${srvs.length ? srvs.map(s => { const a = (s.viaturas || []).filter(v => v.ativa !== false && v.aprovada !== false && !v.cedida_para); return `<a class="row" href="#/cmd/s/${esc(s.id)}" style="gap:8px;padding:8px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none;flex-wrap:wrap"><span class="sp"><b>${esc(N(s.operacao))}</b> <span class="bd">${ehOp(s) ? (s.tipo === "evento" ? "Evento" : "Operação") : "Ordinário"}</span><div class="tiny">${esc((opmById(s.opm_id) || {}).sigla || "")} · ${esc(fmtDataT(s.data))} · ${esc(s.horario || s.turno || "")}</div></span><span class="tiny">${a.length} VTR · ${a.reduce((x, v) => x + (v.n || 0), 0)} PM · ${+(s.registros || {}).ocorrencia || 0} ocorr.</span></a>`; }).join("") : `<div class="tiny">Nenhum serviço desta OPM e subordinadas neste horário.</div>`}</div>`;
+  // mapa: só posições recentes (até 30 min), com a cor do status
+  const comPos = emprego.filter(v => v.lat && v.pos_em && Date.now() - new Date(v.pos_em) < 30 * 6e4);
+  try { await carregaLeaflet(); } catch (x) { $("#uMapa").innerHTML = `<div class="tiny">${esc(errMsg(x))}</div>`; return; }
+  const el = $("#uMapa"); if (!el) return;
+  const m = L.map(el, { zoomControl: true }).setView(CENTRO, 12);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
+  const cics = desc.map(opmById).filter(x => x && x.tipo === "cicom").map(x => x.sigla), b = [];
+  for (const k of cics) { const v = TOPO.cic[k]; if (!v) continue; for (const [i, rr] of v.f.entries()) { const p = L.polygon([rr, ...((v.h || [])[i] || [])], { color: "#dc2626", weight: 1.5, fillOpacity: .04 }).addTo(m).bindTooltip(k); b.push(p.getBounds()); } }
+  for (const v of comPos) { L.circleMarker([v.lat, v.lng], { radius: 7, color: "#fff", weight: 2, fillColor: COR[cat(v)], fillOpacity: 1 }).addTo(m).bindPopup(`<b>${esc(limpaPrefixo(v.prefixo))}</b><br>${esc(N(v.s.operacao))}<br>${esc(v.status || "sem status")}`); b.push(L.latLngBounds([[v.lat, v.lng], [v.lat, v.lng]])); }
+  if (b.length) m.fitBounds(b.reduce((a, x) => a.extend(x)), { padding: [16, 16], maxZoom: 15 });
+  $("#uMapaT").textContent = `${comPos.length} de ${emprego.length} VTR com posição nos últimos 30 minutos.${cics.length ? " Linhas vermelhas: CICOMs desta OPM." : ""}`;
 }
 
 async function telaUsuarios(app) {
