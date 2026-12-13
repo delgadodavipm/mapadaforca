@@ -2445,6 +2445,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .pulse{animation:pl 1.6s infinite}@keyframes pl{50%{opacity:.35}}
 /* controle segmentado */
 .seg{display:flex;background:var(--bg2);border:1px solid var(--line);border-radius:var(--rc);padding:3px;gap:3px;overflow-x:auto}
+.seg a{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;padding:8px 10px;border-radius:4px;font-weight:500;color:var(--tx2);min-height:38px;white-space:nowrap;font-size:14px}.seg a:hover{color:var(--tx)}.seg a.on{background:var(--card);color:var(--tx);box-shadow:0 0 0 1px var(--line2),0 1px 2px rgba(0,0,0,.08);font-weight:600}
 .seg button{flex:1;border:0;background:transparent;padding:8px 10px;border-radius:4px;font-weight:500;color:var(--tx2);min-height:38px;white-space:nowrap;font-size:14px}
 .seg button:hover{color:var(--tx)}
 .seg button.on{background:var(--card);color:var(--tx);box-shadow:0 0 0 1px var(--line2),0 1px 2px rgba(0,0,0,.08);font-weight:600}
@@ -3766,8 +3767,10 @@ async function render() {
       if (r[1] === "opms" && isAdmin()) return telaOpms(app);
       if (r[1] === "opm" && r[2]) return telaGestaoOpm(app, decodeURIComponent(r[2]), r[3]);
       if ((r[1] === "unificado" || r[1] === "painel") && r[2]) return telaUnificado(app, decodeURIComponent(r[2]));
+      if (r[1] === "painel") { await carregaOpms(); const p = opmPrincipal(); return p ? telaUnificado(app, p) : telaServicos(app); }
       if (r[1] === "minhas") return telaMinhasOpms(app);
-      return telaServicos(app);
+      if (r[1] === "servicos" || isAdmin() || !lotsAtivas().length) return telaServicos(app);
+      { const p = opmPrincipal(); return p ? telaUnificado(app, p) : telaServicos(app); }
     }
     telaInicio(app);
   } catch (e) {
@@ -4474,7 +4477,7 @@ function saiSim() {
   try { sessionStorage.removeItem("mf_sim"); } catch (e) { }
   barraSim(); location.hash = "#/cmd"; render();
 }
-function retomaSim() { let c = null; try { c = JSON.parse(sessionStorage.getItem("mf_sim") || "null"); } catch (e) { } if (c && S.perfil && S.perfil.papel === "admin") aplicaSim(c); }
+function retomaSim() { let c = null; try { c = JSON.parse(sessionStorage.getItem("mf_sim") || "null"); } catch (e) { } if (c && S.perfil && S.perfil.papel === "admin") { aplicaSim(c); carregaOpms().then(barraSim).catch(() => { }); } }
 function barraSim() {
   let b = $("#simBar"); if (!S.sim) { if (b) b.remove(); document.body.classList.remove("simOn"); return; }
   if (!b) { b = document.createElement("div"); b.id = "simBar"; document.body.prepend(b); }
@@ -4493,7 +4496,7 @@ async function escolheSim() {
       <div class="row"><span class="sp"></span><button class="btn pri">${ic("eye")} Ver como</button></div></form>`);
   const f = $("#fSim"), mostra = () => { const fn = fs.find(x => x.id === f.fn.value) || {}; $("#simAc").textContent = "Pode: " + (ACOES.filter(a => (fn.acoes || {})[a[0]]).map(a => a[1]).join("; ") || "só consultar"); };
   f.fn.onchange = mostra; mostra();
-  f.onsubmit = e => { e.preventDefault(); aplicaSim({ opm_id: f.opm.value, funcao_id: f.fn.value }); closeModal(); location.hash = "#/cmd"; render(); };
+  f.onsubmit = e => { e.preventDefault(); aplicaSim({ opm_id: f.opm.value, funcao_id: f.fn.value }); closeModal(); if (location.hash === "#/cmd") render(); else location.hash = "#/cmd"; };
 }
 
 /* ============================== FUNÇÕES, DELEGAÇÃO E FUNÇÕES DO TURNO (etapas 3 e 4) ============================== */
@@ -4621,18 +4624,30 @@ async function telaGestaoOpm(app, opm, aba) {
 }
 
 /* ============================== PAINEL DA OPM (dashboard interativo) ============================== */
+/* OPM principal de quem está usando: a da simulação, a mais alta em que tem função ou, para o administrador, o Comando-Geral */
+function opmPrincipal() {
+  if (S.sim) return S.sim.opm_id;
+  const ls = lotsAtivas().map(l => l.opm_id).filter(opmById).sort((a, b) => opmCaminho(a).split(" › ").length - opmCaminho(b).split(" › ").length);
+  return ls[0] || (isAdmin() ? "cg" : null);
+}
+const navCmd = ativo => opmPrincipal() ? `<div class="seg" style="width:auto;margin-bottom:10px"><a href="#/cmd/painel" class="${ativo === "painel" ? "on" : ""}" style="padding:7px 14px">${ic("chart", 14)} Painel</a><a href="#/cmd/servicos" class="${ativo === "srv" ? "on" : ""}" style="padding:7px 14px">${ic("list", 14)} Serviços</a></div>` : "";
 /* Um painel para cada OPM, com a soma das subordinadas: CICOM, CPA, CPM, CPE e Comando-Geral.
    Cada viatura e cada policial contam uma vez, na OPM de origem; a viatura recebida por cessão não soma de novo. */
 async function telaUnificado(app, opm) {
   await carregaOpms();
   const o = opmById(opm); if (!o) { app.innerHTML = `<div class="wrap narrow"><div class="card mt2">OPM não encontrada.</div></div>`; return; }
-  const q = S._unif || (S._unif = { data: hoje(), hor: "19h às 07h" });
-  const cam = []; { let x = o, n = 0; while (x && n++ < 12) { cam.unshift(x); x = opmById(x.pai); } }
-  app.innerHTML = `<div class="wrap"><div class="row mt2" style="gap:6px;flex-wrap:wrap">${cam.map((x, i) => i < cam.length - 1 ? `<a class="btn sm" href="#/cmd/unificado/${encodeURIComponent(x.id)}">${esc(x.sigla)}</a><span class="tiny">›</span>` : "").join("")}<span class="sp"></span><a class="btn sm" href="#/cmd/opm/${encodeURIComponent(opm)}">${ic("users", 14)} Funções e acessos</a></div>
+  const hr = new Date().getHours(), q = S._unif || (S._unif = { data: hoje(), hor: "00h às 24h" });
+  clearInterval(S._unifT); S._unifT = setInterval(() => { if (!document.body.contains($("#uB")) || !location.hash.match(/#\/cmd\/(unificado|painel)/)) return clearInterval(S._unifT); if (!document.hidden && !document.querySelector("#modal.on, .modal.on")) telaUnificado(app, opm); }, 60000);
+  const cam = [], topo = isAdmin() ? null : opmPrincipal(); { let x = o, n = 0; while (x && n++ < 12) { cam.unshift(x); if (x.id === topo) break; x = opmById(x.pai); } } /* quem não é administrador não sobe acima da sua OPM */
+  const per = [["00h às 24h", "Dia inteiro"], ["07h às 19h", "1º turno"], ["19h às 07h", "2º turno"]];
+  app.innerHTML = `<div class="wrap"><div class="mt">${navCmd("painel")}</div><div class="row" style="gap:6px;flex-wrap:wrap">${cam.map((x, i) => i < cam.length - 1 ? `<a class="btn sm" href="#/cmd/unificado/${encodeURIComponent(x.id)}">${esc(x.sigla)}</a><span class="tiny">›</span>` : "").join("")}<span class="sp"></span><a class="btn sm" href="#/cmd/opm/${encodeURIComponent(opm)}">${ic("users", 14)} Funções e acessos</a></div>
     <div class="card mt"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div class="sp"><div class="tiny">${esc(OPM_TIPOS.find(t => t[0] === o.tipo)?.[1] || "")}</div><h2 style="margin:2px 0 0">Painel – ${esc(o.sigla)}</h2>${o.nome ? `<div class="tiny">${esc(o.nome)}</div>` : ""}</div>
-      <form id="fU" class="row" style="gap:6px;flex-wrap:wrap;align-items:flex-end"><div><label class="f">Data</label><input type="date" name="data" value="${esc(q.data)}"></div><div><label class="f">Horário</label><input name="hor" value="${esc(q.hor)}" style="width:120px"></div><button class="btn pri">${ic("refresh")} Atualizar</button></form></div></div>
+      <form id="fU" class="row" style="gap:6px;flex-wrap:wrap;align-items:flex-end"><div><label class="f">Data</label><input type="date" name="data" value="${esc(q.data)}"></div>
+        <div><label class="f">Período</label><div class="seg" style="width:auto">${per.map(([h, t]) => `<button type="button" data-per="${h}" class="${q.hor === h ? "on" : ""}" style="padding:6px 10px">${t}</button>`).join("")}</div></div>
+        <button class="btn pri">${ic("refresh")} Atualizar</button></form></div><div class="tiny mt">Atualiza sozinho a cada minuto · ${hhmm(new Date())}</div></div>
     <div id="uB" class="mt"><div class="spin"></div></div></div>`;
-  $("#fU").onsubmit = e => { e.preventDefault(); q.data = e.target.data.value; q.hor = e.target.hor.value; telaUnificado(app, opm); };
+  $("#fU").onsubmit = e => { e.preventDefault(); q.data = e.target.data.value; telaUnificado(app, opm); };
+  $$("[data-per]", app).forEach(b => b.onclick = () => { q.hor = b.dataset.per; q.data = $("#fU").data.value; telaUnificado(app, opm); });
   const j = janelaSrv({ data: q.data, horario: q.hor }); let r;
   try { r = await S.api.painelUnificado(opm, j[0], j[1]); } catch (x) { $("#uB").innerHTML = `<div class="card">${esc(errMsg(x))}</div>`; return; }
   if (!r) { $("#uB").innerHTML = `<div class="card">${ic("lock")} Você não tem função nesta OPM nem em OPM superior.</div>`; return; }
@@ -4752,8 +4767,8 @@ async function telaServicos(app) {
   let l = await S.api.listServicos();
   if (S.sim) { const ok = new Set(opmDescIds(S.sim.opm_id)); l = l.filter(x => ok.has(x.opm_id)); }
   const est = s => ({ aberto: `<span class="bd ok"><span class="dot pulse"></span>Aberto</span>`, fechado: `<span class="bd warn">${ic("lock", 12)} Fechado</span>`, encerrado: `<span class="bd neu">Encerrado</span>` }[s.estado]);
-  app.innerHTML = `<div class="wrap">
-    <div class="row mt"><h2 style="margin:0" class="sp">Serviços</h2>
+  app.innerHTML = `<div class="wrap"><div class="mt">${navCmd("srv")}</div>
+    <div class="row"><h2 style="margin:0" class="sp">Serviços</h2>
       ${podeAcessos() ? `<a class="btn sm" href="#/cmd/usuarios">${ic("users")} Acessos</a>` : ""}
       <button class="btn pri sm" id="novo">${ic("plus")} Novo serviço</button></div>
     <div id="cfBan"></div>
