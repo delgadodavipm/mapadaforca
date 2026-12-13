@@ -3527,7 +3527,7 @@ function apiDemo() {
       const v = { ...n, id: uid(), servico_id: o.servico_id, status: "", status_obs: "", status_em: null, ordem: 0, origem: "comando", token: uid(), link_token: uid(), criado_em: now(), atualizado_em: now() };
       d.viaturas.push(v); d.eventos.push({ id: evId(), servico_id: v.servico_id, viatura_id: v.id, codigo: "CADASTRO", obs: "Cadastrada pelo comando", autor: "COMANDO", em: now() }); save(d); return v;
     },
-    async delViatura(id) { const d = D(); d.viaturas = d.viaturas.filter(v => v.id !== id); d.eventos = d.eventos.filter(e => e.viatura_id !== id); save(d); },
+    async delViatura(id) { const d = D(); { const x = d.viaturas.find(v => v.id === id); if (x && x.cede_de) { const o = d.viaturas.find(v => v.id === x.cede_de); if (o && o.cedida_para === x.servico_id) o.cedida_para = null; } } d.viaturas = d.viaturas.filter(v => v.id !== id); d.eventos = d.eventos.filter(e => e.viatura_id !== id); save(d); },
     async listEventos(sid) { return D().eventos.filter(e => e.servico_id === sid).sort((a, b) => b.em.localeCompare(a.em)); },
     async setStatus({ viatura, token, codigo, obs }) {
       const d = D(); const staff = !!d.sess && viatura;
@@ -4351,6 +4351,12 @@ function opmOpcoes(sel, soAtivas = true) {
     if (!soAtivas || o.ativo !== false || o.id === sel) out.push(`<option value="${esc(o.id)}" ${o.id === sel ? "selected" : ""}>${" ".repeat(nv)}${esc(o.sigla)}${o.ativo === false ? " (inativa)" : ""}</option>`); rec(o.id, nv + 1); } };
   rec(null, 0); return out.join("");
 }
+function opmOpcoesPermitidas(sel) {
+  const legado = S.perfil && (S.perfil.papel === "admin" || (S.perfil.papel === "comando" && (!S.perfil.acesso_ate || new Date(S.perfil.acesso_ate) > new Date())));
+  if (legado || !lotsAtivas().length) return opmOpcoes(sel);
+  const ok = new Set(lotsAtivas().flatMap(l => opmDescIds(l.opm_id)));
+  return opmOpcoes(ok.has(sel) ? sel : "").split("</option>").filter(o => !/value="([^"]+)"/.test(o) || ok.has(o.match(/value="([^"]+)"/)[1])).join("</option>");
+}
 async function telaOpms(app) {
   await carregaOpms(true);
   const nivel = (o, nv) => `<div class="opmL" style="padding-left:${nv * 18}px"><div class="row" style="gap:8px;padding:7px 0;border-top:1px solid var(--line)">
@@ -4651,7 +4657,7 @@ async function formServico(s, base) {
         <div><label class="f">Turno</label><input name="turno" class="up" list="dlTurno" value="${esc(b.turno || "2º TURNO")}"></div>
         <div><label class="f">Horário</label><input name="horario" value="${esc(b.horario || "23h às 06h")}"></div></div>
       <div><label class="f">Ponto de reunião (PR)</label><input name="pr" class="up" value="${esc(b.pr || "")}"></div>
-      <div class="grid g2"><div><label class="f">OPM responsável *</label><select name="opm_id" required>${opmOpcoes(b.opm_id || (opmDoTexto(b.cpa_resp) || {}).id || "")}</select><input type="hidden" name="cpa_resp" value="${esc(b.cpa_resp || "")}"></div>
+      <div class="grid g2"><div><label class="f">OPM responsável *</label><select name="opm_id" required>${opmOpcoesPermitidas(b.opm_id || (opmDoTexto(b.cpa_resp) || {}).id || "")}</select><input type="hidden" name="cpa_resp" value="${esc(b.cpa_resp || "")}"></div>
         <div><label class="f">Coordenador</label><input name="coord" class="up" value="${esc(b.coord || "")}"></div>
         <div><label class="f">Comandante da operação</label><input name="cmt_operacao" class="up" value="${esc(s ? s.cmt_operacao : ((S.perfil.posto || "") + " " + (S.perfil.nome || "")).trim())}"></div>
         <div><label class="f">CPO / SA</label><input name="cpo" class="up" value="${esc(b.cpo || "")}"></div></div>
@@ -6974,7 +6980,7 @@ async function telaObservador(app, token) {
       app.innerHTML = fimObs(m); return;
     }
     if (!sidMode) LS.set(kci, ci); OBS.inicia();
-    S.srv = r.servico; S.vtrs = (r.viaturas || []).filter(vAtiva); S.vtrsSaiu = (r.viaturas || []).filter(v => !vAtiva(v)); S.regs = r.registros || []; S.evs = []; S.obs = r.convite;
+    S.srv = r.servico; S.vtrs = (r.viaturas || []).filter(v => vAtiva(v) && v.aprovada !== false && !v.cedida_para); S.vtrsSaiu = (r.viaturas || []).filter(v => !vAtiva(v)); S.regs = r.registros || []; S.evs = []; S.obs = r.convite;
     desenha(silencioso);
   };
   const fimObs = m => `<div class="wrap narrow"><div class="card mt2"><h3>${ic("lock")} Acesso indisponível</h3><p>${esc(m)}</p><p class="tiny">Se precisar continuar acompanhando, peça um novo convite ao comando da operação.</p><a class="btn" href="#/">Início</a></div></div>`;
