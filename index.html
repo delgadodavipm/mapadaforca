@@ -2595,6 +2595,13 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .hN{flex:1;min-width:0;display:flex;flex-direction:column}.hN b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hV{white-space:nowrap}
 @media(max-width:480px){.hRow .bd{display:none}}
 .sedeIc span{display:inline-block;transform:translate(-50%,-50%);background:#1e3a8a;color:#fff;font:700 11px/1 system-ui;padding:4px 6px;border-radius:6px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);white-space:nowrap}
+.uLista{padding:4px 0}
+.uRow{display:grid;grid-template-columns:38px minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid var(--line)}
+.uRow:first-child{border-top:0}.uRow[hidden]{display:none}
+.uTx{min-width:0;display:flex;flex-direction:column;gap:1px}.ell{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.uAv{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font:700 13px/1 system-ui;background:var(--accbg);color:var(--acc)}
+.uAv.ok{background:var(--okbg);color:var(--ok)}.uAv.warn{background:var(--warnbg,var(--accbg));color:var(--warn)}.uAv.neu,.uAv.bad{opacity:.75}
+@media(max-width:560px){.uRow{grid-template-columns:34px minmax(0,1fr) auto;gap:10px;padding:10px 12px}.uAv{width:34px;height:34px}}
 .axBox[hidden]{display:none!important}
 .sedeIc.sup span{background:#b45309;font-size:12px;padding:5px 8px;z-index:2}
 #simBar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:8px;padding:8px 12px;background:#7c2d12;color:#fff;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.25)}#simBar .btn{color:#fff;border-color:rgba(255,255,255,.5);background:transparent}#simBar .btn.gold{background:#f59e0b;color:#111;border-color:#f59e0b}
@@ -4726,14 +4733,15 @@ async function telaUsuarios(app) {
   const ps = await S.api.listPerfis();
   const cvs = await S.api.listConvAcesso().catch(() => []);
   const dono = !S.api.demo && S.api.isDono ? await S.api.isDono() : false;
-  const linha = p => `<div class="card"><div class="row"><span class="sp"><b>${esc(N(p.posto))} ${esc(N(p.nome))}</b>
-      <div class="tiny">${[p.matricula && "CI " + esc(p.matricula), p.telefone && esc(fmtTel(p.telefone))].filter(Boolean).join(" • ")}</div>
-      <div class="tiny">${p.unidade ? esc(N(p.unidade)) + " • " : ""}${p.perms && p.perms.gerir_acessos && p.escopo ? `<b>Administra ${esc((p.escopo || []).join(", "))}</b> • ` : ""}${esc(resumoPerms(p))}${p.servicos ? ` • ${p.servicos.length} serviço(s)` : ""}${p.acesso_ate ? ` • até ${esc(fmtValidade(p.acesso_ate))}${new Date(p.acesso_ate) < new Date() ? " (vencido)" : ""}` : ""}</div></span>
-      <span class="bd ${situacaoAcesso(p)[2]}">${esc(situacaoAcesso(p)[1])}</span>
-      ${p.id === S.perfil.id ? `<span class="bd acc">VOCÊ</span>` : `${situacaoAcesso(p)[0] === "venc" ? `<button class="btn sm gold" data-ax="${esc(p.id)}">${ic("refresh", 14)} Renovar</button>` : `<button class="btn sm" data-ax="${esc(p.id)}">${ic("shield", 14)} Permissões</button>`}<select data-p="${esc(p.id)}" style="width:auto">${["pendente", "leitor", "comando", ...(isAdmin() ? ["admin"] : []), "bloqueado"].map(x => `<option value="${x}" ${x === p.papel ? "selected" : ""}>${up(x)}</option>`).join("")}</select>`}
-    </div></div>`;
+  const linha = p => { const st = situacaoAcesso(p), eu = p.id === S.perfil.id, nome = [N(p.posto), N(p.nome)].filter(Boolean).join(" ") || p.email || "Conta sem nome";
+    const ini = (N(p.nome) || p.email || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join("").toUpperCase();
+    const det = [p.matricula && "CI " + p.matricula, p.telefone && fmtTel(p.telefone), !p.matricula && (p.posto || p.nome) && p.email].filter(Boolean).join(" · ");
+    const bt = eu ? `<span class="bd acc">Você</span>` : st[0] === "venc" ? `<button class="btn sm gold" data-ax="${esc(p.id)}">${ic("refresh", 14)}<span class="hideSm"> Renovar</span></button>` : st[0] === "pend" ? `<button class="btn sm ok" data-ax="${esc(p.id)}">${ic("check", 14)}<span class="hideSm"> Liberar</span></button>` : `<button class="btn sm" data-ax="${esc(p.id)}" title="Gerenciar acesso">${ic("edit", 14)}<span class="hideSm"> Gerenciar</span></button>`;
+    return `<div class="uRow" data-busca="${esc(up([nome, p.matricula, p.email, p.telefone].join(" ")))}"><span class="uAv ${st[2]}">${esc(ini)}</span>
+      <div class="uTx"><b class="ell">${esc(nome)}</b><div class="tiny ell">${esc(det)}</div><div class="tiny ell">${esc(resumoCurto(p))}</div></div>
+      <span class="bd ${st[2]} hideSm">${esc(st[1])}</span>${bt}</div>`; };
   app.innerHTML = `<div class="wrap narrow"><div class="row mt"><a class="ib" href="#/cmd">${ic("back")}</a><h2 style="margin:0" class="sp">Acessos</h2></div>
-    <p class="muted">Funções: <b>LEITOR</b> só acompanha; <b>COMANDO</b> opera conforme as permissões; <b>ADMIN</b> também libera acessos e apaga serviços; <b>BLOQUEADO</b> perde o acesso. Toque em Permissões para definir o que cada um pode fazer, quais serviços vê e até quando.</p>
+    <p class="muted">Libere, renove ou ajuste o acesso de cada oficial em <b>Gerenciar</b>: tipo de acesso (só acompanhar, comando operacional ou completo), quais serviços vê e até quando.</p>
     ${isAdmin() ? `<div class="card" style="margin-bottom:14px"><h3>${ic("shield")} Configuração geral</h3>
       <label class="chk" style="align-items:flex-start;padding:6px 0"><input type="checkbox" id="cfMfa" style="margin-top:2px"> Segundo fator obrigatório (código do aplicativo autenticador) para todos, exceto o administrador geral</label>
       <label class="chk" style="align-items:flex-start;padding:6px 0"><input type="checkbox" id="cfEnv" style="margin-top:2px"> Envio automático da montagem ao nível superior (desmarcado: envia ao tocar em Enviar)</label>
@@ -4744,7 +4752,7 @@ async function telaUsuarios(app) {
     <p class="tiny" style="margin:4px 0 8px">Quem já entrou no sistema fica cadastrado aqui. Quando o acesso vence, a pessoa não é apagada: basta tocar em <b>Renovar</b> ou liberar um serviço, sem novo convite.</p>
     <input id="usQ" placeholder="Buscar por nome, CI ou e-mail" autocomplete="off">
     <div id="usL">${(() => { const g = k => ps.filter(p => situacaoAcesso(p)[0] === k);
-      const grupo = (k, t, aberto = true) => { const l = g(k); return l.length ? (aberto ? `<div class="grp">${t} (${l.length})</div>${l.map(linha).join("")}` : `<details class="mt"><summary class="grp" style="cursor:pointer">${t} (${l.length})</summary>${l.map(linha).join("")}</details>`) : ""; };
+      const grupo = (k, t, aberto = true) => { const l = g(k).sort((a, b) => String(a.nome || "").localeCompare(String(b.nome || ""))); return l.length ? (aberto ? `<div class="grp">${t} (${l.length})</div><div class="card uLista">${l.map(linha).join("")}</div>` : `<details class="mt"><summary class="grp" style="cursor:pointer">${t} (${l.length})</summary><div class="card uLista">${l.map(linha).join("")}</div></details>`) : ""; };
       return grupo("pend", "Aguardando liberação") + grupo("ativo", "Com acesso") + grupo("venc", "Acesso vencido — continuam cadastrados") + grupo("bloq", "Bloqueados", false); })()}</div>
     ${dono ? `<div class="card mt"><h3>${ic("users")} Carregar cadastro de PMs e modelos</h3>
       <p class="tiny">Selecione o arquivo <b>dados_locais.js</b> (fica só no seu computador). Envia o cadastro por CI (preenchimento automático), a lista do Portal da Transparência e os modelos de serviço. Telefones já salvos não são apagados. Pode repetir quando atualizar.</p>
@@ -4769,11 +4777,8 @@ async function telaUsuarios(app) {
     }).catch(() => { }); }
   $("#convAc", app).onclick = () => telaConvitesAcesso(() => telaUsuarios(app), null, "acompanhar");
   ligaListaConvites($("#cvLista", app), cvs, () => telaUsuarios(app));
-  { const q = $("#usQ", app); q.oninput = () => { const t = up(q.value).trim(); $$("#usL .card", app).forEach(c => c.hidden = !!t && !up(c.textContent).includes(t)); $$("#usL details", app).forEach(d => { if (t) d.open = true; }); }; }
+  { const q = $("#usQ", app); q.oninput = () => { const t = up(q.value).trim(); $$("#usL .uRow", app).forEach(c => c.hidden = !!t && !c.dataset.busca.includes(t)); $$("#usL details", app).forEach(d => { if (t) d.open = true; }); }; }
   $$("[data-ax]", app).forEach(b => b.onclick = () => editaAcesso(ps.find(x => x.id === b.dataset.ax), () => telaUsuarios(app)));
-  $$("[data-p]", app).forEach(sel => sel.onchange = async () => {
-    try { await S.api.setPapel(sel.dataset.p, sel.value); toast("Função atualizada.", "ok"); telaUsuarios(app); } catch (e) { toast(errMsg(e), "err"); }
-  });
 }
 
 /* ============================== TELA: LISTA DE SERVIÇOS ============================== */
@@ -7576,6 +7581,11 @@ function ligaBlocoAcesso(root, o, sAtual, presetIni) {
   };
 }
 /* situação do acesso: a conta fica cadastrada mesmo quando o acesso vence */
+function resumoCurto(p) {
+  const tipo = p.papel === "admin" ? "Administrador geral" : p.papel === "leitor" ? "Só acompanhar" : p.papel === "comando" ? (PERMS_CMD.every(([k]) => !(p.perms && p.perms[k] === false)) ? "Comando completo" : "Comando operacional") : p.papel === "pendente" ? "Sem acesso liberado" : "Sem acesso";
+  const alc = p.papel === "admin" ? "" : p.servicos ? `${p.servicos.length} serviço(s)` : (p.papel === "comando" || p.papel === "leitor") ? "todos os serviços" : "";
+  return [tipo, alc, p.perms && p.perms.gerir_acessos && p.escopo && p.escopo.length ? "administra " + p.escopo.join(", ") : "", p.unidade && N(p.unidade)].filter(Boolean).join(" · ");
+}
 function situacaoAcesso(p) {
   if (p.papel === "admin") return ["ativo", "Administrador", "acc"];
   if (p.papel === "bloqueado") return ["bloq", "Bloqueado", "bad"];
@@ -7601,11 +7611,12 @@ async function editaAcesso(p, depois, sAtual) {
   const ativo = situacaoAcesso(p)[0] === "ativo";
   if (sAtual) p = { ...p, servicos: p.servicos && ativo ? [...new Set([...p.servicos, sAtual.id])] : (ativo && !p.servicos ? null : [sAtual.id]) };
   const sh = openModal(`<div class="sh"><h2>Acesso de ${esc([p.posto, p.nome].filter(Boolean).join(" ") || "usuário")}</h2><button class="ib" data-x>${ic("x")}</button></div><div id="axB"><div class="spin"></div></div>
-    <div class="row mt2"><button type="button" class="btn bad" id="axBloq">${ic("lock")} Bloquear</button><span class="sp"></span><button class="btn" data-x>Cancelar</button><button class="btn gold" id="axOk">${ic("check")} Salvar</button></div>`);
+    <div class="row mt2"><button type="button" class="btn bad" id="axBloq">${ic("lock")} Bloquear</button>${isAdmin() && p.papel !== "admin" ? `<button type="button" class="btn" id="axAdm">${ic("shield")} Tornar administrador</button>` : ""}<span class="sp"></span><button class="btn" data-x>Cancelar</button><button class="btn gold" id="axOk">${ic("check")} Salvar</button></div>`);
   $("#axB", sh).innerHTML = (sAtual ? `<div class="alert" style="margin-bottom:8px">${ic("shield", 15)}<span class="sp">Acesso ao serviço <b>${esc(N(up(sAtual.operacao)))}</b>. Ao vencer, a pessoa continua cadastrada e pode ser habilitada de novo sem convite.</span></div>` : "") + await blocoAcesso(p, sAtual || null) + htmlEscopo(p);
   const le = ligaBlocoAcesso(sh, p, sAtual || null, sAtual && !ativo ? "operacional" : undefined);
   if (sAtual) { const a = $("#axAte", sh); if (a && [...a.options].some(o => o.value === "fim2")) a.value = "fim2"; }
   $("#axOk", sh).onclick = async () => { try { const o = le(), es = leEscopo(sh); o.perms = { ...(o.perms || {}) }; if (es.gerir) o.perms.gerir_acessos = true; else delete o.perms.gerir_acessos; o.unidade = es.unidade; o.escopo = es.escopo; await S.api.setAcesso(p.id, o); toast("Acesso atualizado.", "ok"); closeModal(); depois && depois(); } catch (x) { toast(errMsg(x), "err"); } };
+  { const ad = $("#axAdm", sh); if (ad) ad.onclick = async () => { if (!(await confirmaDentro(sh, "Dar acesso total de administrador geral a esta pessoa?"))) return; try { await S.api.setPapel(p.id, "admin"); toast("Agora é administrador.", "ok"); closeModal(); depois && depois(); } catch (x) { toast(errMsg(x), "err"); } }; }
   $("#axBloq", sh).onclick = async () => { if (!(await confirmaDentro(sh, "Bloquear o acesso desta pessoa?"))) return; try { await S.api.setAcesso(p.id, { papel: "bloqueado" }); toast("Acesso bloqueado.", "ok"); closeModal(); depois && depois(); } catch (x) { toast(errMsg(x), "err"); } };
 }
 /* tela inicial de quem só acompanha */
