@@ -2711,7 +2711,7 @@ body.comFixo{padding-top:62px}
 <div id="demoBar" class="demo hide">Modo demonstração: os dados ficam só neste aparelho.</div>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="#/">
+    <a class="brand" href="#/" onclick="event.preventDefault();ir('')">
       <span class="logo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
       <span style="min-width:0"><b id="hTitulo">Mapa da Força</b><small id="hSub">Polícia Militar do Amazonas</small></span>
     </a>
@@ -3720,6 +3720,11 @@ const isAdmin = () => S.perfil && S.perfil.papel === "admin";
 const autorAtual = () => (S.perfil && `${S.perfil.posto || ""} ${S.perfil.nome || ""}`.trim()) || "COMANDO";
 
 function rota() { return location.hash.replace(/^#\/?/, "").split("/").filter(Boolean); }
+function limpaSessao() {
+  S.sess = null; S.perfil = null; S.lots = null; S.funcoes = null; S._mfaOk = false;
+  clearInterval(S._unifT); clearTimeout(S._rt);
+  if (S.unsub) { S.unsub(); S.unsub = null; }
+}
 function ir(h) { if (location.hash === "#/" + h) render(); else location.hash = "#/" + h; }
 window.addEventListener("hashchange", render);
 
@@ -3737,6 +3742,7 @@ $("#btnTema").onclick = () => { LS.set("mf_tema", document.documentElement.datas
 
 /* ============================== RENDER PRINCIPAL ============================== */
 async function render() {
+  S._rv = (S._rv || 0) + 1;
   closeModal();
   if (S.unsub && rota()[0] !== "cmd") { S.unsub(); S.unsub = null; }
   const r = rota();
@@ -3791,7 +3797,7 @@ $("#btnUser").onclick = () => {
     ${S.api.demo && S.api.local ? `<button class="btn" id="bkExp">${ic("file")} Exportar backup</button><label class="btn">${ic("refresh")} Importar backup<input type="file" id="bkImp" accept=".json" hidden></label>` : ""}
     ${S.api.demo && !S.api.local ? `<button class="btn" id="demoReset">${ic("refresh")} Restaurar dados de demonstração</button>` : ""}
     <button class="btn bad" id="sair">${ic("out")} Sair</button></div>`);
-  $("#sair").onclick = async () => { if (S.sim) saiSim(); await S.api.signOut(); S.sess = null; S.perfil = null; S.lots = null; closeModal(); ir(""); };
+  $("#sair").onclick = async () => { if (S.sim) saiSim(); await S.api.signOut(); limpaSessao(); closeModal(); ir(""); };
   const be = $("#bkExp"); if (be) be.onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([S.api.exportar()], { type: "application/json" })); a.download = "mapa-da-forca-backup-" + hoje() + ".json"; document.body.appendChild(a); a.click(); a.remove(); toast("Backup salvo em Downloads.", "ok"); };
   const bi = $("#bkImp"); if (bi) bi.onchange = async () => { const f = bi.files[0]; if (!f) return; if (!(await confirma("Importar o backup? Os dados atuais deste navegador serão substituídos.", "Importar", true))) return; try { S.api.importar(await f.text()); toast("Backup importado.", "ok"); closeModal(); render(); } catch (x) { toast(errMsg(x), "err"); } };
   const vc = $("#verComo"); if (vc) vc.onclick = () => { closeModal(); escolheSim(); };
@@ -4317,7 +4323,7 @@ function telaPendente(app) {
     <p>${p.papel === "bloqueado" ? "Seu acesso foi bloqueado pelo administrador." : LS.get("mf_conv_aguarda", 0) ? "Convite recebido. O administrador vai conferir a sua conta e liberar o acesso. Toque em Verificar novamente depois da confirmação." : "Sua conta foi criada, mas ainda não tem função de comando. Peça ao administrador para liberar o acesso."}</p>
     <div class="row"><button class="btn" id="rec">${ic("refresh")} Verificar novamente</button><button class="btn bad" id="out">${ic("out")} Sair</button></div></div></div>`;
   $("#rec").onclick = async () => { S.perfil = await S.api.meuPerfil(); if (S.perfil && S.perfil.papel !== "pendente") LS.del("mf_conv_aguarda"); render(); };
-  $("#out").onclick = async () => { await S.api.signOut(); S.sess = null; S.perfil = null; S.lots = null; ir(""); };
+  $("#out").onclick = async () => { if (S.sim) saiSim(); await S.api.signOut(); limpaSessao(); ir(""); };
 }
 
 /* ============================== TELA: USUÁRIOS (admin) ============================== */
@@ -4634,6 +4640,7 @@ const navCmd = ativo => opmPrincipal() ? `<div class="seg" style="width:auto;mar
 /* Um painel para cada OPM, com a soma das subordinadas: CICOM, CPA, CPM, CPE e Comando-Geral.
    Cada viatura e cada policial contam uma vez, na OPM de origem; a viatura recebida por cessão não soma de novo. */
 async function telaUnificado(app, opm) {
+  const rv = S._rv;
   await carregaOpms();
   const o = opmById(opm); if (!o) { app.innerHTML = `<div class="wrap narrow"><div class="card mt2">OPM não encontrada.</div></div>`; return; }
   const hr = new Date().getHours(), q = S._unif || (S._unif = { data: hoje(), hor: "00h às 24h" });
@@ -4650,6 +4657,7 @@ async function telaUnificado(app, opm) {
   $$("[data-per]", app).forEach(b => b.onclick = () => { q.hor = b.dataset.per; q.data = $("#fU").data.value; telaUnificado(app, opm); });
   const j = janelaSrv({ data: q.data, horario: q.hor }); let r;
   try { r = await S.api.painelUnificado(opm, j[0], j[1]); } catch (x) { $("#uB").innerHTML = `<div class="card">${esc(errMsg(x))}</div>`; return; }
+  if (rv !== S._rv || !S.sess) return;
   if (!r) { $("#uB").innerHTML = `<div class="card">${ic("lock")} Você não tem função nesta OPM nem em OPM superior.</div>`; return; }
   const B = $("#uB"), srvs = r.servicos || [], desc = opmDescIds(opm), pf = x => up(x || "").replace(/\s/g, "");
   const vs = []; for (const s of srvs) for (const v of s.viaturas || []) if (v.ativa !== false && v.aprovada !== false) vs.push({ ...v, s });
@@ -4763,8 +4771,10 @@ async function telaUsuarios(app) {
 
 /* ============================== TELA: LISTA DE SERVIÇOS ============================== */
 async function telaServicos(app) {
+  const rv = S._rv;
   app.innerHTML = `<div class="spin"></div>`;
   let l = await S.api.listServicos();
+  if (rv !== S._rv || !S.sess) return; /* a tela mudou (ex.: saída do sistema) enquanto carregava */
   if (S.sim) { const ok = new Set(opmDescIds(S.sim.opm_id)); l = l.filter(x => ok.has(x.opm_id)); }
   const est = s => ({ aberto: `<span class="bd ok"><span class="dot pulse"></span>Aberto</span>`, fechado: `<span class="bd warn">${ic("lock", 12)} Fechado</span>`, encerrado: `<span class="bd neu">Encerrado</span>` }[s.estado]);
   app.innerHTML = `<div class="wrap"><div class="mt">${navCmd("srv")}</div>
@@ -8699,7 +8709,7 @@ setInterval(() => { $$("[data-since]").forEach(e => { const ts = e.dataset.since
   S.sess = await S.api.session();
   if (S.sess) { try { S.perfil = await S.api.meuPerfil(); } catch {} }
   retomaSim();
-  S.api.onAuth(async () => { S.sess = await S.api.session(); S.perfil = S.sess ? await S.api.meuPerfil() : null; atualizaUserBtn(); });
+  S.api.onAuth(async () => { const tinha = !!S.sess; S.sess = await S.api.session(); if (!S.sess) { if (tinha) { limpaSessao(); if (rota()[0] === "cmd") ir(""); } } else S.perfil = await S.api.meuPerfil(); atualizaUserBtn(); });
   // retorno do login com Google: ?code=... (já trocado pela sessão) ou ?error=...
   { const q0 = new URLSearchParams(location.search);
     if (q0.get("code") || q0.get("error")) {
