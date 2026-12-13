@@ -3761,6 +3761,7 @@ async function render() {
     if (r[0] === "cmd") {
       if (!S.sess) return telaLogin(app);
       if (!S.perfil) S.perfil = await S.api.meuPerfil();
+      if (S.sim && !(S.lots || []).some(l => l.id === "sim")) aplicaSim(S.sim); /* a simulação nunca cai no perfil sem função */
       atualizaUserBtn();
       if (S.perfil && !S.funcoes) { try { S.funcoes = await S.api.listFuncoes(); } catch (e) { } }
       if (S.perfil && !S.lots) { try { [S.lots, S.funcoes] = await Promise.all([S.api.minhasLotacoes(), S.api.listFuncoes()]); } catch (e) { S.lots = []; S.funcoes = S.funcoes || []; } }
@@ -3794,7 +3795,7 @@ $("#btnUser").onclick = () => {
     <div class="card"><b>${esc((p.posto || "") + " " + (p.nome || ""))}</b><div class="tiny">${esc(S.sess?.email || "")}</div>
     <div class="mt"><span class="bd ${p.papel === "admin" ? "acc" : p.papel === "comando" ? "ok" : "warn"}">${esc(up(p.papel || "-"))}</span></div></div>
     <div class="grid mt">${podeAcessos() ? `<a class="btn" href="#/cmd/usuarios">${ic("users")} Gerenciar acessos</a>` : ""}${isAdmin() ? `<button class="btn" id="verComo">${ic("eye")} Ver como outra função</button>` : ""}${isAdmin() ? `<a class="btn" href="#/cmd/sugestoes">${ic("msg")} Sugestões recebidas</a><a class="btn" href="#/cmd/opms">${ic("layers")} Estrutura das OPMs</a><a class="btn" href="#/cmd/unificado/cg">${ic("chart")} Painel do Comando-Geral</a>` : ""}${!isAdmin() && isStaff() ? `<a class="btn" href="#/cmd/minhas">${ic("layers")} Minhas OPMs e funções</a>` : ""}
-    <a class="btn" href="#/cmd">${ic("list")} Meus serviços</a>
+    <a class="btn" href="#/cmd/servicos" data-x>${ic("list")} Meus serviços</a>
     ${S.api.demo && S.api.local ? `<button class="btn" id="bkExp">${ic("file")} Exportar backup</button><label class="btn">${ic("refresh")} Importar backup<input type="file" id="bkImp" accept=".json" hidden></label>` : ""}
     ${S.api.demo && !S.api.local ? `<button class="btn" id="demoReset">${ic("refresh")} Restaurar dados de demonstração</button>` : ""}
     <button class="btn bad" id="sair">${ic("out")} Sair</button></div>`);
@@ -8710,7 +8711,7 @@ setInterval(() => { $$("[data-since]").forEach(e => { const ts = e.dataset.since
   S.sess = await S.api.session();
   if (S.sess) { try { S.perfil = await S.api.meuPerfil(); } catch {} }
   retomaSim();
-  S.api.onAuth(async () => { const tinha = !!S.sess; S.sess = await S.api.session(); if (!S.sess) { if (tinha) { limpaSessao(); if (rota()[0] === "cmd") ir(""); } } else S.perfil = await S.api.meuPerfil(); atualizaUserBtn(); });
+  S.api.onAuth(async () => { const tinha = !!S.sess; S.sess = await S.api.session(); if (!S.sess) { if (tinha) { limpaSessao(); if (rota()[0] === "cmd") ir(""); } } else { const p = await S.api.meuPerfil(); if (S.sim) S._perfilReal = p; else S.perfil = p; } atualizaUserBtn(); });
   // retorno do login com Google: ?code=... (já trocado pela sessão) ou ?error=...
   { const q0 = new URLSearchParams(location.search);
     if (q0.get("code") || q0.get("error")) {
