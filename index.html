@@ -2891,6 +2891,7 @@ const IC = {
   radio: '<path d="M4.9 19.1a10 10 0 0 1 0-14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M19.1 4.9a10 10 0 0 1 0 14.2"/><circle cx="12" cy="12" r="2"/>',
   chart: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
   back: '<path d="m15 18-6-6 6-6"/>',
+  flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>',
   wa: '<path d="M21 11.5a8.4 8.4 0 0 1-12.5 7.3L3 20.5l1.8-5.3A8.4 8.4 0 1 1 21 11.5z"/>',
@@ -3381,6 +3382,8 @@ function apiSupabase(url, key) {
     async delModTexto(id) { chk(await sb.from("modelos_texto").delete().eq("id", id)); },
     async enviaSugestao(o) { return chk(await sb.rpc("envia_sugestao", { p_tipo: o.tipo, p_texto: o.texto, p_nome: o.nome, p_contato: o.contato, p_origem: o.origem })); },
     async minhasLotacoes() { return chk(await sb.rpc("minhas_lotacoes")) || []; },
+    async passaComando(opm, ci, mot) { return chk(await sb.rpc("passa_comando", { p_opm: opm, p_ci: ci, p_motivo: mot || "" })); },
+    async historicoComando(opm) { return chk(await sb.rpc("historico_comando", { p_opm: opm })) || []; },
     async listFuncoes() { return chk(await sb.from("funcoes").select("*").order("ordem").order("nome")); },
     async salvaFuncao(o) { return chk(await sb.rpc("salva_funcao", { p_id: o.id || "", p_opm: o.opm_id || null, p_nome: o.nome, p_tipo: o.tipo, p_acoes: o.acoes, p_ordem: +o.ordem || 0, p_ativo: o.ativo !== false })); },
     async salvaLotacao(o) { return chk(await sb.rpc("salva_lotacao", { p_opm: o.opm_id, p_ci: o.ci, p_funcao: o.funcao_id, p_autonomia: o.autonomia || {}, p_repassar: !!o.repassar, p_valido_ate: o.valido_ate || null })); },
@@ -3612,6 +3615,11 @@ function apiDemo() {
     async delModTexto(id) { const d = D(); d.modelos_texto = (d.modelos_texto || []).filter(x => x.id !== id); save(d); },
     async enviaSugestao(o) { const d = D(); if (String(o.texto || "").trim().length < 5) err("Escreva a sua mensagem."); (d.sugestoes ||= []).unshift({ ...o, id: Date.now(), situacao: "nova", resposta: "", criado_em: now() }); save(d); return { ok: true }; },
     async minhasLotacoes() { return []; },
+    async passaComando(opm, ci, mot) { const d = D(); ci = digits(ci); const p = (d.perfis || []).find(x => digits(x.matricula) === ci) || (d.policiais || []).find(x => digits(x.matricula) === ci); if (!p) err(`Não há conta com a CI ${ci}. O oficial precisa entrar no aplicativo com a conta Google e informar a CI.`);
+      for (const l of d.lotacoes || []) if (l.opm_id === opm && l.funcao_id === "cmt") l.situacao = "revogada"; const nome = (p.posto + " " + (p.nome_guerra || p.nome)).trim();
+      (d.lotacoes ||= []).push({ id: uid(), opm_id: opm, funcao_id: "cmt", autonomia: {}, repassar: true, situacao: "ativa", assumida: false, motivo: "Passagem de comando" + (mot ? ": " + mot : ""), confirmada_por: "", delegado_nome: "ADMINISTRADOR", valido_ate: null, criado_em: now(), posto: p.posto, nome: p.nome_guerra || p.nome, ci });
+      (d.historicoCmd ||= []).unshift({ opm, resumo: `Comando passado a ${nome} (CI ${ci})${mot ? " – " + mot : ""}`, autor: "ADMINISTRADOR", em: now() }); save(d); return { ok: true, nome }; },
+    async historicoComando(opm) { return (D().historicoCmd || []).filter(x => x.opm === opm); },
     async listFuncoes() { const d = D(); if (!d.funcoes) { d.funcoes = FUNCOES_BASE.map(f => ({ ...f })); save(d); } return d.funcoes.map(f => ({ ...f })); },
     async salvaFuncao(o) { const d = D(); d.funcoes = d.funcoes || FUNCOES_BASE.map(f => ({ ...f })); const id = o.id || ((o.opm_id || "base") + "-" + up(o.nome).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-"));
       const x = { id, opm_id: o.opm_id || null, nome: String(o.nome).trim(), tipo: o.tipo || "opm", acoes: o.acoes || {}, ordem: +o.ordem || 0, ativo: o.ativo !== false }; const i = d.funcoes.findIndex(f => f.id === id); if (i >= 0) d.funcoes[i] = x; else d.funcoes.push(x); save(d); return { ok: true, id }; },
@@ -4488,13 +4496,13 @@ async function telaGestaoOpm(app, opm, aba) {
     <div class="card mt" id="gB"></div></div>`;
   const B = $("#gB");
   if (aba === "pessoas") {
-    const fns = S.funcoes.filter(f => f.ativo !== false && f.tipo === "opm" && (!f.opm_id || f.opm_id === opm));
+    const fns = S.funcoes.filter(f => f.ativo !== false && (!f.opm_id || f.opm_id === opm) && (f.id !== "cmt" || isAdmin())).sort((a, b) => (a.tipo === b.tipo ? 0 : a.tipo === "opm" ? -1 : 1) || (a.ordem - b.ordem));
     B.innerHTML = `<h3>${ic("users")} Pessoas com função na ${esc(o.sigla)}</h3>
       <p class="tiny" style="margin-top:-6px">O comandante administra os acessos e pode delegar a um subordinado de confiança, escolhendo se o que ele fizer vale direto ou depende da sua aprovação. Ninguém concede ação que não tem; a função vale também para as OPMs subordinadas.</p>
       ${perm.sort((a, b) => ordFn(a) - ordFn(b)).map(linhaL).join("") || `<div class="tiny">Ninguém com função nesta OPM.</div>`}
       ${adm ? `<form id="fL" class="grid mt"><h3 style="margin:6px 0 0">${ic("plus")} Dar função</h3>
         <div class="grid g2"><div><label class="f">CI do policial *</label><input name="ci" required inputmode="numeric" maxlength="8"></div>
-          <div><label class="f">Função *</label><select name="fn">${fns.map(f => `<option value="${esc(f.id)}">${esc(f.nome)}${f.opm_id ? " (desta OPM)" : ""}</option>`).join("")}</select></div></div>
+          <div><label class="f">Função *</label><select name="fn">${fns.map(f => `<option value="${esc(f.id)}">${esc(f.nome)}${f.tipo === "turno" ? " (do turno)" : ""}${f.opm_id ? " (desta OPM)" : ""}</option>`).join("")}</select></div></div>
         <div><label class="f">Autonomia</label>${ACOES_AUTONOMIA.map(([k, l]) => `<div class="row" style="gap:8px;padding:3px 0" data-aut="${k}"><span class="sp">${l}</span><select data-k="${k}" style="width:auto"><option value="direto">Executa direto</option><option value="aprovacao">Com aprovação do comandante</option></select></div>`).join("")}
           <div class="tiny">As demais ações da função são executadas direto e ficam registradas com o nome de quem fez.</div></div>
         <div class="grid g2"><label class="chk"><input type="checkbox" name="rep"> Pode repassar acessos a terceiros</label>
@@ -4505,6 +4513,17 @@ async function telaGestaoOpm(app, opm, aba) {
       f.onsubmit = async e => { e.preventDefault(); const fn = S.funcoes.find(x => x.id === f.fn.value) || {}, aut = {}; $$("[data-k]", f).forEach(x => { if ((fn.acoes || {})[x.dataset.k] && x.value === "aprovacao") aut[x.dataset.k] = "aprovacao"; });
         try { const r = await S.api.salvaLotacao({ opm_id: opm, ci: f.ci.value, funcao_id: f.fn.value, autonomia: aut, repassar: f.rep.checked, valido_ate: f.ate.value ? new Date(f.ate.value + "T23:59:00-04:00").toISOString() : null });
           toast(r.situacao === "pendente" ? `Enviado para aprovação do comandante: ${r.nome}.` : `Função dada a ${r.nome}.`, "ok"); telaGestaoOpm(app, opm, aba); } catch (x) { toast(errMsg(x), "err"); } }; }
+    const asc = []; { let x = opmById(opm), n = 0; while (x && n++ < 12) { asc.push(x.id); x = opmById(x.pai); } }
+    if (isAdmin() || lotsAtivas().some(l => l.funcao_id === "cmt" && asc.includes(l.opm_id))) {
+      B.insertAdjacentHTML("beforeend", `<form id="fCmd" class="grid mt" style="border-top:1px solid var(--line);padding-top:10px"><h3 style="margin:0">${ic("flag")} Passagem de comando</h3>
+        <p class="tiny" style="margin:0">O comandante (ou o comando superior) passa o comando da ${esc(o.sigla)} ao oficial que assume a vaga. O comandante anterior deixa a função na hora e tudo fica registrado no histórico.</p>
+        <div class="grid g2"><div><label class="f">CI do novo comandante *</label><input name="ci" required inputmode="numeric" maxlength="8"></div><div><label class="f">Referência</label><input name="mot" maxlength="120" placeholder="Ex.: BG nº …, de …"></div></div>
+        <div class="row"><span class="sp"></span><button class="btn gold">${ic("check")} Passar o comando</button></div><div id="hCmd" class="tiny"></div></form>`);
+      const g = $("#fCmd", B);
+      g.onsubmit = async e => { e.preventDefault(); if (!(await confirma(`Passar o comando da ${esc(o.sigla)} para a CI ${esc(digits(g.ci.value))}? O comandante atual deixa a função imediatamente.`, "Passar o comando"))) return;
+        try { const r = await S.api.passaComando(opm, g.ci.value, g.mot.value); toast(`Comando passado a ${r.nome}.`, "ok"); S.lots = null; try { S.lots = await S.api.minhasLotacoes(); } catch (x) { } telaGestaoOpm(app, opm, aba); } catch (x) { toast(errMsg(x), "err"); } };
+      S.api.historicoComando(opm).then(h => { const el = $("#hCmd", B); if (el && h.length) el.innerHTML = "<b>Histórico:</b><br>" + h.map(x => `${esc(fmtDataHora(x.em))} – ${esc(F(x.resumo))} (por ${esc(N(x.autor))})`).join("<br>"); }).catch(() => { });
+    }
   }
   if (aba === "turno") {
     B.innerHTML = `<h3>${ic("clock")} Funções do turno</h3>
