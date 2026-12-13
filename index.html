@@ -2587,6 +2587,12 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .code.on{border-color:var(--acc);background:var(--accbg);box-shadow:0 0 0 1px var(--acc)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 @media(max-width:480px){.hideSm{display:none}}
+.hMes{margin:14px 0 6px;font-weight:700;font-size:13px;display:flex;gap:8px;align-items:baseline}.hMes span{font-weight:400;color:var(--mut,#64748b);font-size:12px}
+.hLista{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card,#fff)}
+.hRow{display:flex;align-items:center;gap:10px;padding:9px 12px;border-top:1px solid var(--line);color:inherit;text-decoration:none}.hRow:first-child{border-top:0}.hRow:hover{background:color-mix(in srgb,var(--acc,#1d4f91) 6%,transparent)}
+.hD{display:flex;flex-direction:column;align-items:center;min-width:34px;line-height:1.1}.hD b{font-size:17px}.hD span{font-size:11px;color:var(--mut,#64748b)}
+.hN{flex:1;min-width:0;display:flex;flex-direction:column}.hN b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hV{white-space:nowrap}
+@media(max-width:480px){.hRow .bd{display:none}}
 .sedeIc span{display:inline-block;transform:translate(-50%,-50%);background:#1e3a8a;color:#fff;font:700 11px/1 system-ui;padding:4px 6px;border-radius:6px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);white-space:nowrap}
 #simBar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:8px;padding:8px 12px;background:#7c2d12;color:#fff;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.25)}#simBar .btn{color:#fff;border-color:rgba(255,255,255,.5);background:transparent}#simBar .btn.gold{background:#f59e0b;color:#111;border-color:#f59e0b}
 .chip.on{background:var(--acc,#1d4f91);border-color:var(--acc,#1d4f91);color:#fff}
@@ -3748,11 +3754,12 @@ async function render() {
       if (!S.sess) return telaLogin(app);
       if (!S.perfil) S.perfil = await S.api.meuPerfil();
       atualizaUserBtn();
+      if (S.perfil && !S.funcoes) { try { S.funcoes = await S.api.listFuncoes(); } catch (e) { } }
       if (S.perfil && !S.lots) { try { [S.lots, S.funcoes] = await Promise.all([S.api.minhasLotacoes(), S.api.listFuncoes()]); } catch (e) { S.lots = []; S.funcoes = S.funcoes || []; } }
       if (S.perfil && S.perfil.papel !== "admin" && (["comando", "leitor"].includes(S.perfil.papel) || lotsAtivas().length) && !S._mfaOk && !(await mfaPassa(app))) return;
       if (S.perfil && S.perfil.papel === "leitor" && (!S.perfil.acesso_ate || new Date(S.perfil.acesso_ate) > new Date())) return telaLeitorHome(app);
       if (!isStaff()) return telaPendente(app);
-      await carregaOpms();
+      await carregaOpms(); if (S.sim) barraSim();
       if (r[1] === "s" && r[2]) return telaServico(app, r[2], r[3]);
       if (r[1] === "usuarios" && podeAcessos()) return telaUsuarios(app);
       if (r[1] === "sugestoes" && isAdmin()) return telaSugestoes(app);
@@ -4757,27 +4764,48 @@ async function telaServicos(app) {
       const arquivados = l.filter(arq).sort((a, b) => dt(a).localeCompare(dt(b)));
       const card = s => `<a class="vtr ${s.estado === "aberto" ? "livre" : s.estado === "fechado" ? "ocupado" : ""}" style="text-decoration:none;color:inherit" href="#/cmd/s/${esc(s.id)}">
         <div class="hd"><span class="sp"><span class="pf" style="font-size:17px">${esc(N(up(s.operacao)))}</span><div class="opm">${esc(fmtDataT(s.data))}, ${esc(N(s.turno))}, ${esc(s.horario)}</div></span>${est(s)}</div>
-        <div class="meta">${LS.get("mf_srv_vis", "unid") === "todos" && opmById(s.opm_id) ? `<span class="bd">${esc(opmById(s.opm_id).sigla)}</span>` : ""}<span class="bd neu">${ic("car", 13)} ${s.nVtr} ${s.nVtr === 1 ? "viatura" : "viaturas"}</span><span class="bd acc">Código ${esc(s.codigo)}</span></div>
+        <div class="meta"><span class="bd">${{ ordinario: "Ordinário", evento: "Evento" }[(s.extras || {}).tipo] || "Operação"}</span>${(LS.get("mf_srv_vis", "unid") === "todos" || S._abaSrv === "enc" || S._abaSrv === "arq") && opmById(s.opm_id) ? `<span class="bd">${esc(opmById(s.opm_id).sigla)}</span>` : ""}<span class="bd neu">${ic("car", 13)} ${s.nVtr} ${s.nVtr === 1 ? "viatura" : "viaturas"}</span><span class="bd acc">Código ${esc(s.codigo)}</span></div>
         ${(s.estado !== "aberto" && podeUI("editar_servico")) || podeExcluir(s) ? `<div class="row" style="gap:6px;margin-top:8px">${s.estado !== "aberto" && podeUI("editar_servico") ? (arq(s) ? `<button class="chip" data-sa="desarq" data-id="${esc(s.id)}">${ic("back", 13)} Desarquivar</button>` : `<button class="chip" data-sa="arq" data-id="${esc(s.id)}">${ic("lock", 13)} Arquivar</button>`) : ""}${podeExcluir(s) ? `<button class="chip" data-sa="del" data-id="${esc(s.id)}" style="color:var(--bad)">${ic("x", 13)} Excluir</button>` : ""}</div>` : ""}</a>`;
       /* abas: em andamento (aberto e fechado) | encerrados | arquivados; dentro de cada aba, um cabeçalho por OPM, na ordem da estrutura */
       const ordem = []; (function rec(p) { for (const o of opmFilhos(p)) { ordem.push(o.id); rec(o.id); } })(null);
       const pos = id => { const k = ordem.indexOf(id); return k < 0 ? 9999 : k; };
       const aba = S._abaSrv || "and", listas = { and: [...abertos, ...fechados.filter(x => x.estado !== "encerrado")], enc: fechados.filter(x => x.estado === "encerrado").reverse(), arq: arquivados.slice().reverse() };
       const vis = LS.get("mf_srv_vis", "unid"), fOpm = LS.get("mf_srv_opm", ""), okF = fOpm ? new Set(opmDescIds(fOpm)) : null;
-      for (const k of Object.keys(listas)) if (okF) listas[k] = listas[k].filter(x => okF.has(x.opm_id));
+      const F0 = S._fSrv || (S._fSrv = { q: "", tipo: "", ano: "", mes: "", n: 30 }), tipoDe = x => (x.extras && x.extras.tipo) || "operacao";
+      const casa = x => (!okF || okF.has(x.opm_id)) && (!F0.tipo || tipoDe(x) === F0.tipo) && (!F0.ano || String(x.data).slice(0, 4) === F0.ano) && (!F0.mes || String(x.data).slice(5, 7) === F0.mes)
+        && (!F0.q || (x.operacao + " " + x.codigo + " " + ((opmById(x.opm_id) || {}).sigla || "")).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(F0.q.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+      for (const k of Object.keys(listas)) listas[k] = listas[k].filter(casa);
+      const anos = [...new Set(l.map(x => String(x.data).slice(0, 4)).filter(Boolean))].sort().reverse(), MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+      const filtrando = !!(F0.q || F0.tipo || F0.ano || F0.mes || fOpm);
       const opmsCom = [...new Set(l.map(x => x.opm_id).filter(Boolean))], opcF = ordem.filter(id => opmsCom.some(x => opmDescIds(id).includes(x)));
-      const grupos = {}; for (const x of listas[aba]) (grupos[vis === "unid" ? x.opm_id || "" : "_"] ||= []).push(x);
-      const ids = Object.keys(grupos).sort((a, b) => pos(a) - pos(b));
+      const porMes = aba !== "and", total = listas[aba].length, lista = porMes ? listas[aba].slice(0, F0.n) : listas[aba];
+      const grupos = {}; for (const x of lista) (grupos[porMes ? (vis === "unid" ? (x.opm_id || "") + "|" : "|") + String(x.data).slice(0, 7) : vis === "unid" ? x.opm_id || "" : "_"] ||= []).push(x);
+      const ids = Object.keys(grupos).sort((a, b) => porMes ? (vis === "unid" ? pos(a.split("|")[0]) - pos(b.split("|")[0]) : 0) || b.split("|")[1].localeCompare(a.split("|")[1]) : pos(a) - pos(b));
+      /* histórico em linhas compactas: muitos serviços cabem na tela */
+      const linha = x => `<a class="hRow" href="#/cmd/s/${esc(x.id)}"><span class="hD"><b>${esc(String(x.data).slice(8, 10))}</b><span>${esc(["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][new Date(x.data + "T12:00:00").getDay()])}</span></span>
+          <span class="hN"><b>${esc(N(up(x.operacao)))}</b><span class="tiny">${esc(x.horario || "")}${vis !== "unid" && opmById(x.opm_id) ? " · " + esc(opmById(x.opm_id).sigla) : ""} · Código ${esc(x.codigo)}</span></span>
+          <span class="bd">${{ ordinario: "Ordinário", evento: "Evento" }[(x.extras || {}).tipo] || "Operação"}</span><span class="tiny hV">${ic("car", 12)} ${x.nVtr}</span>
+          ${x.estado !== "aberto" && podeUI("editar_servico") ? `<button class="chip" data-sa="${arq(x) ? "desarq" : "arq"}" data-id="${esc(x.id)}" title="${arq(x) ? "Desarquivar" : "Arquivar"}">${ic("lock", 12)}</button>` : ""}${podeExcluir(x) ? `<button class="chip" data-sa="del" data-id="${esc(x.id)}" title="Excluir" style="color:var(--bad)">${ic("x", 12)}</button>` : ""}</a>`;
+      const mesTit = k => { const [y, m] = k.split("|")[1].split("-"); return `${MESES[+m - 1] || ""} de ${y}`; };
       const ordCard = (a, b) => (a.estado === "aberto" ? 0 : 1) - (b.estado === "aberto" ? 0 : 1) || dt(b).localeCompare(dt(a));
       const tab = (k, t) => `<button class="${aba === k ? "on" : ""}" data-aba="${k}" style="padding:7px 12px">${t} (${listas[k].length})</button>`;
       return `<div class="seg mt" style="flex-wrap:wrap">${tab("and", "Em andamento")}${tab("enc", "Encerrados")}${arquivados.length ? tab("arq", "Arquivados") : ""}</div>
         <div class="row mt" style="gap:8px;flex-wrap:wrap"><div class="seg" style="width:auto"><button class="${vis === "unid" ? "on" : ""}" data-vis="unid" style="padding:6px 12px">${ic("layers", 14)} Por unidade</button><button class="${vis === "todos" ? "on" : ""}" data-vis="todos" style="padding:6px 12px">${ic("list", 14)} Lista única</button></div>
+          <input id="fQSrv" type="search" placeholder="Buscar por nome, código ou unidade" value="${esc(F0.q)}" style="flex:1;min-width:200px">
+          <select id="fTpSrv" style="width:auto"><option value="">Todos os tipos</option>${[["operacao", "Operações"], ["ordinario", "Serviços ordinários"], ["evento", "Eventos"]].map(([k, t]) => `<option value="${k}" ${F0.tipo === k ? "selected" : ""}>${t}</option>`).join("")}</select>
+          <select id="fAnoSrv" style="width:auto"><option value="">Todos os anos</option>${anos.map(a => `<option ${F0.ano === a ? "selected" : ""}>${a}</option>`).join("")}</select>
+          <select id="fMesSrv" style="width:auto"><option value="">Todos os meses</option>${MESES.map((m, i) => `<option value="${String(i + 1).padStart(2, "0")}" ${F0.mes === String(i + 1).padStart(2, "0") ? "selected" : ""}>${m}</option>`).join("")}</select>
+          ${filtrando ? `<button class="btn sm" id="fLimpaSrv">${ic("x", 14)} Limpar filtros</button>` : ""}
           ${opcF.length > 1 ? `<select id="fOpmSrv" style="width:auto;min-width:180px"><option value="">Todas as unidades</option>${opcF.map(id => { const o = opmById(id); return `<option value="${esc(id)}" ${id === fOpm ? "selected" : ""}>${"\u2003".repeat(Math.max(0, opmCaminho(id).split(" › ").length - 2))}${esc(o.sigla)}</option>`; }).join("")}</select>` : ""}</div>
-        ${ids.length ? ids.map(id => { const o = opmById(id), g = grupos[id].sort(ordCard), na = g.filter(x => x.estado === "aberto").length;
+        ${ids.length ? ids.map((id, ix) => { const o = opmById(porMes ? id.split("|")[0] : id), g = grupos[id].sort(ordCard), na = g.filter(x => x.estado === "aberto").length;
           if (id === "_") return `<div class="board mt">${g.map(card).join("")}</div>`;
+          if (porMes) { const novaUnid = vis === "unid" && (ix === 0 || ids[ix - 1].split("|")[0] !== id.split("|")[0]);
+            return `${novaUnid ? `<div class="grp mt" style="display:flex;gap:8px;align-items:baseline"><b style="font-size:15px">${esc(o ? o.sigla : "Sem OPM definida")}</b>${o && o.pai ? `<span class="tiny">${esc((opmById(o.pai) || {}).sigla || "")}</span>` : ""}</div>` : ""}
+              <div class="hMes">${mesTit(id)} <span>${g.length} serviço(s)</span></div><div class="hLista">${g.sort((a, b) => dt(b).localeCompare(dt(a))).map(linha).join("")}</div>`; }
           return `<div class="grp mt" style="display:flex;gap:8px;align-items:baseline"><b style="font-size:15px">${esc(o ? o.sigla : "Sem OPM definida")}</b>${o && o.pai ? `<span class="tiny">${esc(opmCaminho(o.pai).split(" › ").slice(-1)[0])}</span>` : ""}<span class="tiny">· ${aba === "and" ? `${na} aberto(s) · ${g.length - na} fechado(s)` : `${g.length} serviço(s)`}</span></div>
             <div class="board">${g.map(card).join("")}</div>`; }).join("")
-          : `<div class="empty card mt">${ic("list")}<p>${aba === "and" ? "Nenhum serviço em andamento." : aba === "enc" ? "Nenhum serviço encerrado." : "Nenhum serviço arquivado."}</p></div>`}`;
+          : `<div class="empty card mt">${ic("list")}<p>${filtrando ? "Nenhum serviço com esses filtros." : aba === "and" ? "Nenhum serviço em andamento." : aba === "enc" ? "Nenhum serviço encerrado." : "Nenhum serviço arquivado."}</p></div>`}
+        ${porMes && total > lista.length ? `<div class="row mt"><span class="sp"></span><button class="btn" id="fMaisSrv">Mostrar mais (${total - lista.length} restantes)</button><span class="sp"></span></div>` : ""}`;
     })()
       : `<div class="empty card mt">${ic("list")}<p>Nenhum serviço ainda.<br>Crie o primeiro para gerar o código de acesso das guarnições.</p></div>`}
   </div>`;
@@ -4794,6 +4822,11 @@ async function telaServicos(app) {
   };
   $("#novo").onclick = () => formServico(null, l[0]);
   const fo = $("#fOpmSrv", app); if (fo) fo.onchange = () => { LS.set("mf_srv_opm", fo.value); telaServicos(app); };
+  const F0 = S._fSrv || {}, refaz = () => { F0.n = 30; telaServicos(app); };
+  const fq = $("#fQSrv", app); if (fq) { let t; fq.oninput = () => { clearTimeout(t); t = setTimeout(() => { F0.q = fq.value.trim(); refaz(); setTimeout(() => { const n = $("#fQSrv"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 0); }, 300); }; }
+  for (const [id, k] of [["#fTpSrv", "tipo"], ["#fAnoSrv", "ano"], ["#fMesSrv", "mes"]]) { const el = $(id, app); if (el) el.onchange = () => { F0[k] = el.value; refaz(); }; }
+  const fl = $("#fLimpaSrv", app); if (fl) fl.onclick = () => { Object.assign(F0, { q: "", tipo: "", ano: "", mes: "" }); LS.set("mf_srv_opm", ""); refaz(); };
+  const fm = $("#fMaisSrv", app); if (fm) fm.onclick = () => { F0.n += 30; telaServicos(app); };
   aplicaPermsUI(app);
   if (isAdmin()) S.api.listSugestoes().then(l => { const n = l.filter(x => x.situacao === "nova").length, el = $("#cfBan", app); if (n && el) el.insertAdjacentHTML("beforeend", `<a class="alert mt" style="display:flex;text-decoration:none;color:inherit" href="#/cmd/sugestoes">${ic("msg", 16)}<span class="sp">${n === 1 ? "Uma nova mensagem" : n + " novas mensagens"} de sugestões, elogios ou críticas.</span></a>`); }).catch(() => { });
   if (podeAcessos()) S.api.listConvAcesso().then(cs => { const n = cs.filter(convAguarda).length, el = $("#cfBan", app); if (n && el) el.insertAdjacentHTML("afterbegin", `<a class="alert warn mt" style="display:flex;text-decoration:none;color:inherit" href="#/cmd/usuarios">${ic("users", 16)}<span class="sp">${n === 1 ? "Um oficial usou o convite e aguarda" : n + " oficiais usaram o convite e aguardam"} a sua confirmação. Toque para conferir a conta.</span></a>`); }).catch(() => { });
