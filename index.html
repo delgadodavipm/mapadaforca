@@ -3307,7 +3307,7 @@ function apiSupabase(url, key) {
     async listPerfis() { return chk(await sb.from("perfis").select("*").order("criado_em")); },
     async setPapel(id, papel) { if (!isAdmin()) return this.setAcesso(id, { papel }); chk(await sb.from("perfis").update({ papel }).eq("id", id)); },
     async delPerfil(id) { chk(await sb.from("perfis").delete().eq("id", id)); },
-    async listServicos() { return chk(await sb.from("servicos").select("*, viaturas(count)").order("data", { ascending: false }).order("criado_em", { ascending: false }).limit(60)).map(s => ({ ...s, nVtr: s.viaturas?.[0]?.count || 0 })); },
+    async listServicos() { return chk(await sb.from("servicos").select("*, viaturas!servico_id(count)").order("data", { ascending: false }).order("criado_em", { ascending: false }).limit(60)).map(s => ({ ...s, nVtr: s.viaturas?.[0]?.count || 0 })); },
     async getServico(id) { return chk(await sb.from("servicos").select("*").eq("id", id).single()); },
     async saveServico(o) {
       const d = { ...o }; delete d.nVtr; delete d.viaturas;
