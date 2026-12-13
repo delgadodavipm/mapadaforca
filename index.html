@@ -2587,6 +2587,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .code.on{border-color:var(--acc);background:var(--accbg);box-shadow:0 0 0 1px var(--acc)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 @media(max-width:480px){.hideSm{display:none}}
+#simBar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:8px;padding:8px 12px;background:#7c2d12;color:#fff;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.25)}#simBar .btn{color:#fff;border-color:rgba(255,255,255,.5);background:transparent}#simBar .btn.gold{background:#f59e0b;color:#111;border-color:#f59e0b}
 .chip.on{background:var(--acc,#1d4f91);border-color:var(--acc,#1d4f91);color:#fff}
 .chip.ocp:not(.on){border-color:#d97706;background:color-mix(in srgb,#f59e0b 14%,transparent)}
 .chip.on.rep{background:#b45309;border-color:#b45309}
@@ -2890,6 +2891,7 @@ const IC = {
   radio: '<path d="M4.9 19.1a10 10 0 0 1 0-14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M19.1 4.9a10 10 0 0 1 0 14.2"/><circle cx="12" cy="12" r="2"/>',
   chart: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
   back: '<path d="m15 18-6-6 6-6"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>',
   wa: '<path d="M21 11.5a8.4 8.4 0 0 1-12.5 7.3L3 20.5l1.8-5.3A8.4 8.4 0 1 1 21 11.5z"/>',
   print: '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
@@ -3691,7 +3693,7 @@ const S = {
 };
 const minhas = { get: () => LS.get("mf_minhas", []), add(x) { const l = this.get().filter(i => i.token !== x.token); l.unshift(x); LS.set("mf_minhas", l.slice(0, 20)); }, del(t) { LS.set("mf_minhas", this.get().filter(i => i.token !== t)); } };
 const isGestor = () => !!(S.perfil && S.perfil.papel === "comando" && (S.perfil.escopo || []).length && S.perfil.perms && S.perfil.perms.gerir_acessos);
-const podeExcluir = s => !!(S.perfil && s && (isAdmin() || (isStaff() && s.criado_por && s.criado_por === S.perfil.id)));
+const podeExcluir = s => !!(S.perfil && s && !S.sim && (isAdmin() || (isStaff() && s.criado_por && s.criado_por === S.perfil.id)));
 const podeAcessos = () => isAdmin() || isGestor();
 const lotsAtivas = () => (S.lots || []).filter(l => l.situacao === "ativa" && (!l.valido_ate || new Date(l.valido_ate) > new Date()));
 const isStaff = () => S.perfil && (S.perfil.papel === "admin" || (S.perfil.papel === "comando" && (!S.perfil.acesso_ate || new Date(S.perfil.acesso_ate) > new Date())) || lotsAtivas().length > 0);
@@ -3762,14 +3764,15 @@ $("#btnUser").onclick = () => {
   openModal(`<div class="sh"><h2>Minha conta</h2><button class="ib" data-x>${ic("x")}</button></div>
     <div class="card"><b>${esc((p.posto || "") + " " + (p.nome || ""))}</b><div class="tiny">${esc(S.sess?.email || "")}</div>
     <div class="mt"><span class="bd ${p.papel === "admin" ? "acc" : p.papel === "comando" ? "ok" : "warn"}">${esc(up(p.papel || "-"))}</span></div></div>
-    <div class="grid mt">${podeAcessos() ? `<a class="btn" href="#/cmd/usuarios">${ic("users")} Gerenciar acessos</a>` : ""}${isAdmin() ? `<a class="btn" href="#/cmd/sugestoes">${ic("msg")} Sugestões recebidas</a><a class="btn" href="#/cmd/opms">${ic("layers")} Estrutura das OPMs</a>` : ""}${!isAdmin() && isStaff() ? `<a class="btn" href="#/cmd/minhas">${ic("layers")} Minhas OPMs e funções</a>` : ""}
+    <div class="grid mt">${podeAcessos() ? `<a class="btn" href="#/cmd/usuarios">${ic("users")} Gerenciar acessos</a>` : ""}${isAdmin() ? `<button class="btn" id="verComo">${ic("eye")} Ver como outra função</button>` : ""}${isAdmin() ? `<a class="btn" href="#/cmd/sugestoes">${ic("msg")} Sugestões recebidas</a><a class="btn" href="#/cmd/opms">${ic("layers")} Estrutura das OPMs</a>` : ""}${!isAdmin() && isStaff() ? `<a class="btn" href="#/cmd/minhas">${ic("layers")} Minhas OPMs e funções</a>` : ""}
     <a class="btn" href="#/cmd">${ic("list")} Meus serviços</a>
     ${S.api.demo && S.api.local ? `<button class="btn" id="bkExp">${ic("file")} Exportar backup</button><label class="btn">${ic("refresh")} Importar backup<input type="file" id="bkImp" accept=".json" hidden></label>` : ""}
     ${S.api.demo && !S.api.local ? `<button class="btn" id="demoReset">${ic("refresh")} Restaurar dados de demonstração</button>` : ""}
     <button class="btn bad" id="sair">${ic("out")} Sair</button></div>`);
-  $("#sair").onclick = async () => { await S.api.signOut(); S.sess = null; S.perfil = null; S.lots = null; closeModal(); ir(""); };
+  $("#sair").onclick = async () => { if (S.sim) saiSim(); await S.api.signOut(); S.sess = null; S.perfil = null; S.lots = null; closeModal(); ir(""); };
   const be = $("#bkExp"); if (be) be.onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([S.api.exportar()], { type: "application/json" })); a.download = "mapa-da-forca-backup-" + hoje() + ".json"; document.body.appendChild(a); a.click(); a.remove(); toast("Backup salvo em Downloads.", "ok"); };
   const bi = $("#bkImp"); if (bi) bi.onchange = async () => { const f = bi.files[0]; if (!f) return; if (!(await confirma("Importar o backup? Os dados atuais deste navegador serão substituídos.", "Importar", true))) return; try { S.api.importar(await f.text()); toast("Backup importado.", "ok"); closeModal(); render(); } catch (x) { toast(errMsg(x), "err"); } };
+  const vc = $("#verComo"); if (vc) vc.onclick = () => { closeModal(); escolheSim(); };
   const dr = $("#demoReset"); if (dr) dr.onclick = () => { S.api.reset(); closeModal(); toast("Demonstração restaurada.", "ok"); render(); };
 };
 
@@ -4394,6 +4397,49 @@ function formOpm(o, pai, app) {
     try { await S.api.saveOpm(d); closeModal(); toast("OPM salva.", "ok"); telaOpms(app); } catch (x) { toast(errMsg(x), "err"); } };
 }
 
+/* ============================== VER COMO OUTRA FUNÇÃO (simulação do administrador) ============================== */
+/* O administrador enxerga o sistema exatamente como uma função numa OPM: menus, botões, abas e serviços daquela OPM.
+   É só visualização: nada é gravado enquanto a simulação está ativa. */
+const SIM_GRAVA = /^(save|del|set|aprova|cede|pede|responde|desfaz|salva|revoga|assume|decide|libera|upd|add|rem|encerra|arquiva|importa|envia|marca|cria|altera|troca|substitui|limpa|registra|pub)/i;
+function guardaSim(api) {
+  return new Proxy(api, { get(t, k) { const f = t[k]; if (typeof f !== "function" || !SIM_GRAVA.test(String(k))) return f;
+    return function (...a) { if (S.sim) return Promise.reject(new Error("Modo “Ver como”: só visualização. Saia da simulação para alterar.")); return f.apply(t, a); }; } });
+}
+function aplicaSim(cfg) {
+  if (!S._perfilReal) S._perfilReal = S.perfil;
+  S.sim = cfg; S._mfaOk = true;
+  S.perfil = { ...S._perfilReal, papel: "sim", perms: {}, escopo: [], servicos: [] };
+  S.lots = [{ id: "sim", opm_id: cfg.opm_id, funcao_id: cfg.funcao_id, situacao: "ativa", valido_ate: null }];
+  try { sessionStorage.setItem("mf_sim", JSON.stringify(cfg)); } catch (e) { }
+  barraSim();
+}
+function saiSim() {
+  if (S._perfilReal) S.perfil = S._perfilReal; S._perfilReal = null; S.sim = null; S.lots = null;
+  try { sessionStorage.removeItem("mf_sim"); } catch (e) { }
+  barraSim(); location.hash = "#/cmd"; render();
+}
+function retomaSim() { let c = null; try { c = JSON.parse(sessionStorage.getItem("mf_sim") || "null"); } catch (e) { } if (c && S.perfil && S.perfil.papel === "admin") aplicaSim(c); }
+function barraSim() {
+  let b = $("#simBar"); if (!S.sim) { if (b) b.remove(); document.body.classList.remove("simOn"); return; }
+  if (!b) { b = document.createElement("div"); b.id = "simBar"; document.body.prepend(b); }
+  document.body.classList.add("simOn");
+  b.innerHTML = `${ic("eye", 15)} <span class="sp">Vendo como <b>${esc(nomeFuncao(S.sim.funcao_id))}</b> · ${esc((opmById(S.sim.opm_id) || {}).sigla || S.sim.opm_id)} <span class="hideSm">— só visualização</span></span><button class="btn sm" id="simTroca">Trocar</button><button class="btn sm gold" id="simSai">Sair</button>`;
+  $("#simSai").onclick = saiSim; $("#simTroca").onclick = escolheSim;
+}
+async function escolheSim() {
+  await carregaOpms(); await carregaFuncoes();
+  const fs = (S.funcoes || []).filter(f => f.ativo !== false).sort((a, b) => (a.ordem - b.ordem) || a.nome.localeCompare(b.nome));
+  openModal(`<div class="sh"><h2>Ver como outra função</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <p class="tiny" style="margin-top:0">Mostra o sistema exatamente como essa função enxerga naquela OPM (menus, botões, abas e serviços). É só visualização: nada é gravado. Para ver a guarnição, abra o link do serviço.</p>
+    <form id="fSim" class="grid"><div><label class="f">OPM</label><select name="opm" required>${opmOpcoes(S.sim ? S.sim.opm_id : "cicom-24")}</select></div>
+      <div><label class="f">Função</label><select name="fn">${fs.map(f => `<option value="${esc(f.id)}" ${S.sim && S.sim.funcao_id === f.id ? "selected" : ""}>${esc(f.nome)}${f.tipo === "turno" ? " (do turno)" : ""}${f.opm_id ? " – " + esc((opmById(f.opm_id) || {}).sigla || "") : ""}</option>`).join("")}</select></div>
+      <div class="tiny" id="simAc"></div>
+      <div class="row"><span class="sp"></span><button class="btn pri">${ic("eye")} Ver como</button></div></form>`);
+  const f = $("#fSim"), mostra = () => { const fn = fs.find(x => x.id === f.fn.value) || {}; $("#simAc").textContent = "Pode: " + (ACOES.filter(a => (fn.acoes || {})[a[0]]).map(a => a[1]).join("; ") || "só consultar"); };
+  f.fn.onchange = mostra; mostra();
+  f.onsubmit = e => { e.preventDefault(); aplicaSim({ opm_id: f.opm.value, funcao_id: f.fn.value }); closeModal(); location.hash = "#/cmd"; render(); };
+}
+
 /* ============================== FUNÇÕES, DELEGAÇÃO E FUNÇÕES DO TURNO (etapas 3 e 4) ============================== */
 const ACOES = [["criar_servico", "Criar serviços e operações"], ["editar_servico", "Editar, abrir, fechar e encerrar serviços"], ["editar_vtr", "Lançar viaturas, setores, substituições e cessões"], ["status", "Status das viaturas e roteiro"],
   ["ocorrencias", "Ocorrências, faltas, atrasos e produtividade"], ["cartoes", "Cartões-programa"], ["mapa", "Pontos do mapa"], ["escala", "Escala das equipes"], ["relatorio", "Relatórios"], ["acessos", "Administrar acessos e funções"], ["telefones", "Ver telefones das guarnições"], ["alvos", "Ver alvos e pontos sensíveis"]];
@@ -4601,7 +4647,8 @@ async function telaUsuarios(app) {
 /* ============================== TELA: LISTA DE SERVIÇOS ============================== */
 async function telaServicos(app) {
   app.innerHTML = `<div class="spin"></div>`;
-  const l = await S.api.listServicos();
+  let l = await S.api.listServicos();
+  if (S.sim) { const ok = new Set(opmDescIds(S.sim.opm_id)); l = l.filter(x => ok.has(x.opm_id)); }
   const est = s => ({ aberto: `<span class="bd ok"><span class="dot pulse"></span>Aberto</span>`, fechado: `<span class="bd warn">${ic("lock", 12)} Fechado</span>`, encerrado: `<span class="bd neu">Encerrado</span>` }[s.estado]);
   app.innerHTML = `<div class="wrap">
     <div class="row mt"><h2 style="margin:0" class="sp">Serviços</h2>
@@ -4744,15 +4791,16 @@ async function telaServico(app, id, tab) {
   S.tab = tab || S.tab || "vtr";
   if (!S.srv || S.srv.id !== id) { S.srv = null; S.vtrs = []; S.evs = []; app.innerHTML = `<div class="spin"></div>`; }
   if (S.unsub) S.unsub();
-  S.unsub = S.api.subscribe(id, () => carregaServico(true));
+  S.unsub = S.api.subscribe(id, () => { clearTimeout(S._rt); S._rt = setTimeout(() => carregaServico(true), 700); }); /* várias alterações seguidas viram uma só recarga */
   await carregaServico();
+  if (S.sim && S.srv && !opmDescIds(S.sim.opm_id).includes(S.srv.opm_id)) app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("lock")} Sem acesso</h3><p>Com a função simulada, este serviço não aparece: ele pertence a outra OPM.</p><a class="btn" href="#/cmd">Voltar</a></div></div>`;
 }
 async function carregaServico(silencioso) {
   const r = rota(); const id = r[2]; if (r[0] !== "cmd" || r[1] !== "s" || !id) return;
   try {
-    const [s, vs, evs, regs] = await Promise.all([S.api.getServico(id), S.api.listViaturas(id), S.api.listEventos(id), S.api.listRegistros(id)]);
+    const [s, vs, evs, regs, cp] = await Promise.all([S.api.getServico(id), S.api.listViaturas(id), S.api.listEventos(id), S.api.listRegistros(id), podeUI("editar_vtr") ? S.api.cessoesPend(id).catch(() => []) : []]);
     S.srv = s; S.vtrs = vs.filter(v => vAtiva(v) && v.aprovada !== false && !v.cedida_para); S.vtrsPend = vs.filter(v => vAtiva(v) && v.aprovada === false); S.vtrsSaiu = vs.filter(v => !vAtiva(v)); S.vtrsCed = vs.filter(v => vAtiva(v) && v.cedida_para); S.evs = evs; S.regs = regs;
-    try { S.cessPend = podeUI("editar_vtr") ? await S.api.cessoesPend(id) : []; } catch (e) { S.cessPend = []; }
+    S.cessPend = cp || [];
   } catch (e) { if (!silencioso) throw e; return; }
   desenhaServico(silencioso);
   envioAutomatico();
@@ -5664,12 +5712,24 @@ async function carregaLimitesSSP() {
 const FONTE_LIM = "Limites de CICOM e setores: mapa de 2015 (SEPLANCTI/SSP-AM), digitalizado; fora da cobertura do mapa, bairros do OpenStreetMap (ODbL). Limite aproximado.";
 /* setores das CICOMs (linhas azuis do mapa de 2015, digitalizadas; limite aproximado) */
 const SETORES_PMAM = Object.fromEntries(Object.entries(TOPO.sec).map(([k, ss]) => [k, Object.fromEntries(Object.entries(ss).map(([n, v]) => [n, v.p]))]));
+/* índice dos setores com retângulo envolvente + cache por ponto (evita varrer os 193 setores a cada desenho) */
+let _sdpIdx = null; const _sdpCache = new Map();
+window.addEventListener("mf-limites", () => { _sdpIdx = null; _sdpCache.clear(); });
+function idxSetores() {
+  if (_sdpIdx) return _sdpIdx; _sdpIdx = [];
+  for (const [k, ss] of Object.entries(SETORES_PMAM)) for (const [n, ps] of Object.entries(ss)) { let a = 90, b = -90, c = 180, e = -180;
+    for (const p of ps) for (const [y, x] of p) { if (y < a) a = y; if (y > b) b = y; if (x < c) c = x; if (x > e) e = x; }
+    _sdpIdx.push({ k, n: +n, ps, bb: [a - 4e-4, b + 4e-4, c - 4e-4, e + 4e-4] }); }
+  return _sdpIdx;
+}
 function setorDoPonto(lat, lng, cicom) {
   if (lat == null) return null;
-  const lista = cicom && SETORES_PMAM[cicom] ? [[cicom, SETORES_PMAM[cicom]]] : Object.entries(SETORES_PMAM);
-  for (const d of [[0, 0], [3e-4, 0], [-3e-4, 0], [0, 3e-4], [0, -3e-4]]) /* tolera ~30 m nas divisas */
-    for (const [k, ss] of lista) for (const [n, ps] of Object.entries(ss)) if (ps.some(p => noPoligono(lat + d[0], lng + d[1], p))) return { cicom: k, setor: +n };
-  return null;
+  const ch = lat.toFixed(6) + "," + lng.toFixed(6) + "," + (cicom || ""); if (_sdpCache.has(ch)) return _sdpCache.get(ch);
+  const lista = idxSetores().filter(x => (!cicom || !SETORES_PMAM[cicom] || x.k === cicom) && lat >= x.bb[0] && lat <= x.bb[1] && lng >= x.bb[2] && lng <= x.bb[3]);
+  let r = null;
+  for (const d of [[0, 0], [3e-4, 0], [-3e-4, 0], [0, 3e-4], [0, -3e-4]]) { /* tolera ~30 m nas divisas */
+    const x = lista.find(x => x.ps.some(p => noPoligono(lat + d[0], lng + d[1], p))); if (x) { r = { cicom: x.k, setor: x.n }; break; } }
+  if (_sdpCache.size > 5000) _sdpCache.clear(); _sdpCache.set(ch, r); return r;
 }
 /* "24ª CICOM S5" – nome padrão de setor oficial; um texto pode ter vários, separados por vírgula */
 const nomeSetorOf = (k, n) => `${k} S${n}`;
@@ -8469,12 +8529,13 @@ setInterval(() => { $$("[data-since]").forEach(e => { const ts = e.dataset.since
   carregaLimitesSSP();
   window.addEventListener("mf-limites", () => { const G = S.geoLayers; if (!S.mapa || !G || !G.p) return; G.p.clearLayers(); G.st.clearLayers(); desenhaAreasPMAM(G.p); desenhaSetoresPMAM(G.st, (areaServico(S.srv) || {}).nome); try { desenhaCamadas(false); } catch (e) { } });
   const usar = CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY;
-  S.api = usar ? apiSupabase(CFG.SUPABASE_URL.trim(), CFG.SUPABASE_ANON_KEY.trim()) : apiDemo();
+  S.api = guardaSim(usar ? apiSupabase(CFG.SUPABASE_URL.trim(), CFG.SUPABASE_ANON_KEY.trim()) : apiDemo());
   if (!usar) { const b = $("#demoBar"); b.classList.remove("hide"); if (window.MF_LOCAL) { b.textContent = "Modo local de teste: os dados ficam neste navegador. Para guardar uma cópia, use Conta > Exportar backup."; b.style.background = "var(--accbg)"; b.style.color = "var(--acc)"; } }
   try { await S.api.ready(); }
   catch (e) { $("#app").innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("alert")} Sem conexão</h3><p>${esc(errMsg(e))}</p><button class="btn" onclick="location.reload()">Tentar de novo</button></div></div>`; return; }
   S.sess = await S.api.session();
   if (S.sess) { try { S.perfil = await S.api.meuPerfil(); } catch {} }
+  retomaSim();
   S.api.onAuth(async () => { S.sess = await S.api.session(); S.perfil = S.sess ? await S.api.meuPerfil() : null; atualizaUserBtn(); });
   // retorno do login com Google: ?code=... (já trocado pela sessão) ou ?error=...
   { const q0 = new URLSearchParams(location.search);
