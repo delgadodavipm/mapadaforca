@@ -4741,7 +4741,8 @@ async function telaUsuarios(app) {
   const linha = p => { const st = situacaoAcesso(p), eu = p.id === S.perfil.id, nome = [N(p.posto), N(p.nome)].filter(Boolean).join(" ") || p.email || "Conta sem nome";
     const ini = (N(p.nome) || p.email || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join("").toUpperCase();
     const bt = eu ? `<span class="bd acc">Você</span>`
-      : st[0] === "pend" ? `<button class="btn sm ok" data-ax="${esc(p.id)}" title="Liberar acesso">${ic("check", 14)}<span class="hideSm"> Liberar</span></button><button class="btn sm bad" data-rc="${esc(p.id)}" title="Recusar e bloquear">${ic("x", 14)}<span class="hideSm"> Recusar</span></button>`
+      : st[0] === "recu" ? `<button class="btn sm" data-ax="${esc(p.id)}" title="Liberar acesso">${ic("check", 14)}<span class="hideSm"> Liberar</span></button>`
+      : st[0] === "pend" ? `<button class="btn sm ok" data-ax="${esc(p.id)}" title="Liberar acesso">${ic("check", 14)}<span class="hideSm"> Liberar</span></button><button class="btn sm bad" data-rc="${esc(p.id)}" title="Recusar">${ic("x", 14)}<span class="hideSm"> Recusar</span></button>`
       : st[0] === "venc" ? `<button class="btn sm gold" data-ax="${esc(p.id)}" title="Renovar acesso">${ic("refresh", 14)}<span class="hideSm"> Renovar</span></button>`
       : `<button class="btn sm" data-ax="${esc(p.id)}" title="Gerenciar acesso">${ic("edit", 14)}<span class="hideSm"> Gerenciar</span></button>`;
     const det = [["CI", p.matricula], ["Telefone", p.telefone && fmtTel(p.telefone)], ["E-mail", p.email], ["Acesso", resumoCurto(p)], ["Situação", st[1]], ["Permissões", p.papel === "comando" || p.papel === "leitor" ? resumoPerms(p) : ""], ["Cadastrado em", p.criado_em && fmtValidade(p.criado_em)]].filter(x => x[1]);
@@ -4762,7 +4763,7 @@ async function telaUsuarios(app) {
     <input id="usQ" placeholder="Buscar por nome, CI ou e-mail" autocomplete="off">
     <div id="usL">${(() => { const g = k => ps.filter(p => situacaoAcesso(p)[0] === k);
       const grupo = (k, t, aberto = true) => { const l = g(k).sort((a, b) => String(a.nome || "").localeCompare(String(b.nome || ""))); return l.length ? (aberto ? `<div class="grp">${t} (${l.length})</div><div class="card uLista">${l.map(linha).join("")}</div>` : `<details class="mt"><summary class="grp" style="cursor:pointer">${t} (${l.length})</summary><div class="card uLista">${l.map(linha).join("")}</div></details>`) : ""; };
-      return grupo("pend", "Aguardando liberação") + grupo("ativo", "Com acesso") + grupo("venc", "Acesso vencido — continuam cadastrados") + grupo("bloq", "Bloqueados", false); })()}</div>
+      return grupo("pend", "Aguardando liberação") + grupo("ativo", "Com acesso") + grupo("venc", "Acesso vencido — continuam cadastrados") + grupo("recu", "Recusados — podem ser liberados depois", false) + grupo("bloq", "Bloqueados", false); })()}</div>
     ${dono ? `<div class="card mt"><h3>${ic("users")} Carregar cadastro de PMs e modelos</h3>
       <p class="tiny">Selecione o arquivo <b>dados_locais.js</b> (fica só no seu computador). Envia o cadastro por CI (preenchimento automático), a lista do Portal da Transparência e os modelos de serviço. Telefones já salvos não são apagados. Pode repetir quando atualizar.</p>
       <input type="file" id="impF" accept=".js,.json"><div class="tiny mt" id="impSt"></div></div>` : ""}</div>`;
@@ -4789,7 +4790,8 @@ async function telaUsuarios(app) {
   { const q = $("#usQ", app); q.oninput = () => { const t = up(q.value).trim(); $$("#usL .uRow", app).forEach(c => c.hidden = !!t && !c.dataset.busca.includes(t)); $$("#usL details", app).forEach(d => { if (t) d.open = true; }); }; }
   $("#usL", app).addEventListener("click", async e => {
     const m = e.target.closest("[data-mais]"); if (m) { const d = m.closest(".uRow").querySelector(".uDet"); d.hidden = !d.hidden; m.setAttribute("aria-expanded", String(!d.hidden)); m.classList.toggle("on", !d.hidden); return; }
-    const rc = e.target.closest("[data-rc]"); if (rc) { if (!(await confirma("Recusar esta conta? Ela fica bloqueada e não acessa o sistema. Se for alguém conhecido, use Liberar."))) return; try { await S.api.setAcesso(rc.dataset.rc, { papel: "bloqueado" }); toast("Conta recusada e bloqueada.", "ok"); telaUsuarios(app); } catch (x) { toast(errMsg(x), "err"); } } });
+    const rc = e.target.closest("[data-rc]"); if (rc) { const op = await escolheRecusa(); if (!op) return;
+      try { await S.api.setAcesso(rc.dataset.rc, op === "bloq" ? { papel: "bloqueado" } : { papel: "pendente", perms: { recusado: true } }); toast(op === "bloq" ? "Conta recusada e bloqueada." : "Pedido recusado. A conta pode ser liberada depois.", "ok"); telaUsuarios(app); } catch (x) { toast(errMsg(x), "err"); } } });
   $$("[data-ax]", app).forEach(b => b.onclick = () => editaAcesso(ps.find(x => x.id === b.dataset.ax), () => telaUsuarios(app)));
 }
 
@@ -7596,15 +7598,24 @@ function ligaBlocoAcesso(root, o, sAtual, presetIni) {
   };
 }
 /* situação do acesso: a conta fica cadastrada mesmo quando o acesso vence */
+/* recusar um pedido de acesso: só recusar (pode ser liberado depois) ou recusar e bloquear */
+function escolheRecusa() {
+  return new Promise(res => {
+    const sh = openModal(`<div class="sh"><h2>Recusar acesso</h2><button class="ib" data-x>${ic("x")}</button></div>
+      <button type="button" class="btn blk" data-op="rec" style="justify-content:flex-start;text-align:left;margin-bottom:8px">${ic("x")}<span class="sp"><b>Apenas recusar</b><span class="tiny" style="display:block">A conta fica sem acesso e sai da fila. Você pode liberá-la depois, se for o caso.</span></span></button>
+      <button type="button" class="btn blk bad" data-op="bloq" style="justify-content:flex-start;text-align:left">${ic("lock")}<span class="sp"><b>Recusar e bloquear</b><span class="tiny" style="display:block">Para conta desconhecida ou suspeita. Fica bloqueada até alguém desbloquear.</span></span></button>`, () => res(null));
+    sh.onclick = e => { const b = e.target.closest("[data-op]"); if (!b) return; const v = b.dataset.op; closeModal(); res(v); };
+  });
+}
 function resumoCurto(p) {
-  const tipo = p.papel === "admin" ? "Administrador geral" : p.papel === "leitor" ? "Só acompanhar" : p.papel === "comando" ? (PERMS_CMD.every(([k]) => !(p.perms && p.perms[k] === false)) ? "Comando completo" : "Comando operacional") : p.papel === "pendente" ? "Sem acesso liberado" : "Sem acesso";
+  const tipo = p.papel === "admin" ? "Administrador geral" : p.papel === "leitor" ? "Só acompanhar" : p.papel === "comando" ? (PERMS_CMD.every(([k]) => !(p.perms && p.perms[k] === false)) ? "Comando completo" : "Comando operacional") : p.papel === "pendente" ? (p.perms && p.perms.recusado ? "Pedido recusado" : "Sem acesso liberado") : "Sem acesso";
   const alc = p.papel === "admin" ? "" : p.servicos ? `${p.servicos.length} serviço(s)` : (p.papel === "comando" || p.papel === "leitor") ? "todos os serviços" : "";
   return [tipo, alc, p.perms && p.perms.gerir_acessos && p.escopo && p.escopo.length ? "administra " + p.escopo.join(", ") : "", p.unidade && N(p.unidade)].filter(Boolean).join(" · ");
 }
 function situacaoAcesso(p) {
   if (p.papel === "admin") return ["ativo", "Administrador", "acc"];
   if (p.papel === "bloqueado") return ["bloq", "Bloqueado", "bad"];
-  if (p.papel === "pendente") return ["pend", "Aguardando", "warn"];
+  if (p.papel === "pendente") return p.perms && p.perms.recusado ? ["recu", "Recusado", "neu"] : ["pend", "Aguardando", "warn"];
   if (p.acesso_ate && new Date(p.acesso_ate) <= new Date()) return ["venc", "Vencido em " + fmtValidade(p.acesso_ate), "neu"];
   return ["ativo", p.acesso_ate ? "Ativo até " + fmtValidade(p.acesso_ate) : "Ativo", "ok"];
 }
