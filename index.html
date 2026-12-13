@@ -2587,6 +2587,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .code.on{border-color:var(--acc);background:var(--accbg);box-shadow:0 0 0 1px var(--acc)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 @media(max-width:480px){.hideSm{display:none}}
+.sedeIc span{display:inline-block;transform:translate(-50%,-50%);background:#1e3a8a;color:#fff;font:700 11px/1 system-ui;padding:4px 6px;border-radius:6px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);white-space:nowrap}
 #simBar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:8px;padding:8px 12px;background:#7c2d12;color:#fff;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.25)}#simBar .btn{color:#fff;border-color:rgba(255,255,255,.5);background:transparent}#simBar .btn.gold{background:#f59e0b;color:#111;border-color:#f59e0b}
 .chip.on{background:var(--acc,#1d4f91);border-color:var(--acc,#1d4f91);color:#fff}
 .chip.ocp:not(.on){border-color:#d97706;background:color-mix(in srgb,#f59e0b 14%,transparent)}
@@ -3399,7 +3400,7 @@ function apiSupabase(url, key) {
     async respondeCessao(id, ok) { return chk(await sb.rpc("responde_cessao", { p_id: id, p_ok: ok })); },
     async desfazCessao(id) { return chk(await sb.rpc("desfaz_cessao", { p_vtr: id })); },
     async listOpms() { return chk(await sb.from("opms").select("*").order("ordem").order("sigla")); },
-    async saveOpm(o) { const d = { sigla: up(o.sigla), nome: String(o.nome || "").trim(), tipo: o.tipo, pai: o.pai || null, ordem: +o.ordem || 0, ativo: o.ativo !== false };
+    async saveOpm(o) { const d = { sigla: up(o.sigla), nome: String(o.nome || "").trim(), tipo: o.tipo, pai: o.pai || null, ordem: +o.ordem || 0, ativo: o.ativo !== false, endereco: String(o.endereco || "").trim(), lat: o.lat == null || o.lat === "" ? null : +o.lat, lng: o.lng == null || o.lng === "" ? null : +o.lng, ...(o.sede_fonte != null ? { sede_fonte: o.sede_fonte } : {}) };
       if (o.novo) return chk(await sb.from("opms").insert({ id: o.id, ...d }).select().single()); return chk(await sb.from("opms").update(d).eq("id", o.id).select().single()); },
     async listSugestoes() { return chk(await sb.from("sugestoes").select("*").order("criado_em", { ascending: false })); },
     async updSugestao(id, o) { chk(await sb.from("sugestoes").update(o).eq("id", id)); },
@@ -3658,7 +3659,7 @@ function apiDemo() {
       if (ok) { n.aprovada = true; if (v) v.cedida_para = n.servico_id; } else d.viaturas = d.viaturas.filter(x => x.id !== id); save(d); return { ok: true }; },
     async desfazCessao(id) { const d = D(), v = d.viaturas.find(x => x.id === id); if (!v || !v.cedida_para) err("Esta VTR não está cedida."); d.viaturas = d.viaturas.filter(x => !(x.cede_de === v.id && x.servico_id === v.cedida_para)); v.cedida_para = null; save(d); return { ok: true }; },
     async listOpms() { const d = D(); if (!d.opms || !d.opms.length) { d.opms = opmsBase(); save(d); } return d.opms.map(o => ({ ...o })); },
-    async saveOpm(o) { const d = D(); d.opms = d.opms || opmsBase(); const x = { id: o.id, sigla: up(o.sigla), nome: String(o.nome || "").trim(), tipo: o.tipo, pai: o.pai || null, ordem: +o.ordem || 0, ativo: o.ativo !== false };
+    async saveOpm(o) { const d = D(); d.opms = d.opms || opmsBase(); const x = { id: o.id, sigla: up(o.sigla), nome: String(o.nome || "").trim(), tipo: o.tipo, pai: o.pai || null, ordem: +o.ordem || 0, ativo: o.ativo !== false, endereco: String(o.endereco || "").trim(), lat: o.lat == null || o.lat === "" ? null : +o.lat, lng: o.lng == null || o.lng === "" ? null : +o.lng, sede_fonte: o.sede_fonte || "" };
       if (o.novo) { if (d.opms.some(y => y.id === x.id)) err("Já existe uma OPM com essa identificação."); d.opms.push(x); } else { const i = d.opms.findIndex(y => y.id === x.id); d.opms[i] = { ...d.opms[i], ...x }; } save(d); return x; },
     async listSugestoes() { return (D().sugestoes || []).slice(); },
     async updSugestao(id, o) { const d = D(); const x = (d.sugestoes || []).find(y => y.id === id); if (x) Object.assign(x, o); save(d); },
@@ -4377,11 +4378,40 @@ function opmOpcoesPermitidas(sel) {
   const ok = new Set(lotsAtivas().flatMap(l => opmDescIds(l.opm_id)));
   return opmOpcoes(ok.has(sel) ? sel : "").split("</option>").filter(o => !/value="([^"]+)"/.test(o) || ok.has(o.match(/value="([^"]+)"/)[1])).join("</option>");
 }
+const endTit = t => String(t || "").toLowerCase().replace(/(^|[\s(\-\/])([a-zà-ú])/g, (m, a, c) => a + c.toUpperCase()).replace(/\b(Da|De|Do|Das|Dos|Com|E)\b/g, w => w.toLowerCase()).replace(/\bS\/n\b/g, "S/N").replace(/^./, c => c.toUpperCase());
+/* localização da sede: mapa com a área (CICOM ou CPA), endereço e rota; o administrador pode marcar ou corrigir o ponto */
+async function verSede(o, depois) {
+  if (!o) return;
+  const areas = opmDescIds(o.id).map(opmById).filter(x => x && x.tipo === "cicom").map(x => x.sigla).filter(k => TOPO.cic[k]);
+  const temPt = o.lat != null && o.lng != null, gm = temPt ? `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}` : o.endereco ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.endereco + ", Manaus - AM")}` : "";
+  openModal(`<div class="sh"><h2>${esc(o.sigla)}</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <div class="tiny" style="margin-top:-6px">${esc(opmCaminho(o.id))}</div>
+    <p style="margin:6px 0"><b>Sede:</b> ${o.endereco ? esc(endTit(o.endereco)) : `<span class="tiny">endereço não informado</span>`}${o.sede_fonte ? `<br><span class="tiny">Fonte: ${esc(o.sede_fonte)}</span>` : ""}</p>
+    <div id="sdMap" style="height:300px;border-radius:10px"></div>
+    <div class="row mt" style="gap:6px;flex-wrap:wrap">${gm ? `<a class="btn sm" href="${gm}" target="_blank" rel="noopener">${ic("pin", 14)} ${temPt ? "Rota até a sede" : "Procurar o endereço"}</a>` : ""}<span class="sp"></span>${isAdmin() ? `<button class="btn sm" id="sdMarca">${ic("pin", 14)} ${temPt ? "Corrigir o ponto" : "Marcar o ponto"}</button>` : ""}</div>
+    <div class="tiny" id="sdDica"></div>`);
+  try { await carregaLeaflet(); } catch (x) { $("#sdMap").innerHTML = `<div class="tiny">${esc(errMsg(x))}</div>`; return; }
+  const m = L.map($("#sdMap")).setView(temPt ? [o.lat, o.lng] : CENTRO, temPt ? 15 : 12), b = [];
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
+  for (const k of areas) for (const [i, r] of TOPO.cic[k].f.entries()) { const p = L.polygon([r, ...((TOPO.cic[k].h || [])[i] || [])], { color: "#dc2626", weight: 1.5, fillOpacity: .06 }).addTo(m).bindTooltip(k); b.push(p.getBounds()); }
+  let mk = temPt ? L.marker([o.lat, o.lng]).addTo(m).bindPopup(`<b>${esc(o.sigla)}</b><br>${esc(endTit(o.endereco))}`) : null;
+  if (temPt) b.push(L.latLngBounds([[o.lat, o.lng], [o.lat, o.lng]]));
+  setTimeout(() => { m.invalidateSize(); if (b.length) m.fitBounds(b.reduce((a, x) => a.extend(x)), { padding: [14, 14], maxZoom: 16 }); }, 60);
+  const bm = $("#sdMarca"); if (bm) bm.onclick = () => { $("#sdDica").textContent = "Toque no mapa, no local exato da sede."; m.getContainer().style.cursor = "crosshair";
+    m.once("click", async e => { const { lat, lng } = e.latlng; if (mk) mk.setLatLng(e.latlng); else mk = L.marker(e.latlng).addTo(m);
+      try { await S.api.saveOpm({ ...o, lat: +lat.toFixed(6), lng: +lng.toFixed(6), sede_fonte: "Marcado no sistema" }); await carregaOpms(true); toast("Localização da sede salva.", "ok"); $("#sdDica").textContent = "Ponto salvo."; if (depois) depois(); } catch (x) { toast(errMsg(x), "err"); } }); };
+}
+/* sedes no mapa: um marcador por OPM com sede marcada; ao tocar, mostra o endereço */
+function desenhaSedes(grupo, ids) {
+  for (const o of (S.opms || []).filter(x => x.lat != null && x.lng != null && x.ativo !== false && (!ids || ids.includes(x.id))))
+    L.marker([o.lat, o.lng], { icon: L.divIcon({ className: "sedeIc", html: `<span>${esc(o.tipo === "cicom" ? o.sigla.replace(" CICOM", "") : o.sigla.replace(/^CPA /, ""))}</span>`, iconSize: null }) })
+      .addTo(grupo).bindPopup(`<div class="pp-n">${esc(o.sigla)}</div><div class="pp-t">${esc(endTit(o.endereco))}</div><a href="https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}" target="_blank" rel="noopener">Rota até a sede</a>`);
+}
 async function telaOpms(app) {
   await carregaOpms(true);
   const nivel = (o, nv) => `<div class="opmL" style="padding-left:${nv * 18}px"><div class="row" style="gap:8px;padding:7px 0;border-top:1px solid var(--line)">
       <span class="sp"><b>${esc(o.sigla)}</b>${o.nome ? ` <span class="tiny">${esc(o.nome)}</span>` : ""} <span class="bd">${esc((OPM_TIPOS.find(t => t[0] === o.tipo) || [0, o.tipo])[1])}</span>${o.ativo === false ? ` <span class="bd warn">inativa</span>` : ""}</span>
-      <a class="btn sm" href="#/cmd/opm/${encodeURIComponent(o.id)}" title="Funções, acessos e aprovações">${ic("users", 14)}</a><a class="btn sm" href="#/cmd/unificado/${encodeURIComponent(o.id)}" title="Painel da OPM">${ic("chart", 14)}</a>
+      <button class="btn sm" data-sede="${esc(o.id)}" title="Localização da sede${o.endereco ? ": " + esc(o.endereco) : ""}">${ic("pin", 14)}</button><a class="btn sm" href="#/cmd/opm/${encodeURIComponent(o.id)}" title="Funções, acessos e aprovações">${ic("users", 14)}</a><a class="btn sm" href="#/cmd/unificado/${encodeURIComponent(o.id)}" title="Painel da OPM">${ic("chart", 14)}</a>
       <button class="btn sm" data-add="${esc(o.id)}" title="Incluir OPM subordinada">${ic("plus", 14)}<span class="hideSm"> Subordinada</span></button>
       <button class="btn sm" data-ed="${esc(o.id)}" title="Editar">${ic("edit", 14)}</button></div>
     ${opmFilhos(o.id).map(f => nivel(f, nv + 1)).join("")}</div>`;
@@ -4392,6 +4422,7 @@ async function telaOpms(app) {
     <div class="row mt"><span class="sp"></span><button class="btn gold sm" data-add="">${ic("plus", 14)} Nova OPM no topo</button></div></div></div>`;
   $$("[data-add]", app).forEach(b => b.onclick = () => formOpm(null, b.dataset.add || null, app));
   $$("[data-ed]", app).forEach(b => b.onclick = () => formOpm(opmById(b.dataset.ed), null, app));
+  $$("[data-sede]", app).forEach(b => b.onclick = () => verSede(opmById(b.dataset.sede), () => telaOpms(app)));
 }
 function formOpm(o, pai, app) {
   const novo = !o, pa = novo ? opmById(pai) : null;
@@ -4401,13 +4432,14 @@ function formOpm(o, pai, app) {
       <div class="grid g2"><div><label class="f">Sigla *</label><input name="sigla" class="up" required maxlength="40" value="${esc(o ? o.sigla : "")}" placeholder="Ex.: 24ª CICOM"></div>
         <div><label class="f">Tipo</label><select name="tipo">${OPM_TIPOS.map(([k, l]) => `<option value="${k}" ${k === tp ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
       <div><label class="f">Nome por extenso</label><input name="nome" maxlength="120" value="${esc(o ? o.nome || "" : "")}" placeholder="Como consta no boletim"></div>
+      <div><label class="f">Endereço da sede</label><input name="endereco" maxlength="160" value="${esc(o ? o.endereco || "" : "")}"><div class="tiny">A posição no mapa é marcada pelo botão de localização, na lista.</div></div>
       ${novo ? "" : `<div><label class="f">Subordinada a</label><select name="pai"><option value="">— (topo)</option>${opmOpcoes(o.pai || "", false).replace(`<option value="">Selecione…</option>`, "")}</select></div>`}
       <div class="grid g2"><div><label class="f">Ordem na lista</label><input name="ordem" type="number" value="${esc(o ? o.ordem || 0 : opmFilhos(pai).length + 1)}"></div>
         ${novo ? "" : `<div><label class="f">Situação</label><select name="ativo"><option value="1">Ativa</option><option value="0" ${o.ativo === false ? "selected" : ""}>Inativa</option></select></div>`}</div>
       <div class="row mt"><span class="sp"></span><button class="btn pri">${ic("check")} Salvar</button></div></form>`);
   const f = $("#fo");
   f.onsubmit = async e => { e.preventDefault();
-    const d = { sigla: f.sigla.value, nome: f.nome.value, tipo: f.tipo.value, ordem: f.ordem.value };
+    const d = { sigla: f.sigla.value, nome: f.nome.value, tipo: f.tipo.value, ordem: f.ordem.value, endereco: f.endereco.value, lat: o ? o.lat : null, lng: o ? o.lng : null, sede_fonte: o ? o.sede_fonte : "" };
     if (novo) Object.assign(d, { novo: true, pai, id: (d.tipo + "-" + up(d.sigla).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-")).replace(/-+$/, "") });
     else { Object.assign(d, { id: o.id, pai: f.pai.value || null, ativo: f.ativo.value === "1" });
       let x = opmById(d.pai), n = 0; while (x && n++ < 12) { if (x.id === o.id) return toast("Uma OPM não pode ficar subordinada a ela mesma nem a uma subordinada sua.", "err"); x = opmById(x.pai); } }
@@ -4650,6 +4682,7 @@ async function telaUnificado(app, opm) {
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
   const cics = desc.map(opmById).filter(x => x && x.tipo === "cicom").map(x => x.sigla), b = [];
   for (const k of cics) { const v = TOPO.cic[k]; if (!v) continue; for (const [i, rr] of v.f.entries()) { const p = L.polygon([rr, ...((v.h || [])[i] || [])], { color: "#dc2626", weight: 1.5, fillOpacity: .04 }).addTo(m).bindTooltip(k); b.push(p.getBounds()); } }
+  desenhaSedes(m, desc);
   for (const v of comPos) { L.circleMarker([v.lat, v.lng], { radius: 7, color: "#fff", weight: 2, fillColor: COR[cat(v)], fillOpacity: 1 }).addTo(m).bindPopup(`<b>${esc(limpaPrefixo(v.prefixo))}</b><br>${esc(N(v.s.operacao))}<br>${esc(v.status || "sem status")}`); b.push(L.latLngBounds([[v.lat, v.lng], [v.lat, v.lng]])); }
   if (b.length) m.fitBounds(b.reduce((a, x) => a.extend(x)), { padding: [16, 16], maxZoom: 15 });
   $("#uMapaT").textContent = `${comPos.length} de ${emprego.length} VTR com posição nos últimos 30 minutos.${cics.length ? " Linhas vermelhas: CICOMs desta OPM." : ""}`;
@@ -5798,6 +5831,7 @@ const nomeSetorOf = (k, n) => `${k} S${n}`;
 function setoresOficiais(txt) { const r = [], re = /(\d{1,2})ª CICOM S(\d{1,2})/g; let m; while ((m = re.exec(up(txt || "")))) { const k = m[1] + "ª CICOM"; if (SETORES_PMAM[k] && SETORES_PMAM[k][m[2]]) r.push({ cicom: k, setor: +m[2], polys: SETORES_PMAM[k][m[2]] }); } return r; }
 function desenhaSetoresPMAM(grupo, exceto) {
   const f = filtroLim(), ks = new Set(cicomsDoFiltro(f));
+  desenhaSedes(grupo, (S.opms || []).filter(o => o.tipo === "cicom" ? ks.has(o.sigla) : o.tipo === "cpa" ? (!f.cpa || o.sigla === f.cpa) : !f.cpa && !f.cicom).map(o => o.id));
   for (const x of TOPO.ln.s) if (ks.has(x.k[0])) L.polyline(x.l, { color: "#1e3a8a", weight: 1.4, opacity: .85, interactive: false }).addTo(grupo);
   for (const k of ks) for (const [n, v] of Object.entries(TOPO.sec[k] || {})) {
     const sel = f.setor && f.cicom === k && String(f.setor) === n;
