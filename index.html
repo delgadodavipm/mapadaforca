@@ -2745,7 +2745,7 @@ const RASC = {
   get(id) { const r = LS.get(this.k(id), null); if (!r) return null; if (Date.now() - r.em > 36 * 3600e3) { this.del(id); return null; } return r; },
   set(id, d, meta) { try { localStorage.setItem(this.k(id), JSON.stringify({ d, em: Date.now(), ...(meta || {}) })); return true; } catch { try { const x = { ...d }; delete x.fotos; localStorage.setItem(this.k(id), JSON.stringify({ d: x, em: Date.now(), ...(meta || {}) })); return true; } catch { return false; } } },
   del(id) { LS.del(this.k(id)); },
-  lista() { const o = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith("mf_rasc_")) { const r = LS.get(k, null); if (r) o.push({ id: k.slice(8), ...r }); } } } catch {} return o; }
+  lista() { const o = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith("mf_rasc_")) { const r = LS.get(k, null); if (r) o.push({ id: k.slice(8), ...r }); } } } catch {} return o.filter(r => this.get(r.id)); }
 };
 function autoRascunho(form, id, ler, meta) {
   let t = null, ultimo = "";
@@ -3853,11 +3853,11 @@ function telaInicio(app) {
 /* ============================== TELA: CÓDIGO / FORM PM ============================== */
 async function telaCodigo(app, codigo) {
   if (!codigo) {
-    const ultimo = LS.get("mf_ultimo_cod", "");
+    LS.del("mf_ultimo_cod"); /* o código não fica salvo no aparelho: quem usar o celular depois precisa recebê-lo do comando */
     app.innerHTML = `<div class="wrap narrow"><div class="card mt2">
       <h3>${ic("lock")} Código da operação</h3>
       <p class="muted" style="margin-top:0">Digite o código de 6 caracteres enviado pelo comando.</p>
-      <form id="fc"><input id="cod" class="up codebox" style="text-align:center" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="••••••" value="${esc(ultimo)}">
+      <form id="fc"><input id="cod" class="up codebox" style="text-align:center" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="••••••" spellcheck="false">
       <button class="btn pri blk mt">Continuar</button></form></div></div>`;
     $("#fc").onsubmit = e => { e.preventDefault(); const c = up($("#cod").value); if (c.length < 4) return toast("Código incompleto.", "err"); ir("gu/" + c); };
     return;
@@ -3866,11 +3866,11 @@ async function telaCodigo(app, codigo) {
   let srv;
   try { srv = await S.api.pubServico(codigo); }
   catch (e) { app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("alert")} Não encontrado</h3><p>${esc(errMsg(e))}</p><a class="btn" href="#/gu">Tentar outro código</a></div></div>`; return; }
-  LS.set("mf_ultimo_cod", srv.codigo);
   if (srv.estado !== "aberto") {
-    app.innerHTML = `<div class="wrap narrow">${cardServicoPub(srv)}<div class="card"><h3>${ic("lock")} Preenchimento fechado</h3>
-      <p>O comando ainda não abriu ou já encerrou o preenchimento. Se você já cadastrou sua VTR, abra o link dela ou recupere pela CI e pelo telefone.</p>
-      <div class="row"><button class="btn gold" id="btRec">${ic("link")} Já cadastrei: recuperar meu link</button><a class="btn" href="#/">Início</a></div></div></div>`;
+    RASC.del("novo_" + srv.codigo); /* serviço fechado: o rascunho deixa de valer */
+    app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("lock")} Cadastro indisponível</h3>
+      <p>Este serviço não está aberto para cadastro. Confira com o comando o código do serviço atual. Se você já cadastrou sua VTR, recupere o link pela CI e pelo telefone.</p>
+      <div class="row"><a class="btn pri" href="#/gu">Digitar outro código</a><button class="btn" id="btRec">${ic("link")} Recuperar o link da minha VTR</button></div></div></div>`;
     $("#btRec").onclick = () => formRecupera(srv);
     return;
   }
