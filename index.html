@@ -3756,7 +3756,7 @@ $("#btnTema").onclick = () => { LS.set("mf_tema", document.documentElement.datas
 
 /* ============================== RENDER PRINCIPAL ============================== */
 async function render() {
-  S._rv = (S._rv || 0) + 1;
+  const rv0 = S._rv = (S._rv || 0) + 1;
   closeModal();
   if (S.unsub && rota()[0] !== "cmd") { S.unsub(); S.unsub = null; }
   const r = rota();
@@ -3765,36 +3765,38 @@ async function render() {
   $("#hSub").textContent = CFG.SUBTITULO || "Polícia Militar do Amazonas";
   atualizaUserBtn();
   try {
-    if (!r.length) return telaInicio(app);
-    if (r[0] === "gu") return telaCodigo(app, r[1]);
-    if (r[0] === "v") return telaMinhaVtr(app, r[1]);
-    if (r[0] === "o") return telaObservador(app, r[1]);
-    if (r[0] === "ac") return telaAceiteAcesso(app, r[1]);
-    if (r[0] === "fr") return telaFrotaPub(app, r[1]);
+    if (!r.length) return await telaInicio(app);
+    if (r[0] === "gu") return await telaCodigo(app, r[1]);
+    if (r[0] === "v") return await telaMinhaVtr(app, r[1]);
+    if (r[0] === "o") return await telaObservador(app, r[1]);
+    if (r[0] === "ac") return await telaAceiteAcesso(app, r[1]);
+    if (r[0] === "fr") return await telaFrotaPub(app, r[1]);
     if (r[0] === "cmd") {
-      if (!S.sess) return telaLogin(app);
+      if (!S.sess) return await telaLogin(app);
       if (!S.perfil) S.perfil = await S.api.meuPerfil();
       if (S.sim && !(S.lots || []).some(l => l.id === "sim")) aplicaSim(S.sim); /* a simulação nunca cai no perfil sem função */
       atualizaUserBtn();
       if (S.perfil && !S.funcoes) { try { S.funcoes = await S.api.listFuncoes(); } catch (e) { } }
       if (S.perfil && !S.lots) { try { [S.lots, S.funcoes] = await Promise.all([S.api.minhasLotacoes(), S.api.listFuncoes()]); } catch (e) { S.lots = []; S.funcoes = S.funcoes || []; } }
       if (S.perfil && S.perfil.papel !== "admin" && (["comando", "leitor"].includes(S.perfil.papel) || lotsAtivas().length) && !S._mfaOk && !(await mfaPassa(app))) return;
-      if (S.perfil && S.perfil.papel === "leitor" && (!S.perfil.acesso_ate || new Date(S.perfil.acesso_ate) > new Date())) return telaLeitorHome(app);
-      if (!isStaff()) return telaPendente(app);
+      if (S.perfil && S.perfil.papel === "leitor" && (!S.perfil.acesso_ate || new Date(S.perfil.acesso_ate) > new Date())) return await telaLeitorHome(app);
+      if (!isStaff()) return await telaPendente(app);
       await carregaOpms(); if (S.sim) barraSim();
-      if (r[1] === "s" && r[2]) return telaServico(app, r[2], r[3]);
-      if (r[1] === "usuarios" && podeAcessos()) return telaUsuarios(app);
-      if (r[1] === "sugestoes" && isAdmin()) return telaSugestoes(app);
-      if (r[1] === "opms" && isAdmin()) return telaOpms(app);
-      if (r[1] === "opm" && r[2]) return telaGestaoOpm(app, decodeURIComponent(r[2]), r[3]);
-      if ((r[1] === "unificado" || r[1] === "painel") && r[2]) return telaUnificado(app, decodeURIComponent(r[2]));
-      if (r[1] === "painel") { await carregaOpms(); const p = opmPrincipal(); return p ? telaUnificado(app, p) : telaServicos(app); }
-      if (r[1] === "minhas") return telaMinhasOpms(app);
-      if (r[1] === "servicos" || isAdmin() || !lotsAtivas().length) return telaServicos(app);
-      { const p = opmPrincipal(); return p ? telaUnificado(app, p) : telaServicos(app); }
+      if (r[1] === "s" && r[2]) return await telaServico(app, r[2], r[3]);
+      if (r[1] === "usuarios" && podeAcessos()) return await telaUsuarios(app);
+      if (r[1] === "sugestoes" && isAdmin()) return await telaSugestoes(app);
+      if (r[1] === "opms" && isAdmin()) return await telaOpms(app);
+      if (r[1] === "opm" && r[2]) return await telaGestaoOpm(app, decodeURIComponent(r[2]), r[3]);
+      if ((r[1] === "unificado" || r[1] === "painel") && r[2]) return await telaUnificado(app, decodeURIComponent(r[2]));
+      if (r[1] === "painel") { await carregaOpms(); const p = opmPrincipal(); return p ? await telaUnificado(app, p) : await telaServicos(app); }
+      if (r[1] === "minhas") return await telaMinhasOpms(app);
+      if (r[1] === "servicos" || isAdmin() || !lotsAtivas().length) return await telaServicos(app);
+      { const p = opmPrincipal(); return p ? await telaUnificado(app, p) : await telaServicos(app); }
     }
-    telaInicio(app);
+    await telaInicio(app);
   } catch (e) {
+    console.error(e);
+    if (rv0 !== S._rv) return; /* o usuário já mudou de tela */
     app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("alert")} Erro</h3><p>${esc(errMsg(e))}</p><a class="btn" href="#/">Voltar ao início</a></div></div>`;
   }
 }
@@ -4739,7 +4741,7 @@ async function telaUsuarios(app) {
   const cvs = await S.api.listConvAcesso().catch(() => []);
   const dono = !S.api.demo && S.api.isDono ? await S.api.isDono() : false;
   const linha = p => { const st = situacaoAcesso(p), eu = p.id === S.perfil.id, nome = [N(p.posto), N(p.nome)].filter(Boolean).join(" ") || p.email || "Conta sem nome";
-    const ini = (N(p.nome) || p.email || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join("").toUpperCase();
+    const ini = (N(p.nome) || p.email || "?").split(/\s+/).filter(w => /^[A-Za-zÀ-ú0-9]/.test(w)).slice(0, 2).map(x => x[0]).join("").toUpperCase();
     const bt = eu ? `<span class="bd acc">Você</span>`
       : st[0] === "recu" ? `<button class="btn sm" data-ax="${esc(p.id)}" title="Liberar acesso">${ic("check", 14)}<span class="hideSm"> Liberar</span></button>`
       : st[0] === "pend" ? `<button class="btn sm ok" data-ax="${esc(p.id)}" title="Liberar acesso">${ic("check", 14)}<span class="hideSm"> Liberar</span></button><button class="btn sm bad" data-rc="${esc(p.id)}" title="Recusar">${ic("x", 14)}<span class="hideSm"> Recusar</span></button>`
@@ -4751,12 +4753,12 @@ async function telaUsuarios(app) {
       <span class="uBt">${bt}</span><button type="button" class="ib uMais" data-mais title="Ver detalhes" aria-label="Ver detalhes" aria-expanded="false">${ic("chev", 16)}</button></div>
       <div class="uDet" hidden>${det.map(([k, v]) => `<div><span>${esc(k)}</span>${esc(v)}</div>`).join("")}</div></div>`; };
   app.innerHTML = `<div class="wrap narrow"><div class="row mt"><a class="ib" href="#/cmd">${ic("back")}</a><h2 style="margin:0" class="sp">Acessos</h2></div>
-    <p class="muted">Libere, renove ou ajuste o acesso de cada oficial em <b>Gerenciar</b>: tipo de acesso (só acompanhar, comando operacional ou completo), quais serviços vê e até quando.</p>
+    <p class="muted">Libere, renove ou ajuste o acesso de cada oficial em <b>Gerenciar</b>: tipo de acesso (só acompanhar, comando operacional ou completo), quais serviços vê e até quando. As funções de cada OPM (Comando-Geral, CPM, CPA, CICOM) ficam em <b>Acessos por OPM</b>.</p>
     ${isAdmin() ? `<div class="card" style="margin-bottom:14px"><h3>${ic("shield")} Configuração geral</h3>
       <label class="chk" style="align-items:flex-start;padding:6px 0"><input type="checkbox" id="cfMfa" style="margin-top:2px"> Segundo fator obrigatório (código do aplicativo autenticador) para todos, exceto o administrador geral</label>
       <label class="chk" style="align-items:flex-start;padding:6px 0"><input type="checkbox" id="cfEnv" style="margin-top:2px"> Envio automático da montagem ao nível superior (desmarcado: envia ao tocar em Enviar)</label>
       <div class="tiny mt">Uma conta por CI: o sistema recusa liberar duas contas ativas com a mesma CI.</div></div>` : `<div class="alert mt">Você administra: <b>${esc((S.perfil.escopo || []).join(", "))}</b> e as unidades subordinadas.</div>`}
-    <button class="btn gold blk" id="convAc">${ic("plus")} Convidar oficial</button>
+    <div class="grid g2 keep"><button class="btn gold blk" id="convAc">${ic("plus")} Convidar oficial</button><a class="btn blk" href="${isAdmin() ? "#/cmd/opms" : "#/cmd/minhas"}" title="Funções e acessos de Comando-Geral, CPM, CPA, CICOM e demais OPMs">${ic("layers")} Acessos por OPM</a></div>
     <h3 class="mt2" style="margin-bottom:0">Convites</h3><div id="cvLista">${htmlListaConvites(cvs)}</div>
     <h3 class="mt2" style="margin-bottom:0">Usuários</h3>
     <p class="tiny" style="margin:4px 0 8px">Quem já entrou no sistema fica cadastrado aqui. Quando o acesso vence, a pessoa não é apagada: basta tocar em <b>Renovar</b> ou liberar um serviço, sem novo convite.</p>
@@ -7971,44 +7973,95 @@ function unidadesMapa(s, vs) {
   const tot = U.reduce((t, u) => ({ vtrOrd: t.vtrOrd + u.vtrOrd, vtrSeg: t.vtrSeg + u.vtrSeg, pmOrd: t.pmOrd + u.pmOrd, pmSeg: t.pmSeg + u.pmSeg, prev: t.prev + (u.prev || 0) }), { vtrOrd: 0, vtrSeg: 0, pmOrd: 0, pmSeg: 0, prev: 0 });
   return { U, visib, tot, ssaSem: ssa.filter(r => !U.some(u => u.ssa === r.dados)) };
 }
-/* importação das VTRs enviadas pelas unidades do CPE em texto livre (WhatsApp): um bloco por VTR, um policial por linha */
+/* importação de mapas da força externos em texto livre (WhatsApp): Força Tática, CPE (ROCAM, BOPE, Choque, MARTE, GRAER, CIPCães) e outras unidades.
+   Aceita um policial por linha (com ou sem função: CMT, MOT, PAT, FAROL, PTR), telefone na mesma linha ou na linha de baixo,
+   composição resumida ("02 SGT / 01 CB / 01 SD") e reconhece a unidade de cada bloco pelos nomes oficiais da lista de OPMs. */
 const UNID_CPE = ["ROCAM", "2º BPChq", "RPMon", "CIPCães", "COE", "GMAE (MARTE)", "GRAER", "BOPE", "BPAmb"];
+function unidadeTexto(l) {
+  const u = up(l).normalize("NFD").replace(/[̀-ͯ]/g, "");
+  if (/FORCA TATICA|^\W*FT\b/.test(u)) return "1º BPM / FORÇA TÁTICA";
+  if (/ROCAM/.test(u)) return "2º BPCHQ / ROCAM";
+  if (/CHOQUE|BPCHQ/.test(u)) return "1º BPCHQ (CHOQUE)";
+  if (/\bBOPE\b/.test(u)) return "BOPE";
+  if (/CIPI?C|\bCAES\b|CANIL/.test(u)) return "CIPCÃES";
+  if (/MARTE|GMAE/.test(u)) return "MARTE";
+  if (/GRAER/.test(u)) return "GRAER";
+  if (/RPMON|MONTAD/.test(u)) return "RPMON";
+  if (/\bCOE\b/.test(u)) return "COE";
+  return "";
+}
 function parseCpe(txt) {
-  const linhas = String(txt || "").replace(/\r/g, "").split("\n").map(l => l.replace(/[*_~]/g, "").trim());
-  const out = []; let cur = null;
-  const nova = (pref, l) => { cur = { prefixo: pref, missao: "", integrantes: [] }; const m = up(l).match(/ROCAM COMANDO|FOR[ÇC]A COMANDO|ITA[ÚU]BA|COPAMB|\bSSA\b|\bCPO\b|\bSPM\b|CGPO/); if (m) cur.missao = m[0].replace("ITAUBA", "ITAÚBA").replace("FORCA", "FORÇA"); out.push(cur); };
+  const linhas = String(txt || "").replace(/\r/g, "").split("\n").map(l => l.replace(/[*_~]/g, "").replace(/[➖➕➡⬅⬆⬇️]|[\u{1F300}-\u{1FAFF}]|[☀-➿]/gu, " ").replace(/\s+/g, " ").trim());
+  const out = [], fora = []; let cur = null, pend = "", fim = false;
+  const doc = up(linhas.join(" ")).normalize("NFD").replace(/[̀-ͯ]/g, "");
+  /* "2º FULANO" sem TEN/SGT: resolve pelo resumo do próprio texto (só tenente ou só sargento); senão fica para conferir */
+  const temTen = /TENENTE|\bTEN\b/.test(doc), temSgt = /SARGENTO|\bSGT/.test(doc);
+  const i0 = linhas.findIndex(l => /\b(VTR|VIATURA|PREFIXO|MOTO)\b/i.test(l)), docUni = linhas.slice(0, i0 < 0 ? 4 : Math.min(i0, 4)).map(unidadeTexto).find(Boolean) || "";
+  const missaoDe = l => { const u = up(l).normalize("NFD").replace(/[̀-ͯ]/g, ""); const m = u.match(/ROCAM[\s-]*(?:CMDO|COMANDO)|FORCA[\s-]*(?:CMDO|COMANDO)|ITAUBA|COPAMB|\bSSA\b|\bCPO\b|\bSPM\b|CGPO/);
+    if (!m) return ""; const k = m[0]; return /^ROCAM/.test(k) ? "ROCAM COMANDO" : /^FORCA/.test(k) ? "FORÇA COMANDO" : k === "ITAUBA" ? "ITAÚBA" : k; };
+  const nova = (pref, l) => { cur = { prefixo: pref, missao: missaoDe(l) || pend, unidade: unidadeTexto(l) || unidadeTexto(pend) || docUni, integrantes: [], comp: null, tel: "" }; pend = ""; out.push(cur); };
+  const RX_TEL = /(?<!\d)(?:\(?\d{2}\)?[\s.-]?)?9[\s.]?\d{4}[\s.-]?\d{4}(?!\d)/;
   for (const l of linhas) {
     if (!l) continue;
-    let pm = l.replace(/^\s*(?:[-•·]+|\d{1,2}[.)])\s+/, ""), fn0 = "";
-    const rl = pm.match(/^(CMT|COMANDANTE|MOT|MOTORISTA|PAT|PATRULHEIRO)\b\s*[:\-–]?\s*/i);
-    if (rl) { fn0 = /^MOT/i.test(rl[1]) ? "mot" : /^PAT/i.test(rl[1]) ? "pat" : "cmt"; pm = pm.slice(rl[0].length); }
-    const rp = pm.match(RX_POSTO);
+    const L2 = up(l).replace(/\d{1,2}\/\d{1,2}(\/\d{2,4})?/g, " ");
+    /* resumo final ("EFETIVO TOTAL", "TOTAL: 33 PM") encerra os blocos; o que vem depois não é VTR */
+    if (out.length && /^(EFETIVO TOTAL|TOTAL\b|TOTAL GERAL)/.test(L2.replace(/^\W+/, ""))) { cur = null; fim = true; continue; }
+    /* prefixo: "VTR 1219", "VTR-4033", "MOTO 123" ou "UNIDADE - 4035" / "MARTE - 25 4036" */
+    const pf = L2.match(/(?:VTR|VIATURA|PREFIXO|MOTO)\s*[-:Nº°.]*\s*(\d{3,6})\b/) || (unidadeTexto(l) && !RX_POSTO.test(l) && L2.match(/[A-ZÀ-Ú].*?(?<!\d)(\d{4,6})\s*$/)) || L2.match(/^\W*(\d{3,6})\b(?!\s*\d)/);
+    if (pf && !RX_POSTO.test(L2.replace(/^\W+/, ""))) { fim = false; nova(pf[1], l); continue; }
+    if (fim) continue;
+    /* telefone sozinho na linha (ou "Tel (92) 9..."): vai para o último policial sem telefone ou para a VTR */
+    const so = l.replace(/^(TEL|TELEFONE|FONE|CEL|CELULAR|WHATSAPP|ZAP)\b\.?:?/i, "").trim();
+    if (RX_TEL.test(so) && !/[A-Za-zÀ-ú]{2,}/.test(so.replace(RX_TEL, ""))) {
+      let tel = digits(so.match(RX_TEL)[0]); if (tel.length === 9) tel = "92" + tel;
+      if (cur) { const it = cur.integrantes, last = it[it.length - 1]; if (last && !last.telefone) last.telefone = tel; else if (!it.length) cur.tel = tel; }
+      continue;
+    }
+    /* composição resumida: "02 TEN / 02 SGT / 01 SD", "01SGT/01CB/02 SD's" */
+    const cp = [...up(l).matchAll(/(\d{1,2})\s*(TEN|ST|SUBTEN|SGT|CB|SD)(?:['’´`]?S)?\b/g)];
+    if (cp.length && !up(l).replace(/(\d{1,2})\s*(TEN|ST|SUBTEN|SGT|CB|SD)(?:['’´`]?S)?\b/g, "").replace(/[\s\/,;+eE.-]/g, "")) {
+      if (cur) { cur.comp ||= {}; for (const [, n, pt] of cp) { const k = pt === "SUBTEN" ? "ST" : pt; cur.comp[k] = (cur.comp[k] || 0) + +n; } }
+      continue;
+    }
+    let pm = l.replace(/^\s*(?:[-•·]+|\d{1,2}\s*[.)])\s*/, ""), fn0 = "";
+    const rl = pm.match(/^(CMT|COMANDANTE|MOT|MOTORISTA|PAT|PATRULHEIRO|FAROL|PTR\s*\d*|RASTREADOR)\b\s*[:\-–]?\s*/i);
+    if (rl) { fn0 = /^MOT/i.test(rl[1]) ? "mot" : /^RAST/i.test(rl[1]) ? "rast" : /^(PAT|PTR|FAROL)/i.test(rl[1]) ? "pat" : "cmt"; pm = pm.slice(rl[0].length).trim(); }
+    let rp = pm.match(RX_POSTO), amb = false;
+    if (!rp && (cur || fn0) && !unidadeTexto(pm) && !/\b(BPM|PELOT|TURNO|CICOM|CIA|BATALH)/i.test(pm)) { const m = pm.match(/^([123])\s*[º°o]\s+(?=[A-Za-zÀ-ú]{2,})/i);
+      if (m) { const t = m[1] === "3" || (temSgt && !temTen) ? "SGT" : temTen && !temSgt ? "TEN" : ""; amb = !t; rp = [m[0], m[1] + "º" + (t ? " " + t : "")]; } }
     if (rp && /[A-Za-zÀ-ú]{3,}/.test(pm.slice(rp[0].length))) {
-      if (!cur) nova("", "");
       let rest = pm.slice(rp[0].length);
       const qd = rest.match(/^(QOPM|QOAPM|QOSPM|QOEPM|QPPM|QPEPM|QPSPM|PM)\b\.?\s*/i); if (qd) rest = rest.slice(qd[0].length);
-      const tm = rest.match(/(?<!\d)(?:\(?\d{2}\)?[\s.-]?)?9[\s.]?\d{4}[\s.-]?\d{4}(?!\d)/);
+      const tm = rest.match(RX_TEL);
       let tel = ""; if (tm) { tel = digits(tm[0]); if (tel.length === 9) tel = "92" + tel; rest = rest.replace(tm[0], " "); }
       const cm = rest.match(/(?<!\d)\d{4,6}(?!\d)/), ci = cm ? cm[0] : ""; if (ci) rest = rest.replace(ci, " ");
       const fn = fn0 || (/\bMOT(ORISTA)?\b/i.test(rest) ? "mot" : /\bCMT\b|COMANDANTE/i.test(rest) ? "cmt" : "");
-      const nome = up(rest.replace(/\b(CMT|COMANDANTE|MOT|MOTORISTA|PAT|PATRULHEIRO|CI|MAT|TEL|FONE|WHATSAPP)\b\.?:?/gi, " ").replace(/[^A-Za-zÀ-ú' ]/g, " ").replace(/\s+/g, " ").trim());
-      cur.integrantes.push({ posto: up(rp[0].trim() + (qd ? " " + qd[1] : "")), nome, matricula: ci, telefone: tel, _fn: fn });
+      const nome = up(rest.replace(/\b(CMT|COMANDANTE|MOT|MOTORISTA|PAT|PATRULHEIRO|CI|MAT|TEL|FONE|WHATSAPP)\b\.?:?/gi, " ").replace(/[^A-Za-zÀ-ú'. ]/g, " ").replace(/\s+/g, " ").replace(/^\.+|\.+$/g, "").trim());
+      const i = { posto: up((rp[1] || rp[0]).trim() + (qd ? " " + qd[1] : "")).replace(/[°O](?=\s*(TEN|SGT)|$)/, "º"), nome, matricula: ci, telefone: tel, _fn: fn, _amb: amb };
+      if (!cur || fn0 === "rast") fora.push({ ...i, rot: fn0 === "rast" ? "Rastreador" : "Sem VTR" }); else cur.integrantes.push(i);
       continue;
     }
-    const L2 = up(l).replace(/\d{1,2}\/\d{1,2}(\/\d{2,4})?/g, " ");
-    const pf = L2.match(/(?:VTR|VIATURA|PREFIXO|MOTO)\s*[-:Nº°.]*\s*(\d{3,6})\b/) || L2.match(/^\W*(\d{3,6})\b(?!\s*\d)/);
-    if (pf) nova(pf[1], l);
+    /* título do bloco antes do prefixo ("FORÇA COMANDO", "ROCAM-01"): guarda a função e a unidade para a próxima VTR */
+    if (missaoDe(l) || unidadeTexto(l)) pend = l;
   }
-  return out.filter(v => v.prefixo || v.integrantes.length).map(v => {
-    const it = v.integrantes; let ci = it.findIndex(i => i._fn === "cmt"); if (ci < 0) ci = it.reduce((b, i, k) => antig(i.posto) < antig(it[b].posto) ? k : b, 0);
-    return { ...v, integrantes: it.map((i, k) => ({ posto: i.posto, nome: i.nome, matricula: i.matricula, telefone: i.telefone, funcao: k === ci ? "cmt" : (i._fn || "pat"), cmt: k === ci })) };
+  /* texto sem nenhum prefixo: mantém o comportamento antigo (uma VTR a completar) */
+  if (!out.length && fora.length) { out.push({ prefixo: "", missao: "", unidade: docUni, integrantes: fora.filter(f => f.rot !== "Rastreador"), comp: null, tel: "" }); fora.splice(0, fora.length, ...fora.filter(f => f.rot === "Rastreador")); }
+  const res = out.filter(v => v.prefixo || v.integrantes.length).map(v => {
+    const it = v.integrantes;
+    /* completa com a composição resumida os policiais que vieram só como número */
+    if (v.comp) { const tem = {}; for (const i of it) { const c = catPosto(i.posto), k = c === "OF" ? "TEN" : c; tem[k] = (tem[k] || 0) + 1; }
+      for (const k of ["TEN", "ST", "SGT", "CB", "SD"]) for (let n = (v.comp[k] || 0) - (tem[k] || 0); n > 0; n--) it.push({ posto: k === "ST" ? "S TEN" : k, nome: "A INFORMAR", matricula: "", telefone: "", _fn: "", _sem: true }); }
+    let ci = it.findIndex(i => i._fn === "cmt"); if (ci < 0 && it.length) ci = it.reduce((b, i, k) => i._sem ? b : antig(i.posto) < antig(it[b].posto) ? k : b, 0);
+    if (v.tel && it[ci] && !it[ci].telefone) it[ci].telefone = v.tel;
+    return { prefixo: v.prefixo, missao: v.missao, unidade: v.unidade, integrantes: it.map((i, k) => ({ posto: i.posto, nome: i.nome, matricula: i.matricula, telefone: i.telefone, funcao: k === ci ? "cmt" : (i._fn === "mot" ? "mot" : "pat"), cmt: k === ci, ...(i._amb ? { _amb: true } : {}), ...(i._sem ? { _sem: true } : {}) })) };
   });
+  res.fora = fora; return res;
 }
 function importaCpe() {
   const sh = openModal(`<div class="sh"><h2>Importar VTRs (mensagem, foto ou arquivo)</h2><button class="ib" data-x>${ic("x")}</button></div>
-    <p class="tiny" style="margin-top:0">Para as unidades que enviam a relação por mensagem. Escolha a unidade, cole o texto recebido e confira antes de adicionar. Cada VTR começa com o prefixo; cada policial em uma linha, com posto/graduação, nome, CI e telefone.</p>
+    <p class="tiny" style="margin-top:0">Cole o mapa da força recebido (Força Tática, CPE ou outra unidade) e confira antes de adicionar. A unidade de cada VTR é reconhecida pelo texto (ROCAM, BOPE, Choque, MARTE, GRAER, CIPCães, Força Tática); preencha a unidade abaixo só para as VTRs que ficarem sem unidade.</p>
     <div class="grid"><div><label class="f">Grande comando</label><select id="icC"><option value="CPE">CPE – Comando de Policiamento Especializado</option><option value="BPAMB (AMBIENTAL)">CPAmb – Comando de Policiamento Ambiental</option>${COMANDOS.filter(c => !["CPE", "BPAMB (AMBIENTAL)", "OUTRO"].includes(c)).map(c => `<option value="${c}">${N(c)}</option>`).join("")}</select></div>
-    <div><label class="f">Unidade</label><input id="icU" class="up" list="dlCpe" placeholder="Ex.: ROCAM"><datalist id="dlCpe">${UNID_CPE.map(u => `<option value="${u}">`).join("")}</datalist></div>
+    <div><label class="f">Unidade (para VTRs sem unidade no texto)</label><input id="icU" class="up" list="dlCpe" placeholder="Ex.: ROCAM"><datalist id="dlCpe">${UNID_CPE.map(u => `<option value="${u}">`).join("")}</datalist></div>
     <div class="row"><label class="btn sm" style="cursor:pointer">${ic("camera")} Foto ou arquivo (escala, OS, relação)<input type="file" id="icF" accept="image/*,application/pdf,.txt" multiple hidden></label><span class="tiny sp" id="icFs">A leitura é feita no próprio aparelho; o documento não é enviado a terceiros.</span></div>
     <div><label class="f">Texto recebido</label><textarea id="icT" rows="9" placeholder="VTR 4016 – ROCAM COMANDO&#10;1º SGT QPPM COSTA 16000 (92) 99123-4567&#10;SD QPPM LIMA 26000 (92) 99123-0000"></textarea></div></div>
     <div id="icP" class="mt"></div>
@@ -8018,11 +8071,15 @@ function importaCpe() {
     lista = parseCpe($("#icT", sh).value);
     const P = $("#icP", sh);
     if (!lista.length) { P.innerHTML = ""; $("#icOk", sh).disabled = true; return; }
-    P.innerHTML = `<div class="tiny"><b>${lista.length} VTR(s) reconhecida(s).</b> Confira:</div>` + lista.map(v => {
-      const av = [!v.prefixo && "sem prefixo", !v.integrantes.length && "sem policiais", v.integrantes.some(i => !i.matricula) && "CI faltando", v.integrantes.some(i => !i.telefone) && "telefone faltando"].filter(Boolean);
-      return `<div class="card" style="padding:10px;margin-top:8px"><b>VTR ${esc(v.prefixo || "?")}</b>${v.missao ? " – " + esc(N(v.missao)) : ""}${av.length ? ` <span class="bd warn">${esc(av.join(", "))}</span>` : ""}
-        ${v.integrantes.map(i => `<div class="tiny">${i.cmt ? "Cmt" : rotFuncao(i)}: ${esc(N(i.posto))} <b>${esc(i.nome)}</b>${i.matricula ? " (" + esc(i.matricula) + ")" : ""}${i.telefone ? ", " + esc(fmtTel(i.telefone)) : ""}</div>`).join("")}</div>`;
-    }).join("");
+    const semU = lista.some(v => !v.unidade);
+    P.innerHTML = `<div class="tiny"><b>${lista.length} VTR(s) reconhecida(s), ${lista.reduce((a, v) => a + v.integrantes.length, 0)} PM.</b> Confira:${semU ? " informe a unidade acima para as VTRs sem unidade." : ""}</div>` + lista.map(v => {
+      const av = [!v.prefixo && "sem prefixo", !v.integrantes.length && "sem policiais", !v.unidade && "sem unidade", v.integrantes.some(i => i._amb) && "posto a conferir", v.integrantes.some(i => !i._sem && !i.matricula) && "CI faltando", v.integrantes.some(i => i._sem) && "policiais sem nome (só a quantidade)"].filter(Boolean);
+      const sem = v.integrantes.filter(i => i._sem), com = v.integrantes.filter(i => !i._sem);
+      const qs = {}; for (const i of sem) qs[i.posto] = (qs[i.posto] || 0) + 1;
+      return `<div class="card" style="padding:10px;margin-top:8px"><b>VTR ${esc(v.prefixo || "?")}</b>${v.unidade ? " – " + esc(N(v.unidade)) : ""}${v.missao ? " – " + esc(N(v.missao)) : ""} <span class="tiny">(${n2(v.integrantes.length)} PM)</span>${av.length ? ` <span class="bd warn">${esc(av.join(", "))}</span>` : ""}
+        ${com.map(i => `<div class="tiny">${i.cmt ? "Cmt" : rotFuncao(i)}: ${esc(N(i.posto))}${i._amb ? " (TEN ou SGT?)" : ""} <b>${esc(i.nome)}</b>${i.matricula ? " (" + esc(i.matricula) + ")" : ""}${i.telefone ? ", " + esc(fmtTel(i.telefone)) : ""}</div>`).join("")}
+        ${sem.length ? `<div class="tiny">+ ${Object.entries(qs).map(([k, n]) => `${n2(n)} ${esc(N(k))}`).join(", ")} sem nome (complete depois na VTR)</div>` : ""}</div>`;
+    }).join("") + (lista.fora && lista.fora.length ? `<div class="alert mt">${ic("alert", 15)}<span class="sp">Fora de VTR (não entram no mapa): ${lista.fora.map(f => `${esc(f.rot)} ${esc(N(f.posto))} ${esc(f.nome)}${f.matricula ? " (" + esc(f.matricula) + ")" : ""}`).join("; ")}. Se for o caso, registre em Funções/Alterações.</span></div>` : "");
     $("#icOk", sh).disabled = lista.some(v => !v.prefixo || !v.integrantes.length);
   };
   $("#icT", sh).oninput = prev;
@@ -8030,13 +8087,14 @@ function importaCpe() {
     for (const f of e.target.files) { try { const t = await lerDocumento(f, st); $("#icT", sh).value = ($("#icT", sh).value ? $("#icT", sh).value + "\n" : "") + t; prev(); st(`${f.name}: texto lido. Confira e corrija o que for preciso antes de adicionar.`); } catch (x) { st("Não foi possível ler " + f.name + ": " + errMsg(x)); } }
     e.target.value = ""; };
   $("#icOk", sh).onclick = async () => {
-    const u = up($("#icU", sh).value.trim()); if (!u) return toast("Informe a unidade.", "err");
+    const u = up($("#icU", sh).value.trim()); if (!u && lista.some(v => !v.unidade)) return toast("Informe a unidade das VTRs sem unidade reconhecida.", "err");
     const dup = lista.filter(v => S.vtrs.some(x => limpaPrefixo(x.prefixo) === limpaPrefixo(v.prefixo)));
     if (dup.length && !(await confirmaDentro(sh, `Já existe no mapa: ${dup.map(v => "VTR " + v.prefixo).join(", ")}. Adicionar mesmo assim?`))) return;
     const com = $("#icC", sh).value;
     try {
-      for (const v of lista) await S.api.saveViatura({ servico_id: S.srv.id, tipo: "VTR", prefixo: v.prefixo, opm: u, comando: com, missao: v.missao, integrantes: v.integrantes });
-      closeModal(); toast(`${lista.length} VTR(s) de ${N(u)} adicionada(s) ao mapa.`, "ok"); carregaServico(true);
+      for (const v of lista) { const opm = v.unidade || u;
+        await S.api.saveViatura({ servico_id: S.srv.id, tipo: "VTR", prefixo: v.prefixo, opm, comando: (v.unidade && sugereComando(opm)) || com, missao: v.missao, integrantes: v.integrantes.map(({ _amb, _sem, ...i }) => i) }); }
+      closeModal(); toast(`${lista.length} VTR(s) adicionada(s) ao mapa.`, "ok"); carregaServico(true);
     } catch (x) { toast(errMsg(x), "err"); }
   };
 }
