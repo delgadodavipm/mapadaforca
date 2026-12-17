@@ -2609,6 +2609,10 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .sedeIc.sup span{background:#b45309;font-size:12px;padding:5px 8px;z-index:2}
 #simBar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:8px;padding:8px 12px;background:#7c2d12;color:#fff;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.25)}#simBar .btn{color:#fff;border-color:rgba(255,255,255,.5);background:transparent}#simBar .btn.gold{background:#f59e0b;color:#111;border-color:#f59e0b}
 .chip.on{background:var(--acc,#1d4f91);border-color:var(--acc,#1d4f91);color:#fff}
+.vDest{display:inline-flex;align-self:flex-start;width:fit-content;align-items:center;gap:4px;margin:3px 0 0;max-width:100%;padding:2px 8px;border-radius:999px;border:1px solid color-mix(in srgb,var(--acc) 35%,var(--line));background:color-mix(in srgb,var(--acc) 8%,transparent);color:var(--acc);font-size:12px;font-weight:600;line-height:1.5;cursor:pointer;vertical-align:middle}
+.vDest span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}.vDest:hover{background:color-mix(in srgb,var(--acc) 16%,transparent)}
+.vDest.vazio{border-style:dashed;color:var(--tx3);background:transparent;font-weight:500}.vDest.ro{cursor:default;color:var(--tx2)}
+@media(max-width:760px){.vDest span{max-width:68vw}}
 .dVs{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x proximity}
 .dVb{flex:0 0 auto;min-width:96px;max-width:190px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--tx);text-align:left;cursor:pointer;scroll-snap-align:start}
 .dVb b{font-size:15px;display:flex;align-items:center;gap:6px}.dVb b::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--vc)}
@@ -5120,7 +5124,7 @@ function abaVtr(el) {
       ${S.cessPend.map(p => `<div class="row" style="gap:8px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><b>VTR ${esc(limpaPrefixo(p.prefixo))}</b><span class="tiny sp">para ${esc(N(p.destino || ""))}${p.por ? " · pedido por " + esc(N(p.por)) : ""}</span>
         <button class="btn sm ok" data-cok="${esc(p.id)}">${ic("check", 14)} Ceder</button><button class="btn sm bad" data-cno="${esc(p.id)}">${ic("x", 14)} Recusar</button></div>`).join("")}</div>` : ""}${rascV.map(r => { const v = S.vtrs.find(x => r.id === "st_" + x.id); return `<div class="rasc">${ic("clock", 15)}<span class="sp">${v ? "Edição da " + esc(nomeVtr(v)) : "Cadastro de viatura"} em andamento, salvo às <b>${hmin(hhmm(new Date(r.em)))}</b>.</span><button class="btn sm gold" data-cont="${esc(v ? v.id : "")}">Continuar</button></div>`; }).join("")}${cardPrevisto()}${cardFaltas()}${cardFuncoes()}<div class="row noprint mt">
       ${podeUI("editar_vtr") ? `<button class="btn" id="impCpe" title="Cole a relação enviada pelas unidades do CPE (WhatsApp) e adicione ao mapa">${ic("plus")} Importar VTRs (mensagem, foto ou arquivo)</button><button class="btn" id="eqUsa">${ic("users")} Equipes salvas</button>` : ""}
-      ${S.vtrs.length ? `<button class="btn" id="distSet">${ic("pin")} Distribuir setores</button>` : ""}
+      ${S.vtrs.length ? `<button class="btn" id="distSet">${ic("pin")} Distribuir equipes e setores</button>` : ""}
       <input id="fq" placeholder="Buscar VTR, nome, CI, setor..." value="${esc(f.q)}" style="flex:2;min-width:180px">
       <select id="fg" style="flex:1;min-width:140px"><option value="">Todos os comandos</option>${grupos.map(g => `<option value="${esc(g)}" ${g === f.grupo ? "selected" : ""}>${esc(N(g))}</option>`).join("")}</select>
       <select id="fst" style="flex:1;min-width:140px"><option value="">Todos os status</option>${Object.entries(CATS).map(([k, l]) => `<option value="${k}" ${f.st === k ? "selected" : ""}>${l}</option>`).join("")}<option value="sem" ${f.st === "sem" ? "selected" : ""}>Sem status</option><option value="alerta" ${f.st === "alerta" ? "selected" : ""}>Com alerta</option></select>
@@ -5156,6 +5160,7 @@ function abaVtr(el) {
   $("#lst", el).onclick = e => {
     const b = e.target.closest("[data-a]"); if (!b) return;
     const v = S.vtrs.find(x => x.id === b.dataset.id); if (!v) return;
+    if (b.dataset.a === "dest") return definirSetor(S.vtrs, v.id);
     if (b.dataset.a === "ficha") fichaVtr(v);
     if (b.dataset.a === "st") sheetStatus(S.srv, v, { viatura: v.id }, () => carregaServico(true));
     if (b.dataset.a === "ed") editarVtrStaff(v);
@@ -5266,7 +5271,7 @@ function substituirVtr(v) {
 /* ---- setores e cartões de cada viatura, definidos pelo comando ----
    Uma VTR pode ter: um ou mais setores oficiais (CICOM + setor), outros setores do serviço e um ou mais cartões-programa.
    Várias VTRs podem ocupar o mesmo setor. Cada cartão fica com uma só VTR. */
-function definirSetor(vs) {
+function definirSetor(vs, sel0) {
   const s = S.srv, cs = cartoesDe(s), area = areaServico(s);
   const outros = [...new Set([...(area ? ["ÁREA DA " + up(area.nome)] : []), ...(s.pontos || []).filter(p => p.tipo === "setor").map(p => up(p.nome)), ...(s.setores || [])])];
   const cicoms = Object.keys(SETORES_PMAM).sort((x, y) => parseInt(x) - parseInt(y));
@@ -5281,7 +5286,7 @@ function definirSetor(vs) {
   const COR = ["#2563eb", "#16a34a", "#d97706", "#9333ea", "#dc2626", "#0891b2", "#db2777", "#65a30d", "#7c3aed", "#ea580c", "#0d9488", "#4f46e5"];
   const cor = id => COR[Math.max(0, vs.findIndex(v => v.id === id)) % COR.length];
   const curto = v => limpaPrefixo(v.prefixo || "") || nomeVtr(v);
-  let sel = vs[0].id, aba = cs.length ? "eq" : "of", kSel = st[sel].k, pend = null;
+  let sel = vs.some(w => w.id === sel0) ? sel0 : vs[0].id, aba = cs.length ? "eq" : "of", kSel = st[sel].k, pend = null;
   const donos = (tipo, val) => [...vs.filter(w => st[w.id][tipo].has(val)), ...fora.filter(f => f[tipo].has(val)).map(f => f.v)];
   const etq = w => { const da = vs.some(x => x.id === w.id); return `<span class="dVt" style="${da ? `background:${cor(w.id)}` : ""}" title="${esc(nomeVtr(w))}${da ? "" : " (fora desta tela)"}">${esc(curto(w))}</span>`; };
   const tile = (tipo, val, tit, sub, extra = "") => { const d = donos(tipo, val), meu = st[sel][tipo].has(val), rep = tipo !== "ca" && d.length > 1;
@@ -5328,7 +5333,7 @@ function definirSetor(vs) {
     if (t.closest("[data-py]")) { st[sel][pend.tipo].add(pend.val); pend = null; return desenha(); }
     if (t.closest("#dTodos")) { const ss = Object.keys(SETORES_PMAM[kSel] || {}).map(n => nomeSetorOf(kSel, n)), e = st[sel].of, tudo = ss.every(x => e.has(x)); ss.forEach(x => tudo ? e.delete(x) : e.add(x)); pend = null; return desenha(); } });
   sh.addEventListener("change", ev => { if (ev.target.id === "dK") { kSel = ev.target.value; desenha(); } });
-  desenha();
+  desenha(); { const b = $(`[data-vs="${sel}"]`, sh); if (b && sel0) b.scrollIntoView({ block: "nearest", inline: "center" }); }
   $("#ok", sh).onclick = async () => {
     const fix = $("#fix", sh).checked; let n = 0;
     try {
@@ -5356,12 +5361,21 @@ function locVtr(v) {
   if (!v.lat || !v.pos_em) return { k: "sempos", txt: "Sem localização" };
   return minDesde(v.pos_em) > 10 ? { k: "sempos", txt: "Posição desatualizada (" + desde(v.pos_em) + ")" } : { k: "gps", txt: "Localização ativa (" + desde(v.pos_em) + ")" };
 }
+/* destino da VTR (equipes e setores) na própria linha: toque para distribuir */
+function chipDestino(v) {
+  const s = S.srv, eq = cartoesDaVtr(s, v).map(c => c.id), set = String(v.setor || "").split(/\s*,\s*/).filter(Boolean)
+    .filter(x => !cartoesDaVtr(s, v).some(c => (z => z && up(x) === nomeSetorOf(z.cicom, z.setor))(setorOfCart(c)) || up(c.local) === up(x)))
+    .map(x => up(x).replace(/^(\d+ª) CICOM S/, "$1 S"));
+  const itens = [...(eq.length ? ["Equipe " + eq.join(", ")] : []), ...set.map(N)], pode = S.srv.estado !== "encerrado" && !S.sim && podeUI("editar_vtr");
+  if (!itens.length && !pode) return "";
+  return `<span class="vDest${itens.length ? "" : " vazio"}${pode ? "" : " ro"}" ${pode ? `data-a="dest" data-id="${esc(v.id)}" role="button" tabindex="0" title="Definir equipes e setores"` : ""}>${ic("pin", 12)}<span>${itens.length ? esc(itens.join(" · ")) : "Definir setor"}</span>${pode ? ic("edit", 11) : ""}</span>`;
+}
 function linhaVtr(v) {
   const s = S.srv, ci = codInfo(s, v.status), c = cmtDe(v), lc = locVtr(v), fz = fiscDe(v), al = alertasVtr(v, S.vtrs), cc = cartaoDaVtr(s, v);
   const cor = { dentro: COR_CONF.dentro, fora: COR_CONF.fora, sempos: COR_CONF.sempos, semponto: COR_CONF.sempos, semvtr: COR_CONF.sempos, gps: "var(--acc)" }[lc.k] || COR_CONF.sempos;
   return `<button type="button" class="vrow ${v.status ? ci.t : ""}" data-a="ficha" data-id="${esc(v.id)}">
     <span class="vr-pf"><b>${esc(nomeVtr(v))}</b><span class="tiny">${esc(N(v.opm || ""))}</span></span>
-    <span class="vr-cmt">${c ? idPM(c.posto, c.nome, "", { fmt: "html" }) : `<span class="tiny">Sem Cmt</span>`}<span class="tiny">${n2((v.integrantes || []).length)} PM${cc ? " • " + esc(cc.nome) : v.setor ? " • " + esc(N(v.setor)) : ""}</span></span>
+    <span class="vr-cmt">${c ? idPM(c.posto, c.nome, "", { fmt: "html" }) : `<span class="tiny">Sem Cmt</span>`}<span class="tiny">${n2((v.integrantes || []).length)} PM</span>${chipDestino(v)}</span>
     <span class="vr-loc"><span class="dot" style="color:${cor}"></span><span class="tiny">${esc(lc.txt)}</span></span>
     <span class="vr-st"><span class="bd ${v.status ? ci.t : "neu"}">${esc(v.status || "Sem status")}</span>${al.length ? ` <span title="${esc(al.map(a => a[1]).join("; "))}" style="color:var(--${al.some(a => a[0] === "bad") ? "bad" : "warn"})">${ic("alert", 14)}</span>` : ""}</span>
     <span class="vr-fz ${fz.length ? "ok" : ""}" title="Fiscalizações">${ic("check", 14)} ${fz.length ? `${fz.length}× <span class="tiny">${hmin(hhmm(fz[fz.length - 1].dados.em))}</span>` : `<span class="tiny">Não fiscalizada</span>`}</span>
