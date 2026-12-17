@@ -3375,7 +3375,7 @@ function apiSupabase(url, key) {
     async listEventos(sid) { const o = []; /* todos os registros do serviço, em páginas de 1000 */
       for (let i = 0; i < 20; i++) { const l = chk(await sb.from("eventos").select("*").eq("servico_id", sid).order("em", { ascending: false }).range(i * 1000, i * 1000 + 999)); o.push(...l); if (l.length < 1000) break; }
       return o; },
-    async setStatus({ viatura, token, codigo, obs }) { return chk(await sb.rpc("set_status", { p_viatura: viatura || null, p_token: token || null, p_codigo: codigo, p_obs: obs || "" })); },
+    async setStatus({ viatura, token, codigo, obs }) { if (!String(codigo || "").trim()) throw new Error("Escolha o status."); return chk(await sb.rpc("set_status", { p_viatura: viatura || null, p_token: token || null, p_codigo: codigo, p_obs: obs || "" })); },
     async staffLookup(mat) { return chk(await sb.from("policiais").select("*").eq("matricula", digits(mat) || mat).maybeSingle()); },
     async pubServico(c) { return chk(await sb.rpc("pub_servico", { p_codigo: c })); },
     async pubLookup(c, m) { return chk(await sb.rpc("pub_lookup", { p_codigo: c, p_matricula: m })); },
@@ -3574,6 +3574,7 @@ function apiDemo() {
     async delViatura(id) { const d = D(); { const x = d.viaturas.find(v => v.id === id); if (x && x.cede_de) { const o = d.viaturas.find(v => v.id === x.cede_de); if (o && o.cedida_para === x.servico_id) o.cedida_para = null; } } d.viaturas = d.viaturas.filter(v => v.id !== id); d.eventos = d.eventos.filter(e => e.viatura_id !== id); save(d); },
     async listEventos(sid) { return D().eventos.filter(e => e.servico_id === sid).sort((a, b) => b.em.localeCompare(a.em)); },
     async setStatus({ viatura, token, codigo, obs }) {
+      if (!String(codigo || "").trim()) err("Escolha o status.");
       const d = D(); const staff = !!d.sess && viatura;
       const v = d.viaturas.find(x => staff ? x.id === viatura : x.token === token); if (!v) err("Viatura não encontrada.");
       const s = d.servicos.find(x => x.id === v.servico_id); if (s.estado === "encerrado") err("Serviço encerrado.");
