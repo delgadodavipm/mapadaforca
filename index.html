@@ -8057,16 +8057,27 @@ function parseCpe(txt) {
   });
   res.fora = fora; return res;
 }
+/* grande comando > unidades, para a importação de mapa externo (subordinação conferida em BG/BI 2026; ver AREA_COMANDO) */
+const IMP_CMD = {
+  CPM: { nome: "CPM – Comando de Policiamento Metropolitano", un: ["FORÇA TÁTICA", "BPTRAN", "POLITUR", "CPM (SEDE)", "CPA NORTE", "CPA SUL", "CPA CENTRO-SUL", "CPA LESTE", "CPA OESTE", "CPA CENTRO-OESTE"], comando: u => COMANDOS.includes(up(u)) ? up(u) : "CPM (SEDE)" },
+  CPE: { nome: "CPE – Comando de Policiamento Especializado", un: UNID_CPE.filter(u => u !== "BPAmb"), sigla: true, comando: () => "CPE" },
+  CPAMB: { nome: "CPAmb – Comando de Policiamento Ambiental", un: ["BPAmb"], sigla: true, comando: () => "BPAMB (AMBIENTAL)" },
+  CPI: { nome: "CPI – Comando de Policiamento do Interior", un: ["CPI"], sigla: true, comando: () => "CPI" },
+  DCT: { nome: "DCT – Diretoria de Capacitação e Treinamento", un: ["APM", "CFAP"], sigla: true, comando: () => "DCT (APM/CFAP)" },
+  OUTRAS: { nome: "Outras unidades", un: ["UADM", "HPM"], sigla: true, comando: u => COMANDOS.includes(up(u)) ? up(u) : "OUTRO" },
+};
 function importaCpe() {
   const sh = openModal(`<div class="sh"><h2>Importar VTRs (mensagem, foto ou arquivo)</h2><button class="ib" data-x>${ic("x")}</button></div>
     <p class="tiny" style="margin-top:0">Cole o mapa da força recebido (Força Tática, CPE ou outra unidade) e confira antes de adicionar. A unidade de cada VTR é reconhecida pelo texto (ROCAM, BOPE, Choque, MARTE, GRAER, CIPCães, Força Tática); preencha a unidade abaixo só para as VTRs que ficarem sem unidade.</p>
-    <div class="grid"><div><label class="f">Grande comando</label><select id="icC"><option value="CPE">CPE – Comando de Policiamento Especializado</option><option value="BPAMB (AMBIENTAL)">CPAmb – Comando de Policiamento Ambiental</option>${COMANDOS.filter(c => !["CPE", "BPAMB (AMBIENTAL)", "OUTRO"].includes(c)).map(c => `<option value="${c}">${N(c)}</option>`).join("")}</select></div>
-    <div><label class="f">Unidade (para VTRs sem unidade no texto)</label><input id="icU" class="up" list="dlCpe" placeholder="Ex.: ROCAM"><datalist id="dlCpe">${UNID_CPE.map(u => `<option value="${u}">`).join("")}</datalist></div>
+    <div class="grid"><div><label class="f">Grande comando</label><select id="icC">${Object.entries(IMP_CMD).map(([k, o]) => `<option value="${esc(k)}">${esc(o.nome)}</option>`).join("")}</select></div>
+    <div><label class="f">Unidade (para VTRs sem unidade no texto)</label><select id="icU"></select></div>
     <div class="row"><label class="btn sm" style="cursor:pointer">${ic("camera")} Foto ou arquivo (escala, OS, relação)<input type="file" id="icF" accept="image/*,application/pdf,.txt" multiple hidden></label><span class="tiny sp" id="icFs">A leitura é feita no próprio aparelho; o documento não é enviado a terceiros.</span></div>
     <div><label class="f">Texto recebido</label><textarea id="icT" rows="9" placeholder="VTR 4016 – ROCAM COMANDO&#10;1º SGT QPPM COSTA 16000 (92) 99123-4567&#10;SD QPPM LIMA 26000 (92) 99123-0000"></textarea></div></div>
     <div id="icP" class="mt"></div>
     <div class="row mt2"><button class="btn gold sp" id="icOk" disabled>${ic("check")} Adicionar ao mapa</button></div>`);
   let lista = [];
+  const unidades = () => { const o = IMP_CMD[$("#icC", sh).value]; $("#icU", sh).innerHTML = `<option value="">— reconhecer pelo texto —</option>` + o.un.map(u => `<option value="${esc(up(u))}">${esc(o.sigla ? u : N(u))}</option>`).join(""); if (o.un.length === 1) $("#icU", sh).value = up(o.un[0]); };
+  unidades(); $("#icC", sh).onchange = unidades;
   const prev = () => {
     lista = parseCpe($("#icT", sh).value);
     const P = $("#icP", sh);
@@ -8090,10 +8101,10 @@ function importaCpe() {
     const u = up($("#icU", sh).value.trim()); if (!u && lista.some(v => !v.unidade)) return toast("Informe a unidade das VTRs sem unidade reconhecida.", "err");
     const dup = lista.filter(v => S.vtrs.some(x => limpaPrefixo(x.prefixo) === limpaPrefixo(v.prefixo)));
     if (dup.length && !(await confirmaDentro(sh, `Já existe no mapa: ${dup.map(v => "VTR " + v.prefixo).join(", ")}. Adicionar mesmo assim?`))) return;
-    const com = $("#icC", sh).value;
+    const gc = IMP_CMD[$("#icC", sh).value];
     try {
       for (const v of lista) { const opm = v.unidade || u;
-        await S.api.saveViatura({ servico_id: S.srv.id, tipo: "VTR", prefixo: v.prefixo, opm, comando: (v.unidade && sugereComando(opm)) || com, missao: v.missao, integrantes: v.integrantes.map(({ _amb, _sem, ...i }) => i) }); }
+        await S.api.saveViatura({ servico_id: S.srv.id, tipo: "VTR", prefixo: v.prefixo, opm, comando: sugereComando(opm) || gc.comando(opm), missao: v.missao, integrantes: v.integrantes.map(({ _amb, _sem, ...i }) => i) }); }
       closeModal(); toast(`${lista.length} VTR(s) adicionada(s) ao mapa.`, "ok"); carregaServico(true);
     } catch (x) { toast(errMsg(x), "err"); }
   };
