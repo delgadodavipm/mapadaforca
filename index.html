@@ -2609,11 +2609,20 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .sedeIc.sup span{background:#b45309;font-size:12px;padding:5px 8px;z-index:2}
 #simBar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:8px;padding:8px 12px;background:#7c2d12;color:#fff;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.25)}#simBar .btn{color:#fff;border-color:rgba(255,255,255,.5);background:transparent}#simBar .btn.gold{background:#f59e0b;color:#111;border-color:#f59e0b}
 .chip.on{background:var(--acc,#1d4f91);border-color:var(--acc,#1d4f91);color:#fff}
-.chip.ocp:not(.on){border-color:#d97706;background:color-mix(in srgb,#f59e0b 14%,transparent)}
-.chip.on.rep{background:#b45309;border-color:#b45309}
-.chip .ocb{font-size:11px;font-weight:700;color:#b45309;margin-left:4px}.chip.on .ocb{color:#fff}
-.dsRes{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:13px;line-height:1.45}
-.dsRes .rp{color:#b45309;font-weight:700}
+.dVs{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x proximity}
+.dVb{flex:0 0 auto;min-width:96px;max-width:190px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--tx);text-align:left;cursor:pointer;scroll-snap-align:start}
+.dVb b{font-size:15px;display:flex;align-items:center;gap:6px}.dVb b::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--vc)}
+.dVb small{font-size:11.5px;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+.dVb.on{border-color:var(--vc);box-shadow:0 0 0 3px color-mix(in srgb,var(--vc) 22%,transparent)}
+.dStat{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 8px}.dAb{margin-bottom:8px}
+.dGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+.dTile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:78px;padding:8px 9px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--tx);text-align:left;cursor:pointer;transition:border-color .12s,box-shadow .12s}
+.dTile:hover{border-color:var(--line2)}.dTile.ocu{background:var(--card2)}
+.dTile.on{border-color:var(--vc);box-shadow:0 0 0 3px color-mix(in srgb,var(--vc) 25%,transparent);background:color-mix(in srgb,var(--vc) 8%,var(--card))}
+.dTile.rep{border-style:dashed}.dTt{font-size:14px;line-height:1.2}.dLt{font-size:22px;line-height:1}
+.dSb{font-size:11.5px;color:var(--tx3);line-height:1.25;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.dDn{margin-top:auto;display:flex;gap:4px;flex-wrap:wrap}.dVt{font:700 11px/1 system-ui;color:#fff;background:#64748b;padding:3px 6px;border-radius:6px}.dLv{font-size:11px;color:var(--tx3)}
+@media(max-width:560px){.dGrid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}}
 label.chip{cursor:pointer;user-select:none}
 .chip{border:1px solid var(--line);background:var(--card);border-radius:4px;padding:5px 10px;font-size:13px;font-weight:500}
 /* avisos */
@@ -5268,54 +5277,58 @@ function definirSetor(vs) {
   /* quem já ocupa cada setor/cartão: VTRs desta tela (estado atual) + as demais VTRs do serviço (salvo) */
   const fora = S.vtrs.filter(w => !vs.some(v => v.id === w.id)).map(w => { const p = String(w.setor || "").split(/\s*,\s*/).map(up).filter(Boolean);
     return { v: w, of: new Set(setoresOficiais(w.setor).map(x => nomeSetorOf(x.cicom, x.setor))), ou: new Set(p.filter(x => !/ª CICOM S\d/.test(x) && !cs.some(c => up(c.local) === x))), ca: new Set(cartoesDaVtr(s, w).map(c => c.id)) }; });
-  const quem = (tipo, val, exceto) => [...vs.filter(w => w.id !== exceto && st[w.id][tipo].has(val)), ...fora.filter(f => f.v.id !== exceto && f[tipo].has(val)).map(f => f.v)];
-  const marca = (tipo, val, eu) => { const q = quem(tipo, val, eu); return q.length ? { cls: " ocp" + (st[eu][tipo].has(val) ? " rep" : ""), b: `<span class="ocb">${ic("alert", 11)} ${esc(q.map(nomeVtr).join(", "))}</span>`, q } : { cls: "", b: "", q }; };
-  const corpo = v => { const e = st[v.id], ss = Object.keys(SETORES_PMAM[e.k] || {}).sort((x, y) => x - y);
-    return `${cs.length ? `<div class="f" style="margin-top:6px">Cartões-programa</div><div class="chips">${cs.map(c => { const m = marca("ca", c.id, v.id);
-        return `<label class="chip ${e.ca.has(c.id) ? "on" : ""}${m.cls}"><input type="checkbox" hidden data-ca="${esc(c.id)}" ${e.ca.has(c.id) ? "checked" : ""}>${esc(c.id)} – ${esc(c.nome)}${(z => z ? ` <span class="tiny">(${esc(z.cicom.replace(" CICOM", ""))} S${z.setor})</span>` : "")(setorOfCart(c))}${m.b}</label>`; }).join("")}</div>` : ""}
-      <div class="row" style="gap:6px;margin-top:8px;align-items:center"><span class="f" style="margin:0">Setores oficiais da</span><select data-k style="flex:0 1 150px;min-height:34px">${cicoms.map(k => `<option ${k === e.k ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
-        <button type="button" class="chip" data-tudo>${ic("check", 13)} Todos</button></div>
-      <div class="chips">${ss.map(n => { const nm = nomeSetorOf(e.k, n), ids = cs.filter(c => (z => z && z.cicom === e.k && String(z.setor) === n)(setorOfCart(c))).map(c => c.id); const m = marca("of", nm, v.id); return `<label class="chip ${e.of.has(nm) ? "on" : ""}${m.cls}" title=""${ids.length ? "Cartões neste setor: " + esc(ids.join(", ")) : "Sem cartão neste setor"}"><input type="checkbox" hidden data-of="${esc(nm)}" ${e.of.has(nm) ? "checked" : ""}>S${n}${ids.length ? ` <span class="tiny">· ${esc(ids.join(","))}</span>` : ""}${m.b}</label>`; }).join("")}</div>
-      ${[...e.of].filter(x => !x.startsWith(e.k + " ")).length ? `<div class="tiny">Também: ${[...e.of].filter(x => !x.startsWith(e.k + " ")).map(esc).join(", ")}</div>` : ""}
-      ${outros.length ? `<div class="f" style="margin-top:8px">Outros setores do serviço</div><div class="chips">${outros.map(o => { const m = marca("ou", o, v.id); return `<label class="chip ${e.ou.has(o) ? "on" : ""}${m.cls}"><input type="checkbox" hidden data-ou="${esc(o)}" ${e.ou.has(o) ? "checked" : ""}>${esc(N(o))}${m.b}</label>`; }).join("")}</div>` : ""}`; };
-  const bloco = v => `<div class="card" data-v="${esc(v.id)}" style="padding:10px;margin:0"><div class="row" style="gap:8px"><b>${esc(nomeVtr(v))}</b><span class="tiny sp">${esc(N(v.opm || ""))}</span><span class="tiny" data-res></span></div><div data-corpo>${corpo(v)}</div></div>`;
-  const sh = openModal(`<div class="sh"><h2>${vs.length === 1 ? "Setores da " + esc(nomeVtr(vs[0])) : "Distribuir setores"}</h2><button class="ib" data-x>${ic("x")}</button></div>
-    <p class="tiny" style="margin-top:0">Marque um ou mais setores e cartões-programa. Ao lado de cada setor aparecem os cartões que ficam nele. Várias VTRs podem ocupar o mesmo setor, mas o sistema pergunta antes de repetir; cada cartão fica com uma VTR. Setores: mapa de 2015 (SEPLANCTI/SSP-AM), limite aproximado.</p>
-    <div class="dsRes" id="dsRes"></div>
-    <div class="grid" style="gap:8px">${vs.map(bloco).join("")}</div>
+  /* quadro de distribuição: escolha a VTR e toque nas equipes (cartões-programa) e setores. Uma VTR pode ter várias equipes e setores. */
+  const COR = ["#2563eb", "#16a34a", "#d97706", "#9333ea", "#dc2626", "#0891b2", "#db2777", "#65a30d", "#7c3aed", "#ea580c", "#0d9488", "#4f46e5"];
+  const cor = id => COR[Math.max(0, vs.findIndex(v => v.id === id)) % COR.length];
+  const curto = v => limpaPrefixo(v.prefixo || "") || nomeVtr(v);
+  let sel = vs[0].id, aba = cs.length ? "eq" : "of", kSel = st[sel].k, pend = null;
+  const donos = (tipo, val) => [...vs.filter(w => st[w.id][tipo].has(val)), ...fora.filter(f => f[tipo].has(val)).map(f => f.v)];
+  const etq = w => { const da = vs.some(x => x.id === w.id); return `<span class="dVt" style="${da ? `background:${cor(w.id)}` : ""}" title="${esc(nomeVtr(w))}${da ? "" : " (fora desta tela)"}">${esc(curto(w))}</span>`; };
+  const tile = (tipo, val, tit, sub, extra = "") => { const d = donos(tipo, val), meu = st[sel][tipo].has(val), rep = tipo !== "ca" && d.length > 1;
+    return `<button type="button" class="dTile${meu ? " on" : ""}${d.length ? " ocu" : ""}${rep ? " rep" : ""}" data-t="${tipo}" data-val="${esc(val)}" style="${meu ? `--vc:${cor(sel)}` : ""}">
+      <span class="dTt">${tit}</span>${sub ? `<span class="dSb">${sub}</span>` : ""}${extra}<span class="dDn">${d.length ? d.map(etq).join("") : `<span class="dLv">livre</span>`}</span></button>`; };
+  const conteudo = () => {
+    if (aba === "eq") return `<div class="dGrid">${cs.map(c => { const z = setorOfCart(c); return tile("ca", c.id, `<b class="dLt">${esc(c.id)}</b>`, esc(c.nome && c.nome !== "Equipe " + c.id ? c.nome : (c.local ? N(c.local) : "")), z ? `<span class="dSb">${esc(z.cicom.replace(" CICOM", ""))} S${z.setor}</span>` : ""); }).join("")}</div>`;
+    if (aba === "of") { const ss = Object.keys(SETORES_PMAM[kSel] || {}).sort((x, y) => x - y);
+      return `<div class="row" style="gap:6px;margin-bottom:8px"><select id="dK" style="flex:1;max-width:220px">${cicoms.map(k => `<option ${k === kSel ? "selected" : ""}>${esc(k)}</option>`).join("")}</select><button type="button" class="btn sm" id="dTodos">${ic("check", 13)} Todos desta CICOM</button></div>
+        <div class="dGrid">${ss.map(n => { const nm = nomeSetorOf(kSel, n), ids = cs.filter(c => (z => z && z.cicom === kSel && String(z.setor) === n)(setorOfCart(c))).map(c => c.id); const via = ids.map(id => { const w = [...vs, ...fora.map(f => f.v)].find(w => (st[w.id] || fora.find(f => f.v.id === w.id)).ca.has(id)); return w ? `Eq ${esc(id)}: ${esc(curto(w))}` : ""; }).filter(Boolean);
+          return tile("of", nm, `<b>S${n}</b>`, ids.length ? "Equipe " + esc(ids.join(", ")) : "", via.length ? `<span class="dSb" style="color:var(--acc)">${via.join(" · ")}</span>` : ""); }).join("")}</div>`; }
+    return `<div class="dGrid">${outros.map(o => tile("ou", o, esc(N(o)), "")).join("")}</div>`; };
+  const resumoVtr = w => { const e = st[w.id]; return [...e.ca].map(x => "Eq " + x).concat([...e.of].map(x => x.replace(/^(\d+)ª CICOM S/, "$1ª S")), [...e.ou].map(N)); };
+  const desenha = () => {
+    const todos = [...vs.map(w => ({ v: w, ...st[w.id] })), ...fora], cOc = cs.filter(c => todos.some(t => t.ca.has(c.id))).length, sem = vs.filter(w => !resumoVtr(w).length);
+    const cont = {}; for (const t of todos) for (const x of new Set([...t.of, ...t.ou])) (cont[x] = cont[x] || []).push(t.v);
+    const rep = Object.entries(cont).filter(([, l]) => l.length > 1);
+    $("#dVs", sh).innerHTML = vs.map(w => { const r = resumoVtr(w); return `<button type="button" class="dVb${w.id === sel ? " on" : ""}" data-vs="${esc(w.id)}" style="--vc:${cor(w.id)}"><b>${esc(curto(w))}</b><small>${r.length ? esc(r.join(" · ")) : "sem destino"}</small></button>`; }).join("");
+    $("#dAb", sh).innerHTML = [cs.length && ["eq", `Equipes ${cOc}/${cs.length}`], ["of", "Setores oficiais"], outros.length && ["ou", "Outros"]].filter(Boolean).map(([k, l]) => `<button type="button" data-ab="${k}" class="${aba === k ? "on" : ""}">${l}</button>`).join("");
+    $("#dC", sh).innerHTML = conteudo();
+    $("#dSt", sh).innerHTML = `${cs.length ? `<span class="bd ${cOc === cs.length ? "ok" : "warn"}">Equipes ${cOc}/${cs.length}</span>` : ""}<span class="bd ${sem.length ? "warn" : "ok"}">${sem.length ? sem.length + " VTR sem destino" : "Todas as VTRs com destino"}</span>${rep.length ? `<span class="bd warn" title="${esc(rep.map(([k, l]) => N(k) + ": " + l.map(nomeVtr).join(", ")).join("; "))}">${rep.length} setor(es) repetido(s)</span>` : ""}`;
+    $("#dAsk", sh).innerHTML = pend ? `<div class="alert warn" style="align-items:center;gap:8px;flex-wrap:wrap">${ic("alert", 15)}<span class="sp">${esc(N(pend.val))} já está com <b>${esc(pend.q.map(nomeVtr).join(", "))}</b>. Repetir para a <b>${esc(nomeVtr(vs.find(w => w.id === sel)))}</b>?</span><button type="button" class="btn sm" data-pn>Não</button><button type="button" class="btn sm gold" data-py>Repetir</button></div>` : "";
+  };
+  const alterna = (tipo, val) => { const e = st[sel][tipo];
+    if (e.has(val)) { e.delete(val); pend = null; return desenha(); }
+    const q = donos(tipo, val).filter(w => w.id !== sel);
+    if (tipo === "ca") { for (const w of vs) st[w.id].ca.delete(val); for (const f of fora) f.ca.delete(val); e.add(val); if (q.length) toast(`Equipe ${val} passou para a ${nomeVtr(vs.find(w => w.id === sel))}.`, "ok"); pend = null; return desenha(); }
+    if (q.length) { pend = { tipo, val, q }; return desenha(); }
+    e.add(val); pend = null; desenha(); };
+  const sh = openModal(`<div class="sh"><h2>${vs.length === 1 ? "Destino da " + esc(nomeVtr(vs[0])) : "Distribuir equipes e setores"}</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <p class="tiny" style="margin-top:0">${vs.length > 1 ? "1. Toque na VTR. 2. Toque nas equipes e setores dela (toque de novo para tirar). " : "Toque nas equipes e setores desta VTR (toque de novo para tirar). "}Uma VTR pode ficar com várias equipes e setores; cada equipe fica com uma VTR só.</p>
+    ${vs.length > 1 ? `<div class="dVs" id="dVs"></div>` : `<div id="dVs" hidden></div>`}
+    <div class="dStat" id="dSt"></div>
+    <div class="seg dAb" id="dAb"></div>
+    <div id="dAsk"></div>
+    <div id="dC" class="dCont"></div>
     <label class="chk mt"><input type="checkbox" id="fix" checked> Fixar: a guarnição não pode trocar o setor</label>
     <div class="row mt"><span class="sp"></span><button class="btn" data-x>Cancelar</button><button class="btn gold" id="ok">${ic("check")} Salvar</button></div>`);
-  const resumo = v => { const e = st[v.id], n = e.of.size + e.ou.size + e.ca.size; $(`[data-v="${v.id}"] [data-res]`, sh).textContent = n ? `${e.ca.size ? e.ca.size + " cartão(ões) · " : ""}${e.of.size + e.ou.size} setor(es)` : "sem setor"; };
-  const redesenha = () => { for (const w of vs) { $(`[data-v="${w.id}"] [data-corpo]`, sh).innerHTML = corpo(w); resumo(w); } geral(); };
-  const geral = () => { const todos = [...vs.map(w => ({ v: w, ...st[w.id] })), ...fora], cont = {};
-    for (const t of todos) for (const x of new Set([...t.of, ...t.ou])) (cont[x] = cont[x] || []).push(t.v);
-    const rep = Object.entries(cont).filter(([, l]) => l.length > 1), cOc = cs.filter(c => todos.some(t => t.ca.has(c.id))).length,
-      semSet = todos.filter(t => !t.of.size && !t.ou.size && !t.ca.size).map(t => t.v);
-    $("#dsRes", sh).innerHTML = `<b>Situação da distribuição</b> · ${Object.keys(cont).length} setor(es) com VTR${cs.length ? ` · cartões: ${cOc} de ${cs.length} com VTR${cOc < cs.length ? ` (livres: ${esc(cs.filter(c => !todos.some(t => t.ca.has(c.id))).map(c => c.id).join(", "))})` : ""}` : ""}
-      ${rep.length ? `<div class="rp">${ic("alert", 13)} Repetidos: ${rep.map(([k, l]) => `${esc(N(k))} (${esc(l.map(nomeVtr).join(", "))})`).join("; ")}</div>` : `<div style="color:var(--ok)">${ic("check", 13)} Nenhum setor repetido.</div>`}
-      ${semSet.length ? `<div class="tiny">Sem setor: ${esc(semSet.map(nomeVtr).join(", "))}</div>` : ""}
-      <div class="tiny">Em laranja: já está com outra VTR (o nome aparece ao lado).</div>`; };
-  const liga = v => { const box = $(`[data-v="${v.id}"]`, sh), e = st[v.id]; resumo(v);
-    box.onchange = ev => { const t = ev.target;
-      if (t.matches("[data-k]")) { e.k = t.value; $("[data-corpo]", box).innerHTML = corpo(v); return; }
-      const [set, val] = t.dataset.ca ? [e.ca, t.dataset.ca] : t.dataset.of ? [e.of, t.dataset.of] : t.dataset.ou ? [e.ou, t.dataset.ou] : [];
-      if (!set) return;
-      const tipo = t.dataset.ca ? "ca" : t.dataset.of ? "of" : "ou", q = t.checked ? quem(tipo, val, v.id) : [];
-      if (q.length) { t.checked = false; const nomes = q.map(nomeVtr).join(", "), rot = tipo === "ca" ? "O cartão-programa " + val : "O setor " + N(val);
-        $$(".dsAsk", sh).forEach(x => x.remove());
-        const ask = document.createElement("div"); ask.className = "alert warn mt dsAsk"; ask.style.flexDirection = "column";
-        ask.innerHTML = `<div>${ic("alert", 14)} ${esc(rot)} já está com a <b>${esc(nomes)}</b>. ${tipo === "ca" ? `Cada cartão fica com uma VTR só: passar para a <b>${esc(nomeVtr(v))}</b>?` : `Repetir também para a <b>${esc(nomeVtr(v))}</b>?`}</div>
-          <div class="row" style="width:100%;gap:6px"><button type="button" class="btn sm sp" data-n>Não</button><button type="button" class="btn sm sp gold" data-y>${tipo === "ca" ? "Passar o cartão" : "Repetir"}</button></div>`;
-        t.closest(".chips").after(ask); ask.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        new Promise(res => { $("[data-n]", ask).onclick = () => { ask.remove(); res(false); }; $("[data-y]", ask).onclick = () => { ask.remove(); res(true); }; }).then(ok => {
-          if (!ok) return; set.add(val);
-          if (tipo === "ca") { for (const w of vs) if (w.id !== v.id) st[w.id].ca.delete(val); for (const f of fora) f.ca.delete(val); }
-          redesenha(); });
-        return; }
-      if (t.checked) set.add(val); else set.delete(val); redesenha(); };
-    box.onclick = ev => { if (!ev.target.closest("[data-tudo]")) return; const ss = Object.keys(SETORES_PMAM[e.k] || {}), todos = ss.every(n => e.of.has(nomeSetorOf(e.k, n)));
-      for (const n of ss) todos ? e.of.delete(nomeSetorOf(e.k, n)) : e.of.add(nomeSetorOf(e.k, n)); redesenha(); }; };
-  vs.forEach(liga); geral();
+  sh.addEventListener("click", ev => { const t = ev.target;
+    const vb = t.closest("[data-vs]"); if (vb) { sel = vb.dataset.vs; kSel = st[sel].k; pend = null; return desenha(); }
+    const ab = t.closest("[data-ab]"); if (ab) { aba = ab.dataset.ab; pend = null; return desenha(); }
+    const tl = t.closest(".dTile"); if (tl) return alterna(tl.dataset.t, tl.dataset.val);
+    if (t.closest("[data-pn]")) { pend = null; return desenha(); }
+    if (t.closest("[data-py]")) { st[sel][pend.tipo].add(pend.val); pend = null; return desenha(); }
+    if (t.closest("#dTodos")) { const ss = Object.keys(SETORES_PMAM[kSel] || {}).map(n => nomeSetorOf(kSel, n)), e = st[sel].of, tudo = ss.every(x => e.has(x)); ss.forEach(x => tudo ? e.delete(x) : e.add(x)); pend = null; return desenha(); } });
+  sh.addEventListener("change", ev => { if (ev.target.id === "dK") { kSel = ev.target.value; desenha(); } });
+  desenha();
   $("#ok", sh).onclick = async () => {
     const fix = $("#fix", sh).checked; let n = 0;
     try {
