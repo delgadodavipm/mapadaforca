@@ -2978,7 +2978,7 @@ function textoRegistro(s, v, atv, local) {
 }
 /* funções da guarnição que o comando libera por serviço (extras.mods); sem configuração, todas liberadas.
    Cadastro da VTR (mapa da força) e produtividade ficam sempre disponíveis. */
-const MODS_GU = [["status", "Status / destino pela guarnição"], ["gps", "Localização (GPS) para o comando"], ["cartoes", "Cartões-programa e avisos de horário"], ["mapa", "Mapa da área do serviço"], ["registro", "Registro fotográfico com texto pronto"], ["autofill", "Preenchimento automático (nome e posto pela CI)"]];
+const MODS_GU = [["status", "Status / destino pela guarnição"], ["status_aprova", "Mudança de status só com autorização do comando (a guarnição solicita)"], ["gps", "Localização (GPS) para o comando"], ["cartoes", "Cartões-programa e avisos de horário"], ["mapa", "Mapa da área do serviço"], ["registro", "Registro fotográfico com texto pronto"], ["autofill", "Preenchimento automático (nome e posto pela CI)"]];
 function modOn(srv, k) { const m = srv && srv.extras && srv.extras.mods; return !(m && m[k] === false); }
 function telaModsGu() {
   const s = S.srv, m = { ...((s.extras || {}).mods || {}) };
@@ -3366,6 +3366,7 @@ function apiSupabase(url, key) {
     async buscaNome(c, q) { return chk(await sb.rpc("pub_busca_nome", { p_codigo: c || "", p_q: q })); },
     async pubSubmit(c, d) { return chk(await sb.rpc("pub_submit", { p_codigo: c, p_dados: { ...normVtr(d), _hp: d._hp || "", _lat: d._lat ?? "", _lng: d._lng ?? "" } })); },
     async pubGet(t) { return chk(await sb.rpc("pub_get", { p_token: t })); },
+    async decideStatus(id, aprova) { return chk(await sb.rpc("decide_status", { p_viatura: id, p_aprova: !!aprova })); },
     async ativaLink(t) { return chk(await sb.rpc("pub_ativa_link", { p_link: t })); },
     async aprovaVtr(id, ok) { return chk(await sb.rpc("aprova_vtr", { p_id: id, p_ok: ok })); },
     async liberaOficial(sid, ci, f, p) { return chk(await sb.rpc("libera_oficial", { p_sid: sid, p_ci: ci, p_funcao: f, p_perms: p || {} })); },
@@ -3560,9 +3561,15 @@ function apiDemo() {
       const d = D(); const staff = !!d.sess && viatura;
       const v = d.viaturas.find(x => staff ? x.id === viatura : x.token === token); if (!v) err("Viatura não encontrada.");
       const s = d.servicos.find(x => x.id === v.servico_id); if (s.estado === "encerrado") err("Serviço encerrado.");
-      v.status = codigo; v.status_obs = obs || ""; v.status_em = now();
+      if (!staff && modOn(s, "status_aprova")) { v.status_pedido = codigo; v.status_pedido_obs = obs || ""; v.status_pedido_em = now(); save(d); return { ok: true, pendente: true }; }
+      v.status = codigo; v.status_obs = obs || ""; v.status_em = now(); v.status_pedido = null;
       d.eventos.push({ id: evId(), servico_id: s.id, viatura_id: v.id, codigo, obs: obs || "", autor: staff ? "COMANDO" : "GU " + v.prefixo, em: now() });
       save(d); return { ok: true };
+    },
+    async decideStatus(id, aprova) {
+      const d = D(), v = d.viaturas.find(x => x.id === id); if (!v || !v.status_pedido) err("Não há solicitação pendente para esta viatura.");
+      if (aprova) { v.status = v.status_pedido; v.status_obs = v.status_pedido_obs || ""; v.status_em = now(); d.eventos.push({ id: evId(), servico_id: v.servico_id, viatura_id: v.id, codigo: v.status, obs: v.status_obs, autor: "GU " + v.prefixo + " (autorizado: COMANDO)", em: now() }); }
+      v.status_pedido = null; v.status_pedido_obs = null; v.status_pedido_em = null; save(d); return { ok: true };
     },
     async staffLookup(m) { if (window.__achaPM) return window.__achaPM(digits(m)); return D().policiais.find(p => p.matricula === digits(m)) || null; },
     async pubServico(c) { const s = D().servicos.find(x => x.codigo === up(c)); if (!s || s.estado === "encerrado") err("Código inválido ou serviço encerrado."); return srvPub(s); },
@@ -4198,7 +4205,8 @@ async function telaMinhaVtr(app, link) {
       <div class="tiny mt">${(v.integrantes || []).map(i => iPM(i, { fmt: "html" }) + (i.cmt ? " ★" : "")).join("<br>")}</div></div>
     <div class="card${modOn(s, "status") ? "" : " hide"}"><h3>${ic("radio")} Status / destino atual</h3>
       <button class="stbtn ${ci.t}" id="stAt"><span class="cd">${esc(v.status || "—")}</span><span class="ob">${esc(v.status_obs || ci.d || "Toque para informar")}</span><span class="tiny">${v.status_em ? hhmm(v.status_em) : ""}</span></button>
-      <p class="tiny">Atualize sempre que mudar de situação. O comando vê na hora.</p>
+      ${v.status_pedido ? `<div class="alert mt" style="border-color:var(--gold)">${ic("clock", 15)}<span class="sp"><b>Solicitado: ${esc(v.status_pedido)}</b>${v.status_pedido_obs ? " – " + esc(F(v.status_pedido_obs)) : ""}. Aguardando autorização do comando${v.status_pedido_em ? " (desde " + hhmm(v.status_pedido_em) + ")" : ""}.</span></div>` : ""}
+      <p class="tiny">${modOn(s, "status_aprova") ? "A mudança de status é solicitada ao comando e só vale depois de autorizada." : "Atualize sempre que mudar de situação. O comando vê na hora."}</p>
     </div>
     ${!modOn(s, "cartoes") ? "" : htmlPainelCartao(s, v) || (v.setor ? (() => { const pt = (s.pontos || []).find(p => p.tipo === "setor" && up(v.setor).includes(up(p.nome).split(" (")[0])); return `<div class="card cartPub"><div class="row"><span class="sp"><div class="tiny">Setor de atuação definido pelo comando</div><b style="font-size:17px">${esc(N(v.setor))}</b></span>${pt ? `<a class="btn sm" href="${linkRota(pt.lat, pt.lng)}" target="_blank" rel="noopener">${ic("pin")} Rota</a>` : ""}</div></div>`; })() : `<div class="card"><div class="tiny">${ic("pin", 13)} Setor de atuação: aguardando definição do comando.</div></div>`)}
     <div class="card${modOn(s, "gps") ? "" : " hide"}"><h3>${ic("pin")} Localização para o comando</h3>
@@ -4298,7 +4306,7 @@ function sheetStatus(srv, v, who, done) {
     if (!sel.length) return toast("Escolha ao menos um código.", "err");
     const cod = [...sel].sort((a, b) => (parseInt(a.split("/")[1]) || 0) - (parseInt(b.split("/")[1]) || 0)).join(" ");
     const bt = $("#stOk", sh); bt.disabled = true;
-    try { await S.api.setStatus({ viatura: who.viatura, token: who.token, codigo: cod, obs: up($("#stObs", sh).value) }); closeModal(); toast(`${nomeVtr(v)} → ${cod}`, "ok"); done && done(); }
+    try { const r = await S.api.setStatus({ viatura: who.viatura, token: who.token, codigo: cod, obs: up($("#stObs", sh).value) }); closeModal(); toast(r && r.pendente ? `Solicitação ${cod} enviada. Aguarde a autorização do comando.` : `${nomeVtr(v)} → ${cod}`, "ok"); done && done(); }
     catch (e) { toast(errMsg(e), "err"); bt.disabled = false; }
   };
 }
@@ -5094,6 +5102,10 @@ function abaVtr(el) {
       <p class="tiny" style="margin-top:-6px">Cadastradas pelo link do serviço. Só entram no quantitativo e no mapa depois de aprovadas.</p>
       ${pend.map(v => { const c = cmtDe(v); return `<div class="row" style="gap:8px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><b>${esc(nomeVtr(v))}</b><span class="tiny sp">${esc(N(v.opm || ""))}${c ? " · " + idPM(c.posto, c.nome, c.matricula, { fmt: "html" }) : ""} · ${(v.integrantes || []).length} PM</span>
         ${v.cede_de ? `<span class="bd warn">Aguardando cessão da origem</span><button class="btn sm bad" data-rec="${esc(v.id)}">${ic("x", 14)} Cancelar pedido</button>` : `<button class="btn sm ok" data-apv="${esc(v.id)}">${ic("check", 14)} Aprovar</button><button class="btn sm bad" data-rec="${esc(v.id)}">${ic("x", 14)} Recusar</button>`}</div>`; }).join("")}</div>` : ""}
+    ${(() => { const sp = S.vtrs.filter(v => v.status_pedido); if (!sp.length) return ""; const pode = podeUI("status");
+      return `<div class="card" style="border-color:var(--gold)"><h3>${ic("radio")} Status aguardando autorização (${sp.length})</h3>
+      ${sp.map(v => { const ci = codInfo(S.srv, v.status_pedido); return `<div class="row" style="gap:8px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><b>${esc(nomeVtr(v))}</b><span class="tiny sp">${esc(v.status || "sem status")} → <b>${esc(v.status_pedido)}</b>${ci.d ? " (" + esc(ci.d) + ")" : ""}${v.status_pedido_obs ? " · " + esc(F(v.status_pedido_obs)) : ""}${v.status_pedido_em ? " · " + hhmm(v.status_pedido_em) : ""}</span>
+        ${pode ? `<button class="btn sm ok" data-sok="${esc(v.id)}">${ic("check", 14)} Autorizar</button><button class="btn sm bad" data-sno="${esc(v.id)}">${ic("x", 14)} Recusar</button>` : `<span class="bd warn">Aguardando quem autoriza</span>`}</div>`; }).join("")}</div>`; })()}
     ${(S.cessPend || []).length ? `<div class="card" style="border-color:var(--gold)"><h3>${ic("car")} Pedidos de cessão recebidos (${S.cessPend.length})</h3>
       <p class="tiny" style="margin-top:-6px">Outro serviço do mesmo horário pediu VTR desta OPM. Ao ceder, ela continua no efetivo daqui como "empregada" e atua lá, sem contar duas vezes.</p>
       ${S.cessPend.map(p => `<div class="row" style="gap:8px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><b>VTR ${esc(limpaPrefixo(p.prefixo))}</b><span class="tiny sp">para ${esc(N(p.destino || ""))}${p.por ? " · pedido por " + esc(N(p.por)) : ""}</span>
@@ -5150,6 +5162,8 @@ function abaVtr(el) {
   $$("[data-apv],[data-rec]", el).forEach(b => b.onclick = async () => { const ok = !!b.dataset.apv, v = (S.vtrsPend || []).find(x => x.id === (b.dataset.apv || b.dataset.rec)); if (!v) return;
     if (!ok && !(await confirma(`Recusar o cadastro da ${esc(nomeVtr(v))}? O cadastro será apagado.`, "Recusar", true))) return;
     try { await S.api.aprovaVtr(v.id, ok); toast(ok ? "VTR aprovada." : "Cadastro recusado.", "ok"); carregaServico(true); } catch (er) { toast(errMsg(er), "err"); } });
+  $$("[data-sok],[data-sno]", el).forEach(b => b.onclick = async () => { const ok = !!b.dataset.sok; b.disabled = true;
+    try { await S.api.decideStatus(b.dataset.sok || b.dataset.sno, ok); toast(ok ? "Status autorizado." : "Solicitação recusada.", "ok"); carregaServico(true); } catch (x) { toast(errMsg(x), "err"); b.disabled = false; } });
   $$("[data-cok],[data-cno]", el).forEach(b => b.onclick = async () => { const ok = !!b.dataset.cok;
     try { await S.api.respondeCessao(b.dataset.cok || b.dataset.cno, ok); toast(ok ? "VTR cedida." : "Pedido recusado.", "ok"); carregaServico(true); } catch (er) { toast(errMsg(er), "err"); } });
   if ((S.vtrsCed || []).length) el.insertAdjacentHTML("beforeend", `<div class="card mt"><h3>${ic("car")} Empregadas em outro serviço (${S.vtrsCed.length})</h3>
@@ -5393,7 +5407,7 @@ function cardVtr(v) {
     <button class="stbtn ${v.status ? ci.t : ""}" data-a="st" data-id="${esc(v.id)}">
       <span class="cd">${esc(v.status || "—")}</span>
       <span class="ob">${esc(v.status_obs || ci.d || (v.status ? "" : "Definir status / destino"))}</span>
-      <span class="tiny ${late ? "late" : ""}" data-since="${esc(v.status_em || "")}">${v.status_em ? hhmm(v.status_em) + " • " + desde(v.status_em) : ""}</span>
+      <span class="tiny ${late ? "late" : ""}" data-since="${esc(v.status_em || "")}">${v.status_em ? hhmm(v.status_em) + " • " + desde(v.status_em) : ""}</span>${v.status_pedido ? ` <span class="bd warn" title="A guarnição solicitou mudança de status">${ic("clock", 12)} pede ${esc(v.status_pedido)}</span>` : ""}
     </button>
   </div>`;
 }
