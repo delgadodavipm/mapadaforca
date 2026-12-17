@@ -2613,6 +2613,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .vDest span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}.vDest:hover{background:color-mix(in srgb,var(--acc) 16%,transparent)}
 .vDest.vazio{border-style:dashed;color:var(--tx3);background:transparent;font-weight:500}.vDest.ro{cursor:default;color:var(--tx2)}
 @media(max-width:760px){.vDest span{max-width:68vw}}
+.hSeg{flex:1 1 420px;overflow-x:auto;flex-wrap:nowrap}.hSeg button{white-space:nowrap}
 .dVs{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x proximity}
 .dVb{flex:0 0 auto;min-width:96px;max-width:190px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--tx);text-align:left;cursor:pointer;scroll-snap-align:start}
 .dVb b{font-size:15px;display:flex;align-items:center;gap:6px}.dVb b::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--vc)}
@@ -3371,7 +3372,9 @@ function apiSupabase(url, key) {
       return v;
     },
     async delViatura(id) { chk(await sb.from("viaturas").delete().eq("id", id)); },
-    async listEventos(sid) { return chk(await sb.from("eventos").select("*").eq("servico_id", sid).order("em", { ascending: false }).limit(400)); },
+    async listEventos(sid) { const o = []; /* todos os registros do serviço, em páginas de 1000 */
+      for (let i = 0; i < 20; i++) { const l = chk(await sb.from("eventos").select("*").eq("servico_id", sid).order("em", { ascending: false }).range(i * 1000, i * 1000 + 999)); o.push(...l); if (l.length < 1000) break; }
+      return o; },
     async setStatus({ viatura, token, codigo, obs }) { return chk(await sb.rpc("set_status", { p_viatura: viatura || null, p_token: token || null, p_codigo: codigo, p_obs: obs || "" })); },
     async staffLookup(mat) { return chk(await sb.from("policiais").select("*").eq("matricula", digits(mat) || mat).maybeSingle()); },
     async pubServico(c) { return chk(await sb.rpc("pub_servico", { p_codigo: c })); },
@@ -5239,7 +5242,6 @@ function substituirVtr(v) {
       const gu_ant = (v.integrantes || []).map(i => ({ posto: i.posto, nome: i.nome, matricula: i.matricula, funcao: i.funcao || "", cmt: !!i.cmt }));
       try {
         await S.api.saveViatura({ ...v, substituicoes: [...(v.substituicoes || []), { gu: true, hora, motivo, gu_ant, em: new Date().toISOString() }], id: v.id, servico_id: S.srv.id });
-        try { await S.api.addEvento && S.api.addEvento({ servico_id: S.srv.id, viatura_id: v.id, codigo: "SV/20", obs: `Troca de guarnição às ${hora}` }); } catch (_) { }
         closeModal(); toast("Troca registrada. Agora cadastre a nova guarnição.", "ok"); await carregaServico(true);
         const v2 = S.vtrs.find(x => x.id === v.id); if (v2) editarVtrStaff(v2);
       } catch (er) { toast(errMsg(er), "err"); }
@@ -5251,7 +5253,6 @@ function substituirVtr(v) {
       try {
         await S.api.saveViatura({ ...w, substituicoes: [...(w.substituicoes || []), { de: v.prefixo, para: w.prefixo, hora, motivo, destino, outra_gu: true, de_id: v.id, em }], id: w.id, servico_id: S.srv.id });
         await S.api.saveViatura({ ...v, substituicoes: [...(v.substituicoes || []), { saiu: true, de: v.prefixo, para: w.prefixo, para_id: w.id, hora, motivo, destino, em }], id: v.id, servico_id: S.srv.id });
-        try { await S.api.addEvento && S.api.addEvento({ servico_id: S.srv.id, viatura_id: w.id, codigo: "SV/20", obs: `Assumiu a missão da VTR ${limpaPrefixo(v.prefixo)}` }); } catch (_) { }
         closeModal(); toast(`VTR ${limpaPrefixo(v.prefixo)} substituída pela ${limpaPrefixo(w.prefixo)}. A ${limpaPrefixo(v.prefixo)} saiu do quantitativo.`, "ok"); carregaServico(true);
       } catch (er) { toast(errMsg(er), "err"); }
       return;
@@ -5263,7 +5264,6 @@ function substituirVtr(v) {
     const subs = [...(v.substituicoes || []), { de: v.prefixo, para, hora: f.hora.value || hhmm(new Date()), motivo: up(f.motivo.value).slice(0, 80), em: new Date().toISOString() }];
     try {
       await S.api.saveViatura({ ...v, prefixo: para, substituicoes: subs, id: v.id, servico_id: S.srv.id });
-      try { await S.api.addEvento && S.api.addEvento({ servico_id: S.srv.id, viatura_id: v.id, codigo: "SV/20", obs: `Substituiu a VTR ${v.prefixo}` }); } catch (_) { }
       closeModal(); toast(`VTR ${v.prefixo} substituída pela ${para}.`, "ok"); carregaServico(true);
     } catch (er) { toast(errMsg(er), "err"); }
   };
@@ -5571,15 +5571,34 @@ function abaMapa(el) {
 }
 
 /* --------- aba: HISTÓRICO --------- */
+/* histórico completo do serviço: status, cadastros, cessões, acessos e todas as substituições (viatura, guarnição e saída da operação) */
+const HIST_TIPOS = [["", "Tudo"], ["st", "Status"], ["sub", "Substituições"], ["cad", "Cadastro e cessão"], ["out", "Acessos e outros"]];
+function itensHist() {
+  const todas = [...S.vtrs, ...(S.vtrsSaiu || []), ...(S.vtrsPend || [])], vmap = Object.fromEntries(todas.map(v => [v.id, v]));
+  const L = (S.evs || []).map(e => ({ em: e.em, vid: e.viatura_id, tipo: ["CADASTRO", "APROVADA", "RECUSADA", "CESSAO"].includes(e.codigo) ? "cad" : e.codigo === "ACESSO" ? "out" : "st", cod: e.codigo, obs: e.obs, autor: e.autor }));
+  for (const v of todas) for (const x of v.substituicoes || []) {
+    if (x.outra_gu) continue; /* a saída da outra VTR já registra a troca */
+    const em = x.em || v.criado_em, mot = x.motivo ? ` Motivo: ${F(x.motivo)}.` : "";
+    if (x.gu) L.push({ em, hora: x.hora, vid: v.id, tipo: "sub", rot: "Troca de guarnição", txt: `Guarnição da VTR ${limpaPrefixo(v.prefixo)} trocada às ${hmin(x.hora)}.${mot} Saiu: ${(x.gu_ant || []).map(i => idPM(i.posto, i.nome, "", { fmt: "txt" })).join(", ") || "—"}.` });
+    else if (x.saiu) L.push({ em, hora: x.hora, vid: v.id, tipo: "sub", rot: "Saiu da operação", txt: `VTR ${limpaPrefixo(x.de || v.prefixo)} substituída pela VTR ${limpaPrefixo(x.para || "")} (outra guarnição) às ${hmin(x.hora)}.${x.destino ? " Destino: " + N(x.destino) + "." : ""}${mot}` });
+    else L.push({ em, hora: x.hora, vid: v.id, tipo: "sub", rot: "Troca de viatura", txt: `VTR ${limpaPrefixo(x.de || "")} trocada pela VTR ${limpaPrefixo(x.para || "")} às ${hmin(x.hora)}, com a mesma guarnição.${mot}` });
+  }
+  const quando = x => { const d = new Date(x.em); if (x.hora && /^\d{1,2}:\d{2}/.test(x.hora)) { const [h, m] = x.hora.split(":").map(Number), k = new Date(d); k.setHours(h, m, 0, 0); if (k - d > 12 * 36e5) k.setDate(k.getDate() - 1); return +k; } return +d; };
+  return { L: L.filter(x => x.em).sort((a, b) => quando(b) - quando(a)), vmap };
+}
 function abaHist(el) {
-  const vmap = Object.fromEntries(S.vtrs.map(v => [v.id, v]));
-  const vtrsF = [...new Set(S.evs.map(e => e.viatura_id).filter(Boolean))];
-  const f = S.histF || "";
-  const evs = S.evs.filter(e => !f || e.viatura_id === f);
-  el.innerHTML = `<div class="row noprint"><select id="hf" style="max-width:320px"><option value="">Todas as viaturas</option>${vtrsF.map(id => vmap[id] ? `<option value="${esc(id)}" ${id === f ? "selected" : ""}>${esc(nomeVtr(vmap[id]))}</option>` : "").join("")}</select><span class="sp"></span><span class="tiny">${evs.length} registro(s)</span></div>
-    <div class="card mt">${evs.length ? `<div class="tl">${evs.map(e => { const v = vmap[e.viatura_id]; const ci = codInfo(S.srv, e.codigo);
-      return `<div class="it"><time>${hhmm(e.em)}</time><div><b>${esc(v ? nomeVtr(v) : "VTR removida")}</b> → <span class="bd ${e.codigo === "CADASTRO" ? "neu" : { livre: "ok", ocupado: "bad", indisp: "acc" }[ci.t] || "acc"}">${esc(e.codigo)}</span>${e.obs ? ` <span class="muted">${esc(e.obs)}</span>` : ""}<div class="tiny">${esc(e.autor)}</div></div></div>`; }).join("")}</div>` : `<div class="empty">Sem registros ainda.</div>`}</div>`;
+  const { L, vmap } = itensHist(), f = S.histF || "", t = S.histT || "";
+  const vs = [...new Set(L.map(x => x.vid).filter(Boolean))].filter(id => vmap[id]).sort((a, b) => nomeVtr(vmap[a]).localeCompare(nomeVtr(vmap[b]), "pt", { numeric: true }));
+  const l = L.filter(x => (!f || x.vid === f) && (!t || x.tipo === t)), cont = k => L.filter(x => (!f || x.vid === f) && x.tipo === k).length;
+  const nomeV = id => { const v = vmap[id]; return v ? nomeVtr(v) + (vAtiva(v) ? "" : " (saiu)") : id ? "VTR removida" : "Serviço"; };
+  el.innerHTML = `<div class="row noprint" style="flex-wrap:wrap;gap:8px"><select id="hf" style="max-width:320px"><option value="">Todas as viaturas</option>${vs.map(id => `<option value="${esc(id)}" ${id === f ? "selected" : ""}>${esc(nomeV(id))}</option>`).join("")}</select>
+      <div class="seg hSeg">${HIST_TIPOS.map(([k, n]) => `<button type="button" data-ht="${k}" class="${t === k ? "on" : ""}">${n}${k ? ` <span class="tiny">${cont(k)}</span>` : ""}</button>`).join("")}</div>
+      <span class="tiny">${l.length} registro(s)</span></div>
+    <div class="card mt">${l.length ? `<div class="tl">${l.map(x => { const ci = x.cod ? codInfo(S.srv, x.cod) : null;
+      const bd = x.tipo === "sub" ? `<span class="bd warn">${esc(x.rot)}</span>` : `<span class="bd ${x.tipo === "st" ? ({ livre: "ok", ocupado: "bad", indisp: "acc" }[ci.t] || "acc") : "neu"}">${esc(x.cod)}</span>`;
+      return `<div class="it"><time title="${x.hora ? "Registrado às " + hhmm(x.em) : ""}">${x.hora || hhmm(x.em)}</time><div><b>${esc(nomeV(x.vid))}</b> → ${bd}${x.tipo === "st" && ci && ci.d ? ` <span class="tiny">${esc(ci.d)}</span>` : ""}${x.txt || x.obs ? ` <span class="muted">${esc(x.txt || x.obs)}</span>` : ""}${x.autor ? `<div class="tiny">${esc(x.autor)}</div>` : ""}</div></div>`; }).join("")}</div>` : `<div class="empty">Nenhum registro${f || t ? " com esse filtro" : " ainda"}.</div>`}</div>`;
   $("#hf", el).onchange = e => { S.histF = e.target.value; abaHist(el); };
+  $$("[data-ht]", el).forEach(b => b.onclick = () => { S.histT = b.dataset.ht; abaHist(el); });
 }
 
 /* --------- aba: RELATÓRIO (modelo CPM) --------- */
