@@ -3421,6 +3421,7 @@ function apiSupabase(url, key) {
     async delModTexto(id) { chk(await sb.from("modelos_texto").delete().eq("id", id)); },
     async enviaSugestao(o) { return chk(await sb.rpc("envia_sugestao", { p_tipo: o.tipo, p_texto: o.texto, p_nome: o.nome, p_contato: o.contato, p_origem: o.origem })); },
     async minhasLotacoes() { return chk(await sb.rpc("minhas_lotacoes")) || []; },
+    async lotacoesDe(pid) { return chk(await sb.from("lotacoes").select("*").eq("perfil_id", pid)) || []; },
     async passaComando(opm, ci, mot) { return chk(await sb.rpc("passa_comando", { p_opm: opm, p_ci: ci, p_motivo: mot || "" })); },
     async historicoComando(opm) { return chk(await sb.rpc("historico_comando", { p_opm: opm })) || []; },
     async listFuncoes() { return chk(await sb.from("funcoes").select("*").order("ordem").order("nome")); },
@@ -3661,6 +3662,7 @@ function apiDemo() {
     async delModTexto(id) { const d = D(); d.modelos_texto = (d.modelos_texto || []).filter(x => x.id !== id); save(d); },
     async enviaSugestao(o) { const d = D(); if (String(o.texto || "").trim().length < 5) err("Escreva a sua mensagem."); (d.sugestoes ||= []).unshift({ ...o, id: Date.now(), situacao: "nova", resposta: "", criado_em: now() }); save(d); return { ok: true }; },
     async minhasLotacoes() { return []; },
+    async lotacoesDe(pid) { return (D().lotacoes || []).filter(l => l.perfil_id === pid); },
     async passaComando(opm, ci, mot) { const d = D(); ci = digits(ci); const p = (d.perfis || []).find(x => digits(x.matricula) === ci) || (d.policiais || []).find(x => digits(x.matricula) === ci); if (!p) err(`Não há conta com a CI ${ci}. O oficial precisa entrar no aplicativo com a conta Google e informar a CI.`);
       for (const l of d.lotacoes || []) if (l.opm_id === opm && l.funcao_id === "cmt") l.situacao = "revogada"; const nome = (p.posto + " " + (p.nome_guerra || p.nome)).trim();
       (d.lotacoes ||= []).push({ id: uid(), opm_id: opm, funcao_id: "cmt", autonomia: {}, repassar: true, situacao: "ativa", assumida: false, motivo: "Passagem de comando" + (mot ? ": " + mot : ""), confirmada_por: "", delegado_nome: "ADMINISTRADOR", valido_ate: null, criado_em: now(), posto: p.posto, nome: p.nome_guerra || p.nome, ci });
@@ -4512,11 +4514,28 @@ function guardaSim(api) {
   return new Proxy(api, { get(t, k) { const f = t[k]; if (typeof f !== "function" || !SIM_GRAVA.test(String(k))) return f;
     return function (...a) { if (S.sim) return Promise.reject(new Error("Modo “Ver como”: só visualização. Saia da simulação para alterar.")); return f.apply(t, a); }; } });
 }
+/* serviço visível na simulação: por função numa OPM, ou exatamente como um oficial real (os serviços liberados, os que ele criou e os das OPMs em que tem função) */
+function simVe(sv) {
+  if (!S.sim) return true;
+  if (!S.sim.perfil_id) return opmDescIds(S.sim.opm_id).includes(sv.opm_id);
+  const p = S.perfil, l = (S.lots || []).filter(x => x.situacao === "ativa" && (!x.valido_ate || new Date(x.valido_ate) > new Date()));
+  if (l.some(x => opmDescIds(x.opm_id).includes(sv.opm_id))) return true;
+  if (!["comando", "leitor"].includes(p.papel) || (p.acesso_ate && new Date(p.acesso_ate) <= new Date())) return false;
+  return !p.servicos || p.servicos.includes(sv.id) || sv.criado_por === p.id;
+}
+async function verComoOficial(p) {
+  let lots = []; try { lots = await S.api.lotacoesDe(p.id); } catch (e) { }
+  if (!S._perfilReal) S._perfilReal = S.perfil;
+  const cfg = { perfil_id: p.id, nome: [N(p.posto), up(p.nome || "")].filter(Boolean).join(" ") || p.email || "Oficial", perfil: { ...p }, lots };
+  aplicaSim(cfg); location.hash = "#/cmd"; render();
+}
 function aplicaSim(cfg) {
   if (!S._perfilReal) S._perfilReal = S.perfil;
   S.sim = cfg; S._mfaOk = true;
+  if (cfg.perfil_id) { S.perfil = { ...cfg.perfil }; S.lots = [...(cfg.lots || []), { id: "sim", opm_id: null, funcao_id: null, situacao: "inativa" }]; }
+  else {
   S.perfil = { ...S._perfilReal, papel: "sim", perms: {}, escopo: [], servicos: [] };
-  S.lots = [{ id: "sim", opm_id: cfg.opm_id, funcao_id: cfg.funcao_id, situacao: "ativa", valido_ate: null }];
+  S.lots = [{ id: "sim", opm_id: cfg.opm_id, funcao_id: cfg.funcao_id, situacao: "ativa", valido_ate: null }]; }
   try { sessionStorage.setItem("mf_sim", JSON.stringify(cfg)); } catch (e) { }
   barraSim();
 }
@@ -4530,7 +4549,7 @@ function barraSim() {
   let b = $("#simBar"); if (!S.sim) { if (b) b.remove(); document.body.classList.remove("simOn"); return; }
   if (!b) { b = document.createElement("div"); b.id = "simBar"; document.body.prepend(b); }
   document.body.classList.add("simOn");
-  b.innerHTML = `${ic("eye", 15)} <span class="sp">Vendo como <b>${esc(nomeFuncao(S.sim.funcao_id))}</b> · ${esc((opmById(S.sim.opm_id) || {}).sigla || S.sim.opm_id)} <span class="hideSm">— só visualização</span></span><button class="btn sm" id="simTroca">Trocar</button><button class="btn sm gold" id="simSai">Sair</button>`;
+  b.innerHTML = `${ic("eye", 15)} <span class="sp">Vendo como <b>${esc(S.sim.perfil_id ? S.sim.nome : nomeFuncao(S.sim.funcao_id))}</b>${S.sim.perfil_id ? " · com as permissões dele" : ` · ${esc((opmById(S.sim.opm_id) || {}).sigla || S.sim.opm_id)}`} <span class="hideSm">— só visualização</span></span><button class="btn sm" id="simTroca">Trocar</button><button class="btn sm gold" id="simSai">Sair</button>`;
   $("#simSai").onclick = saiSim; $("#simTroca").onclick = escolheSim;
 }
 async function escolheSim() {
@@ -4674,7 +4693,7 @@ async function telaGestaoOpm(app, opm, aba) {
 /* ============================== PAINEL DA OPM (dashboard interativo) ============================== */
 /* OPM principal de quem está usando: a da simulação, a mais alta em que tem função ou, para o administrador, o Comando-Geral */
 function opmPrincipal() {
-  if (S.sim) return S.sim.opm_id;
+  if (S.sim && !S.sim.perfil_id) return S.sim.opm_id;
   const ls = lotsAtivas().map(l => l.opm_id).filter(opmById).sort((a, b) => opmCaminho(a).split(" › ").length - opmCaminho(b).split(" › ").length);
   return ls[0] || (isAdmin() ? "cg" : null);
 }
@@ -4775,7 +4794,7 @@ async function telaUsuarios(app) {
     const det = [["CI", p.matricula], ["Telefone", p.telefone && fmtTel(p.telefone)], ["E-mail", p.email], ["Acesso", resumoCurto(p)], ["Situação", st[1]], ["Permissões", p.papel === "comando" || p.papel === "leitor" ? resumoPerms(p) : ""], ["Cadastrado em", p.criado_em && fmtValidade(p.criado_em)]].filter(x => x[1]);
     return `<div class="uRow" data-busca="${esc(up([nome, p.matricula, p.email, p.telefone].join(" ")))}"><div class="uLin">
       <span class="uAv ${st[2]}">${esc(ini)}</span><b class="ell">${esc(nome)}</b><span class="bd ${st[2]} uSt">${esc(st[0] === "ativo" && p.acesso_ate ? "até " + fmtValidade(p.acesso_ate) : st[0] === "venc" ? "Vencido" : st[1])}</span>
-      <span class="uBt">${bt}</span><button type="button" class="ib uMais" data-mais title="Ver detalhes" aria-label="Ver detalhes" aria-expanded="false">${ic("chev", 16)}</button></div>
+      <span class="uBt">${bt}${!eu && isAdmin() && p.papel !== "admin" && st[0] !== "pend" ? `<button class="btn sm" data-vc="${esc(p.id)}" title="Ver o sistema como este oficial (só visualização)">${ic("eye", 14)}<span class="hideSm"> Ver como</span></button>` : ""}</span><button type="button" class="ib uMais" data-mais title="Ver detalhes" aria-label="Ver detalhes" aria-expanded="false">${ic("chev", 16)}</button></div>
       <div class="uDet" hidden>${det.map(([k, v]) => `<div><span>${esc(k)}</span>${esc(v)}</div>`).join("")}</div></div>`; };
   app.innerHTML = `<div class="wrap narrow"><div class="row mt"><a class="ib" href="#/cmd">${ic("back")}</a><h2 style="margin:0" class="sp">Acessos</h2></div>
     <p class="muted">Libere, renove ou ajuste o acesso de cada oficial em <b>Gerenciar</b>: tipo de acesso (só acompanhar, comando operacional ou completo), quais serviços vê e até quando. As funções de cada OPM (Comando-Geral, CPM, CPA, CICOM) ficam em <b>Acessos por OPM</b>.</p>
@@ -4817,6 +4836,7 @@ async function telaUsuarios(app) {
   { const q = $("#usQ", app); q.oninput = () => { const t = up(q.value).trim(); $$("#usL .uRow", app).forEach(c => c.hidden = !!t && !c.dataset.busca.includes(t)); $$("#usL details", app).forEach(d => { if (t) d.open = true; }); }; }
   $("#usL", app).addEventListener("click", async e => {
     const m = e.target.closest("[data-mais]"); if (m) { const d = m.closest(".uRow").querySelector(".uDet"); d.hidden = !d.hidden; m.setAttribute("aria-expanded", String(!d.hidden)); m.classList.toggle("on", !d.hidden); return; }
+    const vc = e.target.closest("[data-vc]"); if (vc) { const p = ps.find(x => x.id === vc.dataset.vc); if (p) verComoOficial(p); return; }
     const rc = e.target.closest("[data-rc]"); if (rc) { const op = await escolheRecusa(); if (!op) return;
       try { await S.api.setAcesso(rc.dataset.rc, op === "bloq" ? { papel: "bloqueado" } : { papel: "pendente", perms: { recusado: true } }); toast(op === "bloq" ? "Conta recusada e bloqueada." : "Pedido recusado. A conta pode ser liberada depois.", "ok"); telaUsuarios(app); } catch (x) { toast(errMsg(x), "err"); } } });
   $$("[data-ax]", app).forEach(b => b.onclick = () => editaAcesso(ps.find(x => x.id === b.dataset.ax), () => telaUsuarios(app)));
@@ -4828,7 +4848,7 @@ async function telaServicos(app) {
   app.innerHTML = `<div class="spin"></div>`;
   let l = await S.api.listServicos();
   if (rv !== S._rv || !S.sess) return; /* a tela mudou (ex.: saída do sistema) enquanto carregava */
-  if (S.sim) { const ok = new Set(opmDescIds(S.sim.opm_id)); l = l.filter(x => ok.has(x.opm_id)); }
+  if (S.sim) l = l.filter(simVe);
   const est = s => ({ aberto: `<span class="bd ok"><span class="dot pulse"></span>Aberto</span>`, fechado: `<span class="bd warn">${ic("lock", 12)} Fechado</span>`, encerrado: `<span class="bd neu">Encerrado</span>` }[s.estado]);
   app.innerHTML = `<div class="wrap"><div class="mt">${navCmd("srv")}</div>
     <div class="row"><h2 style="margin:0" class="sp">Serviços</h2>
@@ -5018,7 +5038,7 @@ async function telaServico(app, id, tab) {
   if (S.unsub) S.unsub();
   S.unsub = S.api.subscribe(id, () => { clearTimeout(S._rt); S._rt = setTimeout(() => carregaServico(true), 700); }); /* várias alterações seguidas viram uma só recarga */
   await carregaServico();
-  if (S.sim && S.srv && !opmDescIds(S.sim.opm_id).includes(S.srv.opm_id)) app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("lock")} Sem acesso</h3><p>Com a função simulada, este serviço não aparece: ele pertence a outra OPM.</p><a class="btn" href="#/cmd">Voltar</a></div></div>`;
+  if (S.sim && S.srv && !simVe(S.srv)) app.innerHTML = `<div class="wrap narrow"><div class="card mt2"><h3>${ic("lock")} Sem acesso</h3><p>${S.sim.perfil_id ? "Este oficial não vê este serviço com as permissões atuais." : "Com a função simulada, este serviço não aparece: ele pertence a outra OPM."}</p><a class="btn" href="#/cmd">Voltar</a></div></div>`;
 }
 async function carregaServico(silencioso) {
   const r = rota(); const id = r[2]; if (r[0] !== "cmd" || r[1] !== "s" || !id) return;
