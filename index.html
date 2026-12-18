@@ -7437,7 +7437,7 @@ async function telaConvitesAcesso(voltar, sAtual, preset) {
     <p class="tiny mt">Os convites enviados ficam em <b>Acessos</b>, onde você acompanha, reenvia, confirma ou revoga.</p>`);
   const f = $("#caF", sh); let tm = null;
   S.api.listServicos().then(l => { _servConv = l || []; }).catch(() => { });
-  $("#caAx", sh).innerHTML = await blocoAcesso({ papel: "leitor", servicos: sAtual ? [sAtual.id] : null }, sAtual);
+  $("#caAx", sh).innerHTML = await blocoAcesso({ papel: "leitor", servicos: sAtual ? [sAtual.id] : [] }, sAtual);
   const leAx = ligaBlocoAcesso(sh, { servicos: sAtual ? [sAtual.id] : null }, sAtual, preset || "acompanhar");
   if (sAtual && fimServico(sAtual)) $("#axAte", sh).value = "fim2";
   f.ci.addEventListener("input", () => { clearTimeout(tm); const d = digits(f.ci.value); if (d.length < 4) return; tm = setTimeout(async () => { const p = await S.api.staffLookup(d).catch(() => null); if (p && digits(f.ci.value) === d) { f.posto.value = up(p.posto || ""); f.nome.value = up(p.nome_guerra || p.nome || ""); if (p.telefone && !f.tel.value) f.tel.value = fmtTel(p.telefone); } }, d.length >= 5 ? 350 : 900); });
@@ -7508,7 +7508,7 @@ function estadoConv(c) {
 }
 function itemConv(c) {
   const st = estadoConv(c);
-  const det = [["CI", c.ci], ["E-mail", c.email], ["Acesso", resumoPerms(c) + (c.servicos ? ` • ${c.servicos.length} serviço(s)` : " • todos os serviços")], ["Válido até", c.acesso_ate && fmtValidade(c.acesso_ate)],
+  const det = [["CI", c.ci], ["E-mail", c.email], ["Acesso", resumoPerms(c) + (c.servicos ? (c.servicos.length ? ` • os dele + ${c.servicos.length} serviço(s)` : " • só os serviços que criar") : " • todos os serviços")], ["Válido até", c.acesso_ate && fmtValidade(c.acesso_ate)],
     c.usado_em ? ["Usado em", fmtValidade(c.usado_em) + (c.usado_email ? ` pela conta ${c.usado_email}${c.usado_nome ? " (" + c.usado_nome + ")" : ""}` : "")] : ["Link válido até", fmtValidade(c.expira_em) + (c.email ? "" : " • sem e-mail: você confirma quem entrar")]].filter(x => x[1]);
   const acoes = st[2] === "aberto" ? `<button class="btn sm" data-ca="wa" title="Reenviar pelo WhatsApp">${ic("wa", 14)}</button><button class="btn sm" data-ca="cp" title="Copiar link">${ic("copy", 14)}</button><button class="btn sm bad" data-ca="rv" title="Revogar">${ic("x", 14)}</button>` : "";
   return `<div class="uRow cvIt" data-id="${esc(c.id)}"><div class="uLin"><span class="uAv ${st[0]}">${ic("mail", 15)}</span><b class="ell">${esc(nomeConv(c))}</b><span class="bd ${st[0]} uSt">${st[1]}</span><span class="uBt">${acoes}</span>
@@ -7639,8 +7639,9 @@ async function blocoAcesso(o, sAtual) {
     <div id="axCmd" class="axBox"><div class="tiny" style="margin-bottom:4px">O que pode fazer (quem opera vê telefones e alvos dos serviços liberados):</div>${PERMS_CMD.map(([k, l]) => `<label class="chk" style="min-height:0"><input type="checkbox" data-pm="${k}" ${!(o.perms && o.perms[k] === false) ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div>
     <div id="axVer" class="axBox"><div class="tiny" style="margin-bottom:4px">Só visualiza viaturas, mapa, cartões, ocorrências e o texto do mapa da força. Não altera nada.</div>${PERMS_VER.map(([k, l]) => `<label class="chk" style="min-height:0"><input type="checkbox" data-pv="${k}" ${o.perms && o.perms[k] ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div>
     <label class="f mt">Serviços que pode ver</label>
-    <div class="seg" id="axEsc"><button type="button" data-e="todos" class="${!lista ? "on" : ""}">Todos</button><button type="button" data-e="alguns" class="${lista ? "on" : ""}">Somente os escolhidos</button></div>
-    <div id="axServs" class="axBox" ${lista ? "" : "hidden"}>${servs.map(sv => `<label class="chk" style="min-height:0"><input type="checkbox" data-sv="${esc(sv.id)}" ${(lista && lista.includes(sv.id)) || (!lista && sAtual && sAtual.id === sv.id) ? "checked" : ""}> ${esc(N(sv.operacao))} • ${esc(fmtData(sv.data))} • ${esc(sv.horario || "")}</label>`).join("") || `<p class="tiny">Nenhum serviço.</p>`}</div>
+    <div class="seg" id="axEsc" style="flex-wrap:wrap"><button type="button" data-e="proprios" class="${lista && !lista.length ? "on" : ""}">Só os que ele criar</button><button type="button" data-e="alguns" class="${lista && lista.length ? "on" : ""}">Os dele e os escolhidos</button><button type="button" data-e="todos" class="${!lista ? "on" : ""}">Todos</button></div>
+    <div class="tiny" id="axEscH" style="margin-top:4px">${!lista ? "Vê todos os serviços do sistema que o tipo de acesso permite." : "Vê sempre os serviços que ele mesmo criar" + (lista.length ? ", mais os marcados abaixo." : ". Os seus e os de outros oficiais ficam ocultos até você liberar.")}</div>
+    <div id="axServs" class="axBox" ${lista && lista.length ? "" : "hidden"}>${servs.map(sv => `<label class="chk" style="min-height:0"><input type="checkbox" data-sv="${esc(sv.id)}" ${(lista && lista.includes(sv.id)) || (!lista && sAtual && sAtual.id === sv.id) ? "checked" : ""}> ${esc(N(sv.operacao))} • ${esc(fmtData(sv.data))} • ${esc(sv.horario || "")}</label>`).join("") || `<p class="tiny">Nenhum serviço.</p>`}</div>
     <label class="f mt">Acesso válido até</label>
     <select id="axAte"><option value="">Sem prazo (até você revogar)</option>${sAtual && fimServico(sAtual) ? `<option value="fim2">2 h após o término deste serviço (${esc(fmtValidade(new Date(fimServico(sAtual).getTime() + 7200000)))})</option>` : ""}<option value="24">24 horas</option><option value="168">7 dias</option><option value="720">30 dias</option>${o.acesso_ate ? `<option value="keep" selected>Manter: ${esc(fmtValidade(o.acesso_ate))}</option>` : ""}</select>`;
 }
@@ -7650,11 +7651,12 @@ function ligaBlocoAcesso(root, o, sAtual, presetIni) {
   const aplica = pr => { const P = PRESETS[pr]; papel.value = P.papel; $$("#axTipo [data-pr]", root).forEach(b => b.classList.toggle("on", b.dataset.pr === pr)); if (P.papel === "comando") $$("[data-pm]", root).forEach(c => c.checked = !!P.perms[c.dataset.pm]); mostra(); };
   tipo.onclick = e => { const b = e.target.closest("[data-pr]"); if (b) aplica(b.dataset.pr); };
   if (presetIni) aplica(presetIni); else { const pr = o.papel === "leitor" ? "acompanhar" : PERMS_CMD.every(([k]) => !(o.perms && o.perms[k] === false)) ? "completo" : "operacional"; $$("#axTipo [data-pr]", root).forEach(b => b.classList.toggle("on", b.dataset.pr === pr)); mostra(); }
-  $("#axEsc", root).onclick = e => { const b = e.target.closest("[data-e]"); if (!b) return; $$("#axEsc [data-e]", root).forEach(x => x.classList.toggle("on", x === b)); $("#axServs", root).hidden = b.dataset.e === "todos"; };
+  $("#axEsc", root).onclick = e => { const b = e.target.closest("[data-e]"); if (!b) return; $$("#axEsc [data-e]", root).forEach(x => x.classList.toggle("on", x === b)); $("#axServs", root).hidden = b.dataset.e !== "alguns";
+    $("#axEscH", root).textContent = { todos: "Vê todos os serviços do sistema que o tipo de acesso permite.", proprios: "Vê sempre os serviços que ele mesmo criar. Os seus e os de outros oficiais ficam ocultos até você liberar.", alguns: "Vê sempre os serviços que ele mesmo criar, mais os marcados abaixo." }[b.dataset.e]; };
   return () => {
     const p = papel.value, perms = {};
     if (p === "comando") $$("[data-pm]", root).forEach(c => perms[c.dataset.pm] = c.checked); else $$("[data-pv]", root).forEach(c => perms[c.dataset.pv] = c.checked);
-    const alguns = $("#axEsc .on", root).dataset.e === "alguns", servicos = alguns ? $$("[data-sv]:checked", root).map(c => c.dataset.sv) : null;
+    const esc_ = $("#axEsc .on", root).dataset.e, alguns = esc_ === "alguns", servicos = esc_ === "todos" ? null : alguns ? $$("[data-sv]:checked", root).map(c => c.dataset.sv) : [];
     const a = $("#axAte", root).value, ate = a === "" ? null : a === "keep" ? o.acesso_ate : a === "fim2" ? new Date(fimServico(sAtual).getTime() + 7200000).toISOString() : new Date(Date.now() + (+a) * 3600000).toISOString();
     if (alguns && !servicos.length) throw new Error("Marque ao menos um serviço.");
     return { papel: p, perms, servicos, acesso_ate: ate };
@@ -7672,7 +7674,7 @@ function escolheRecusa() {
 }
 function resumoCurto(p) {
   const tipo = p.papel === "admin" ? "Administrador geral" : p.papel === "leitor" ? "Só acompanhar" : p.papel === "comando" ? (PERMS_CMD.every(([k]) => !(p.perms && p.perms[k] === false)) ? "Comando completo" : "Comando operacional") : p.papel === "pendente" ? (p.perms && p.perms.recusado ? "Pedido recusado" : "Sem acesso liberado") : "Sem acesso";
-  const alc = p.papel === "admin" ? "" : p.servicos ? `${p.servicos.length} serviço(s)` : (p.papel === "comando" || p.papel === "leitor") ? "todos os serviços" : "";
+  const alc = p.papel === "admin" ? "" : p.servicos ? (p.servicos.length ? `os dele + ${p.servicos.length} serviço(s)` : "só os serviços que criar") : (p.papel === "comando" || p.papel === "leitor") ? "todos os serviços" : "";
   return [tipo, alc, p.perms && p.perms.gerir_acessos && p.escopo && p.escopo.length ? "administra " + p.escopo.join(", ") : "", p.unidade && N(p.unidade)].filter(Boolean).join(" · ");
 }
 function situacaoAcesso(p) {
