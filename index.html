@@ -4518,6 +4518,7 @@ function guardaSim(api) {
 function simVe(sv) {
   if (!S.sim) return true;
   if (!S.sim.perfil_id) return opmDescIds(S.sim.opm_id).includes(sv.opm_id);
+  if (S.perfil.papel === "admin") return true;
   const p = S.perfil, l = (S.lots || []).filter(x => x.situacao === "ativa" && (!x.valido_ate || new Date(x.valido_ate) > new Date()));
   if (l.some(x => opmDescIds(x.opm_id).includes(sv.opm_id))) return true;
   if (!["comando", "leitor"].includes(p.papel) || (p.acesso_ate && new Date(p.acesso_ate) <= new Date())) return false;
@@ -4794,7 +4795,7 @@ async function telaUsuarios(app) {
     const det = [["CI", p.matricula], ["Telefone", p.telefone && fmtTel(p.telefone)], ["E-mail", p.email], ["Acesso", resumoCurto(p)], ["Situação", st[1]], ["Permissões", p.papel === "comando" || p.papel === "leitor" ? resumoPerms(p) : ""], ["Cadastrado em", p.criado_em && fmtValidade(p.criado_em)]].filter(x => x[1]);
     return `<div class="uRow" data-busca="${esc(up([nome, p.matricula, p.email, p.telefone].join(" ")))}"><div class="uLin">
       <span class="uAv ${st[2]}">${esc(ini)}</span><b class="ell">${esc(nome)}</b><span class="bd ${st[2]} uSt">${esc(st[0] === "ativo" && p.acesso_ate ? "até " + fmtValidade(p.acesso_ate) : st[0] === "venc" ? "Vencido" : st[1])}</span>
-      <span class="uBt">${bt}${!eu && isAdmin() && p.papel !== "admin" && st[0] !== "pend" ? `<button class="btn sm" data-vc="${esc(p.id)}" title="Ver o sistema como este oficial (só visualização)">${ic("eye", 14)}<span class="hideSm"> Ver como</span></button>` : ""}</span><button type="button" class="ib uMais" data-mais title="Ver detalhes" aria-label="Ver detalhes" aria-expanded="false">${ic("chev", 16)}</button></div>
+      <span class="uBt">${bt}${!eu && isAdmin() && st[0] !== "pend" ? `<button class="btn sm" data-vc="${esc(p.id)}" title="Ver o sistema como este oficial (só visualização)">${ic("eye", 14)}<span class="hideSm"> Ver como</span></button>` : ""}</span><button type="button" class="ib uMais" data-mais title="Ver detalhes" aria-label="Ver detalhes" aria-expanded="false">${ic("chev", 16)}</button></div>
       <div class="uDet" hidden>${det.map(([k, v]) => `<div><span>${esc(k)}</span>${esc(v)}</div>`).join("")}</div></div>`; };
   app.innerHTML = `<div class="wrap narrow"><div class="row mt"><a class="ib" href="#/cmd">${ic("back")}</a><h2 style="margin:0" class="sp">Acessos</h2></div>
     <p class="muted">Libere, renove ou ajuste o acesso de cada oficial em <b>Gerenciar</b>: tipo de acesso (só acompanhar, comando operacional ou completo), quais serviços vê e até quando. As funções de cada OPM (Comando-Geral, CPM, CPA, CICOM) ficam em <b>Acessos por OPM</b>.</p>
@@ -7719,14 +7720,18 @@ async function escolheCadastrado(sAtual, depois) {
   $("#ecL", sh).onclick = e => { const b = e.target.closest("[data-ec]"); if (!b) return; const p = ps.find(x => x.id === b.dataset.ec); closeModal(); editaAcesso(p, depois, sAtual); };
 }
 async function editaAcesso(p, depois, sAtual) {
+  const eraAdm = p.papel === "admin";
+  if (eraAdm && !isAdmin()) return toast("Somente o administrador geral altera outro administrador.", "err");
+  if (eraAdm) p = { ...p, papel: "comando", perms: {}, servicos: null }; /* ao salvar, deixa de ser administrador e fica com o acesso escolhido abaixo */
   const ativo = situacaoAcesso(p)[0] === "ativo";
   if (sAtual) p = { ...p, servicos: p.servicos && ativo ? [...new Set([...p.servicos, sAtual.id])] : (ativo && !p.servicos ? null : [sAtual.id]) };
   const sh = openModal(`<div class="sh"><h2>Acesso de ${esc([p.posto, p.nome].filter(Boolean).join(" ") || "usuário")}</h2><button class="ib" data-x>${ic("x")}</button></div><div id="axB"><div class="spin"></div></div>
     <div class="row mt2"><button type="button" class="btn bad" id="axBloq">${ic("lock")} Bloquear</button>${isAdmin() && p.papel !== "admin" ? `<button type="button" class="btn" id="axAdm">${ic("shield")} Tornar administrador</button>` : ""}<span class="sp"></span><button class="btn" data-x>Cancelar</button><button class="btn gold" id="axOk">${ic("check")} Salvar</button></div>`);
-  $("#axB", sh).innerHTML = (sAtual ? `<div class="alert" style="margin-bottom:8px">${ic("shield", 15)}<span class="sp">Acesso ao serviço <b>${esc(N(up(sAtual.operacao)))}</b>. Ao vencer, a pessoa continua cadastrada e pode ser habilitada de novo sem convite.</span></div>` : "") + await blocoAcesso(p, sAtual || null) + htmlEscopo(p);
-  const le = ligaBlocoAcesso(sh, p, sAtual || null, sAtual && !ativo ? "operacional" : undefined);
+  $("#axB", sh).innerHTML = (eraAdm ? `<div class="alert warn" style="margin-bottom:8px">${ic("alert", 15)}<span class="sp">Hoje esta pessoa é <b>administrador geral</b> (acesso total). Para tirar esse poder, escolha abaixo o acesso que ela deve ter e toque em <b>Salvar</b>, ou toque em <b>Bloquear</b> para revogar tudo.</span></div>` : "") + (sAtual ? `<div class="alert" style="margin-bottom:8px">${ic("shield", 15)}<span class="sp">Acesso ao serviço <b>${esc(N(up(sAtual.operacao)))}</b>. Ao vencer, a pessoa continua cadastrada e pode ser habilitada de novo sem convite.</span></div>` : "") + await blocoAcesso(p, sAtual || null) + htmlEscopo(p);
+  const le = ligaBlocoAcesso(sh, p, sAtual || null, eraAdm ? "completo" : sAtual && !ativo ? "operacional" : undefined);
   if (sAtual) { const a = $("#axAte", sh); if (a && [...a.options].some(o => o.value === "fim2")) a.value = "fim2"; }
-  $("#axOk", sh).onclick = async () => { try { const o = le(), es = leEscopo(sh); o.perms = { ...(o.perms || {}) }; if (es.gerir) o.perms.gerir_acessos = true; else delete o.perms.gerir_acessos; o.unidade = es.unidade; o.escopo = es.escopo; await S.api.setAcesso(p.id, o); toast("Acesso atualizado.", "ok"); closeModal(); depois && depois(); } catch (x) { toast(errMsg(x), "err"); } };
+  $("#axOk", sh).onclick = async () => { try { const o = le(), es = leEscopo(sh); o.perms = { ...(o.perms || {}) }; if (es.gerir) o.perms.gerir_acessos = true; else delete o.perms.gerir_acessos; o.unidade = es.unidade; o.escopo = es.escopo; await S.api.setAcesso(p.id, o); toast(eraAdm ? "Não é mais administrador. Acesso atualizado." : "Acesso atualizado.", "ok"); closeModal(); depois && depois(); } catch (x) { toast(errMsg(x), "err"); } };
+  if (eraAdm) $("#axOk", sh).innerHTML = `${ic("check")} Salvar e remover administrador`;
   { const ad = $("#axAdm", sh); if (ad) ad.onclick = async () => { if (!(await confirmaDentro(sh, "Dar acesso total de administrador geral a esta pessoa?"))) return; try { await S.api.setPapel(p.id, "admin"); toast("Agora é administrador.", "ok"); closeModal(); depois && depois(); } catch (x) { toast(errMsg(x), "err"); } }; }
   $("#axBloq", sh).onclick = async () => { if (!(await confirmaDentro(sh, "Bloquear o acesso desta pessoa?"))) return; try { await S.api.setAcesso(p.id, { papel: "bloqueado" }); toast("Acesso bloqueado.", "ok"); closeModal(); depois && depois(); } catch (x) { toast(errMsg(x), "err"); } };
 }
