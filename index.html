@@ -3457,6 +3457,7 @@ function apiSupabase(url, key) {
     async revogaConvite(id) { return chk(await sb.from("convites").update({ revogado: true }).eq("id", id).select().single()); },
     async pubConvite(t, ci) { return chk(await sb.rpc("pub_convite", { p_token: t, p_ci: digits(ci) })); },
     async listModelos() { return chk(await sb.from("modelos").select("*").order("nome")); },
+    async delModelo(id) { chk(await sb.from("modelos").delete().eq("id", id)); },
     async isDono() { try { return !!chk(await sb.rpc("is_dono")); } catch { return false; } },
     async saveModelo(o) {
       if (o.id) return chk(await sb.from("modelos").update({ nome: o.nome, dados: o.dados, atualizado_em: new Date().toISOString() }).eq("id", o.id).select().single());
@@ -3732,6 +3733,7 @@ function apiDemo() {
       return { convite: { posto: c.posto, nome: c.nome, funcao: c.funcao, expira_em: c.expira_em, ver_telefones: c.ver_telefones }, servico: sv, viaturas: vs, registros: (d.registros || []).filter(r => r.servico_id === s.id).sort((a, b) => b.criado_em.localeCompare(a.criado_em)) };
     },
     async listModelos() { return D().modelos || []; },
+    async delModelo(id) { const d = D(); d.modelos = (d.modelos || []).filter(m => m.id !== id); save(d); },
     async saveModelo(o) { const d = D(); d.modelos = d.modelos || []; if (o.id) { const m = d.modelos.find(x => x.id === o.id); Object.assign(m, o); save(d); return m; } const m = { ...o, id: uid() }; d.modelos.push(m); save(d); return m; },
     subscribe(sid, cb) { subs.add(cb); return () => subs.delete(cb); },
     reset() { try { localStorage.removeItem(K); } catch {} db = LOCAL ? seedLocal() : seed(); LS.set(K, db); },
@@ -4854,6 +4856,7 @@ async function telaServicos(app) {
   app.innerHTML = `<div class="wrap"><div class="mt">${navCmd("srv")}</div>
     <div class="row"><h2 style="margin:0" class="sp">Serviços</h2>
       ${podeAcessos() ? `<a class="btn sm" href="#/cmd/usuarios">${ic("users")} Acessos</a>` : ""}
+      ${podeUI("criar_servico") ? `<button class="btn sm" id="gMod">${ic("list")} Modelos</button>` : ""}
       <button class="btn pri sm" id="novo">${ic("plus")} Novo serviço</button></div>
     <div id="cfBan"></div>
     ${l.length ? (() => {
@@ -4920,6 +4923,7 @@ async function telaServicos(app) {
     } catch (x) { toast(errMsg(x), "err"); }
   };
   $("#novo").onclick = () => formServico(null, l[0]);
+  { const g = $("#gMod"); if (g) g.onclick = gerirModelos; }
   const fo = $("#fOpmSrv", app); if (fo) fo.onchange = () => { LS.set("mf_srv_opm", fo.value); telaServicos(app); };
   const F0 = S._fSrv || {}, refaz = () => { F0.n = 30; telaServicos(app); };
   const fq = $("#fQSrv", app); if (fq) { let t; fq.oninput = () => { clearTimeout(t); t = setTimeout(() => { F0.q = fq.value.trim(); refaz(); setTimeout(() => { const n = $("#fQSrv"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 0); }, 300); }; }
@@ -4932,6 +4936,51 @@ async function telaServicos(app) {
 }
 
 /* --------- criar/editar serviço --------- */
+/* campo de oficial: ao digitar só a CI, completa com posto, nome de guerra e CI do cadastro */
+function ligaCampoCI(inp) {
+  if (!inp) return; let tm;
+  inp.addEventListener("input", () => { clearTimeout(tm); const v = inp.value.trim(), d = digits(v); if (!d || d !== v.replace(/\s/g, "") || d.length < 4) return;
+    tm = setTimeout(async () => { const p = await S.api.staffLookup(d).catch(() => null); if (p && digits(inp.value) === d && /^\d+$/.test(inp.value.trim())) inp.value = `${up(p.posto || "")} ${up(p.nome_guerra || p.nome || "")} (${d})`.trim(); }, 450); });
+}
+
+/* administração dos modelos de operação: dados base, setores e escala guardada */
+async function gerirModelos() {
+  const lista = async () => (await S.api.listModelos().catch(() => [])).filter(m => !(m.dados && m.dados.equipe));
+  const sh = openModal(`<div class="sh"><h2>Modelos de operação</h2><button class="ib" data-x>${ic("x")}</button></div>
+    <p class="tiny" style="margin-top:0">O modelo traz só os dados fixos da operação. Comandante, coordenador e CPO são sempre informados ao criar o serviço.</p><div id="gmL"><div class="spin"></div></div>`);
+  const desenha = async () => {
+    const ms = await lista(), el = $("#gmL", sh);
+    el.innerHTML = ms.length ? ms.map(m => { const d = m.dados || {}, esc0 = d.escala_dias || d.capitaes || (d.coordenadores || []).length;
+      return `<div class="uRow"><div class="row"><div class="sp"><b>${esc(N(m.nome))}</b><div class="tiny">${esc(N(d.pr || ""))}${(d.setores || []).length ? ` • ${d.setores.length} setores` : ""}${esc0 ? " • tem escala antiga salva" : ""}</div></div>
+        <button class="btn sm" data-ed="${m.id}">${ic("edit")} Editar</button><button class="btn sm bad" data-rm="${m.id}">${ic("x")} Excluir</button></div></div>`; }).join("")
+      : `<div class="empty">Nenhum modelo salvo. Para criar, abra um serviço e use "Salvar como modelo".</div>`;
+    $$("[data-rm]", el).forEach(b => b.onclick = async () => { const m = ms.find(x => x.id === b.dataset.rm);
+      if (!(await confirmaDentro(sh, `Excluir o modelo ${N(m.nome)}? Os serviços já criados não mudam.`))) return;
+      try { await S.api.delModelo(m.id); toast("Modelo excluído.", "ok"); desenha(); } catch (x) { toast(errMsg(x), "err"); } });
+    $$("[data-ed]", el).forEach(b => b.onclick = () => editaModelo(ms.find(x => x.id === b.dataset.ed), sh, desenha));
+  };
+  desenha();
+}
+function editaModelo(m, sh, depois) {
+  const d = m.dados || {}, el = $("#gmL", sh), temEsc = !!(d.escala_dias || d.capitaes || (d.coordenadores || []).length);
+  el.innerHTML = `<form id="gmF" class="grid">
+    <div><label class="f">Nome do modelo</label><input name="nome" class="up" required value="${esc(m.nome)}"></div>
+    <div><label class="f">Operação</label><input name="operacao" class="up" value="${esc(d.operacao || "")}"></div>
+    <div class="grid g2"><div><label class="f">Turno</label><input name="turno" class="up" value="${esc(d.turno || "")}"></div><div><label class="f">Horário</label><input name="horario" value="${esc(d.horario || "")}"></div></div>
+    <div><label class="f">Ponto de reunião (PR)</label><input name="pr" class="up" value="${esc(d.pr || "")}"></div>
+    <div><label class="f">OPM responsável</label><select name="opm_id">${opmOpcoesPermitidas(d.opm_id || "")}</select></div>
+    <div><label class="f">Setores de atuação (opcional, um por linha)</label><textarea name="setores" class="up" rows="4">${esc((d.setores || []).join("\n"))}</textarea><div class="tiny">Deixe vazio para usar só as equipes como setor.</div></div>
+    ${temEsc ? `<label class="chip"><input type="checkbox" name="semEsc" checked> Apagar a escala antiga de capitães e coordenadores guardada neste modelo (não é mais usada)</label>` : ""}
+    <div class="row"><button type="button" class="btn" id="gmV">Voltar</button><button class="btn gold sp">${ic("check")} Salvar modelo</button></div></form>`;
+  const f = $("#gmF", el); $("#gmV", el).onclick = depois;
+  f.onsubmit = async e => { e.preventDefault();
+    const nd = { ...d, operacao: up(f.operacao.value), turno: up(f.turno.value), horario: f.horario.value.trim(), pr: up(f.pr.value), opm_id: f.opm_id.value || null,
+      setores: f.setores.value.split("\n").map(x => up(x.trim())).filter(Boolean) };
+    delete nd.coord; delete nd.cpo; delete nd.cmt_operacao;
+    if (f.semEsc && f.semEsc.checked) { delete nd.escala_dias; delete nd.capitaes; delete nd.coordenadores; }
+    try { await S.api.saveModelo({ id: m.id, nome: up(f.nome.value), dados: nd }); toast("Modelo salvo.", "ok"); depois(); } catch (x) { toast(errMsg(x), "err"); } };
+}
+
 async function formServico(s, base) {
   const novo = !s;
   let modelos = [];
@@ -4951,11 +5000,11 @@ async function formServico(s, base) {
         <div><label class="f">Horário</label><input name="horario" value="${esc(b.horario || "23h às 06h")}"></div></div>
       <div><label class="f">Ponto de reunião (PR)</label><input name="pr" class="up" value="${esc(b.pr || "")}"></div>
       <div class="grid g2"><div><label class="f">OPM responsável *</label><select name="opm_id" required>${opmOpcoesPermitidas(b.opm_id || (opmDoTexto(b.cpa_resp) || {}).id || "")}</select><input type="hidden" name="cpa_resp" value="${esc(b.cpa_resp || "")}"></div>
-        <div><label class="f">Coordenador</label><input name="coord" class="up" value="${esc(b.coord || "")}"></div>
-        <div><label class="f">Comandante da operação</label><input name="cmt_operacao" class="up" value="${esc(s ? s.cmt_operacao : ((S.perfil.posto || "") + " " + (S.perfil.nome || "")).trim())}"></div>
-        <div><label class="f">CPO / SA</label><input name="cpo" class="up" value="${esc(b.cpo || "")}"></div></div>
+        <div><label class="f">Coordenador</label><input name="coord" class="up" placeholder="Digite a CI (preenche sozinho) ou posto e nome" value="${esc(s ? s.coord || "" : "")}"></div>
+        <div><label class="f">Comandante da operação</label><input name="cmt_operacao" class="up" placeholder="Digite a CI (preenche sozinho) ou posto e nome" value="${esc(s ? s.cmt_operacao || "" : "")}"></div>
+        <div><label class="f">CPO / SA</label><input name="cpo" class="up" placeholder="Digite a CI (preenche sozinho) ou posto e nome" value="${esc(s ? s.cpo || "" : "")}"></div></div>
       <div id="escInfo" class="tiny"></div>
-      <div><label class="f">Setores de atuação (um por linha)</label><textarea name="setores" class="up" rows="5" placeholder="ORLA DO CENTRO&#10;MERCADO ADOLPHO LISBOA">${esc((b.setores || []).join("\n"))}</textarea></div>
+      <details class="pg" ${s && (s.setores || []).length ? "open" : ""}><summary>Setores de atuação (opcional – as equipes A a L já servem como setor)</summary><div class="mt"><textarea name="setores" class="up" rows="4" placeholder="Um por linha, só se precisar. Ex.: ORLA DO CENTRO">${esc(s ? (s.setores || []).join("\n") : "")}</textarea></div></details>
       <div><label class="f">Tipos de policiamento permitidos neste serviço</label><div class="chips" id="tpPerm">${TIPOS.map(([k, l]) => `<label class="chip"><input type="checkbox" name="tp_perm" value="${k}" ${tiposPerm(s || { extras: xb }).includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div><div class="tiny">Os tipos desmarcados não aparecem no cadastro das VTRs.</div></div>
       <details class="pg"><summary>Cabeçalho e modelo dos textos (opcional)</summary><div class="grid mt">
         <div class="grid g2"><div><label class="f">Tipo de serviço</label><select name="x_tipo">${[["operacao", "Operação"], ["ordinario", "Serviço ordinário"], ["evento", "Evento / segurança"]].map(([v, l]) => `<option value="${v}" ${(xb.tipo || fonte.dados.tipo || "operacao") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
@@ -4981,37 +5030,18 @@ async function formServico(s, base) {
       st(feitos.length ? `Preenchido: ${feitos.join(", ").replace("cmt_operacao", "comandante").replace("coord", "coordenador")}. Confira antes de salvar.` : "Não encontrei os dados do serviço no documento. Preencha manualmente.");
     } catch (x) { st("Não foi possível ler: " + errMsg(x)); } e.target.value = ""; }; }
   const f = $("#fs", sh);
-  const aplicaEscala = () => {
-    const d = fonte.dados || {}; const dt = f.data.value; const info = [];
-    const letra = (d.escala_dias || {})[dt]; const cap = letra && (d.capitaes || {})[letra];
-    if (cap) { f.cmt_operacao.value = `${cap.posto} ${cap.nome}${cap.ci ? " (" + cap.ci + ")" : ""}`.trim(); info.push(`Escala: equipe ${letra} – ${cap.posto} ${cap.nome} (CI ${cap.ci})`);
-      if (cap.ci) S.api.staffLookup(cap.ci).then(p => { if (p && f.data.value === dt) f.cmt_operacao.value = `${up(p.posto)} ${up(p.nome_guerra || cap.nome)} (${cap.ci})`; }).catch(() => {}); }
-    else if (d.escala_dias) { f.cmt_operacao.value = ""; info.push("Data fora da escala de capitães do modelo: informe o comandante."); }
-    const co = (d.coordenadores || []).find(c => c.data === dt);
-    if (co) { f.coord.value = `${co.posto} ${co.nome}${co.ci ? " (" + co.ci + ")" : ""}`.trim();
-      if (co.ci) S.api.staffLookup(co.ci).then(p => { if (p && f.data.value === dt) f.coord.value = `${up(p.posto)} ${up(p.nome_guerra || co.nome)} (${co.ci})`; }).catch(() => {}); info.push(`Coordenador: ${co.posto} ${co.nome}${co.pr ? " – PR " + co.pr : ""}`); }
-    else if ((d.coordenadores || []).length) { const ult = d.coordenadores.map(c => c.data).sort().pop(); f.coord.value = ""; info.push(`Sem coordenador na escala para esta data (a escala de coordenadores vai até ${fmtData(ult)}): informe o coordenador.`); }
-    $("#escInfo", sh).textContent = info.join(" • ");
-  };
   const aplicaFonte = () => {
     fonte = fontes.find(x => x.id === (f.fonte ? f.fonte.value : "")) || fonte; const d = fonte.dados || {};
     for (const k of ["operacao", "turno", "horario", "pr", "cpa_resp", "cpo"]) f[k].value = d[k] != null ? d[k] : (k === "turno" || k === "horario" ? f[k].value : "");
     f.opm_id.value = d.opm_id || (opmDoTexto(d.cpa_resp) || {}).id || "";
     const xe = d.extras || {}; for (const k of ["tipo", "estilo"]) { const v = xe[k] || d[k]; if (v) f["x_" + k].value = v; }
     for (const k of ["cabecalho", "cmt_grande_rot", "cmt_grande", "cmt_opm_rot", "cmt_opm", "ssa", "tel_func", "rodape", "area", "gps_tol"]) f["x_" + k].value = xe[k] || "";
-    f.cmt_operacao.value = ((S.perfil.posto || "") + " " + (S.perfil.nome || "") + (S.perfil.matricula ? ` (${S.perfil.matricula})` : "")).trim(); f.coord.value = d.coord || "";
-    f.setores.value = (d.setores || []).join("\n"); aplicaEscala();
+    f.cmt_operacao.value = ""; f.coord.value = ""; f.cpo.value = ""; f.setores.value = "";
   };
-  // escolhe sozinho o próximo dia de serviço da equipe de quem está logado (pela CI)
-  const proximoDia = () => {
-    const d = fonte.dados || {}; const ci = digits(S.perfil.matricula || ""); if (!d.escala_dias || !ci) return;
-    const letra = Object.keys(d.capitaes || {}).find(k => digits(d.capitaes[k].ci) === ci); if (!letra) return;
-    const h = hoje(); const dia = Object.keys(d.escala_dias).sort().find(x => x >= h && d.escala_dias[x] === letra);
-    if (dia) f.data.value = dia;
-  };
-  if (novo) { if (f.fonte) f.fonte.onchange = () => { aplicaFonte(); proximoDia(); aplicaEscala(); }; f.data.onchange = aplicaEscala; aplicaFonte(); proximoDia(); aplicaEscala(); }
+  if (novo) { if (f.fonte) f.fonte.onchange = aplicaFonte; aplicaFonte(); }
+  for (const k of ["cmt_operacao", "coord", "cpo"]) ligaCampoCI(f[k]);
   const rids = novo ? "srv_novo" : "srv_" + s.id, rrs = RASC.get(rids);
-  if (rrs) { f.insertAdjacentHTML("afterbegin", avisoRascunho(rrs)); aplicaCampos(f, rrs.d); if (novo) aplicaEscala(); }
+  if (rrs) { f.insertAdjacentHTML("afterbegin", avisoRascunho(rrs)); aplicaCampos(f, rrs.d); }
   f.insertAdjacentHTML("beforeend", `<div class="rascSt"></div>`);
   const ras = autoRascunho(f, rids, lerCampos);
   { const dsc = $("[data-descarta]", f); if (dsc) dsc.onclick = () => { ras.limpa(); closeModal(); formServico(s, base); }; }
