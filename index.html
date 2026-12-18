@@ -2404,6 +2404,10 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
   .limSet small{display:block;color:#b45309;font-size:10px;font-weight:700}
   .limSetSrv{font-size:13px}.limSet.on{color:#b45309}
   .mfZlow .limSet{display:none}.mfZlow .limCic{font-size:12px}
+  .limCpa{transform:translate(-50%,-50%);color:#7f1d1d;font:800 13px/1 system-ui;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}.mfZhi .limCpa{display:none}
+  .camB{background:#fff;color:#1f2937;border:0;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.35);padding:7px 10px;font:600 13px system-ui;cursor:pointer;display:flex;gap:6px;align-items:center}
+  .camP{background:#fff;color:#1f2937;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.35);padding:10px;margin-top:6px;width:210px;max-height:260px;max-width:70vw;font:13px/1.35 system-ui;display:grid;gap:6px}
+  .camP label{display:flex;gap:7px;align-items:center;cursor:pointer}.camP select{width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#1f2937;font:13px system-ui}.camP .t{font-weight:700;margin-top:2px}.camP input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;flex:none;accent-color:#1d4f91}.camP{max-height:calc(100% - 20px);overflow:auto}
   .lblSetor{background:rgba(255,255,255,.85);border:1px solid #0f172a55;box-shadow:none;color:#0f172a;font:700 11px/1.1 system-ui;padding:1px 4px;border-radius:4px;text-align:center}
   .lblSetor::before{display:none}
   .lblSetor small{display:block;font-weight:600;font-size:10px;color:#b45309}
@@ -4456,7 +4460,7 @@ async function verSede(o, depois) {
     <div class="tiny" id="sdDica"></div>`);
   try { await carregaLeaflet(); } catch (x) { $("#sdMap").innerHTML = `<div class="tiny">${esc(errMsg(x))}</div>`; return; }
   const m = L.map($("#sdMap")).setView(temPt ? [o.lat, o.lng] : CENTRO, temPt ? 15 : 12), b = [];
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m); ctlCamadas(m, { set: true });
   for (const k of areas) for (const [i, r] of TOPO.cic[k].f.entries()) { const p = L.polygon([r, ...((TOPO.cic[k].h || [])[i] || [])], { color: "#dc2626", weight: 1.5, fillOpacity: .06 }).addTo(m).bindTooltip(k); b.push(p.getBounds()); }
   let mk = temPt ? L.marker([o.lat, o.lng]).addTo(m).bindPopup(`<b>${esc(o.sigla)}</b><br>${esc(endTit(o.endereco))}`) : null;
   if (temPt) b.push(L.latLngBounds([[o.lat, o.lng], [o.lat, o.lng]]));
@@ -4778,7 +4782,7 @@ async function telaUnificado(app, opm) {
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
   const cics = desc.map(opmById).filter(x => x && x.tipo === "cicom").map(x => x.sigla), b = [];
   for (const k of cics) { const v = TOPO.cic[k]; if (!v) continue; for (const [i, rr] of v.f.entries()) { const p = L.polygon([rr, ...((v.h || [])[i] || [])], { color: "#dc2626", weight: 1.5, fillOpacity: .04 }).addTo(m).bindTooltip(k); b.push(p.getBounds()); } }
-  desenhaSedes(m, desc);
+  desenhaSedes(m, desc); ctlCamadas(m, { cic: !cics.length, set: false });
   for (const v of comPos) { L.circleMarker([v.lat, v.lng], { radius: 7, color: "#fff", weight: 2, fillColor: COR[cat(v)], fillOpacity: 1 }).addTo(m).bindPopup(`<b>${esc(limpaPrefixo(v.prefixo))}</b><br>${esc(N(v.s.operacao))}<br>${esc(v.status || "sem status")}`); b.push(L.latLngBounds([[v.lat, v.lng], [v.lat, v.lng]])); }
   if (b.length) m.fitBounds(b.reduce((a, x) => a.extend(x)), { padding: [16, 16], maxZoom: 15 });
   $("#uMapaT").textContent = `${comPos.length} de ${emprego.length} VTR com posição nos últimos 30 minutos.${cics.length ? " Linhas vermelhas: CICOMs desta OPM." : ""}`;
@@ -5393,7 +5397,8 @@ function definirSetor(vs, sel0) {
     if (q.length) { pend = { tipo, val, q }; return desenha(); }
     e.add(val); pend = null; desenha(); };
   const sh = openModal(`<div class="sh"><h2>${vs.length === 1 ? "Destino da " + esc(nomeVtr(vs[0])) : "Distribuir equipes e setores"}</h2><button class="ib" data-x>${ic("x")}</button></div>
-    <p class="tiny" style="margin-top:0">${vs.length > 1 ? "1. Toque na VTR. 2. Toque nas equipes e setores dela (toque de novo para tirar). " : "Toque nas equipes e setores desta VTR (toque de novo para tirar). "}Uma VTR pode ficar com várias equipes e setores; cada equipe fica com uma VTR só.</p>
+    <p class="tiny" style="margin-top:0">${vs.length > 1 ? "1. Toque na VTR. 2. Toque nas equipes e setores dela (toque de novo para tirar). " : "Toque nas equipes e setores desta VTR (toque de novo para tirar). "}Uma VTR pode ficar com várias equipes e setores; cada equipe fica com uma VTR só.<button type="button" class="hq" id="dHq" aria-expanded="false" aria-label="Como funciona">?</button></p>
+    <div class="hqT" id="dHqT" hidden>Escolha como quiser: <b>só a equipe</b> (cartão-programa: a VTR recebe o cartão e o setor dele), <b>só setores</b> (aba Setores oficiais: escolha a CICOM, por exemplo a 24ª, e toque em um ou mais setores; “Todos desta CICOM” marca todos) ou <b>equipe e setores juntos</b> (toque nos dois). Locais fora dos setores oficiais ficam na aba Outros.</div>
     ${vs.length > 1 ? `<div class="dVs" id="dVs"></div>` : `<div id="dVs" hidden></div>`}
     <div class="dStat" id="dSt"></div>
     <div class="seg dAb" id="dAb"></div>
@@ -5402,6 +5407,7 @@ function definirSetor(vs, sel0) {
     <label class="chk mt"><input type="checkbox" id="fix" checked> Fixar: a guarnição não pode trocar o setor</label>
     <div class="row mt"><span class="sp"></span><button class="btn" data-x>Cancelar</button><button class="btn gold" id="ok">${ic("check")} Salvar</button></div>`);
   sh.addEventListener("click", ev => { const t = ev.target;
+    if (t.closest("#dHq")) { const x = $("#dHqT", sh); x.hidden = !x.hidden; t.closest("#dHq").setAttribute("aria-expanded", String(!x.hidden)); return; }
     const vb = t.closest("[data-vs]"); if (vb) { sel = vb.dataset.vs; kSel = st[sel].k; pend = null; return desenha(); }
     const ab = t.closest("[data-ab]"); if (ab) { aba = ab.dataset.ab; pend = null; return desenha(); }
     const tl = t.closest(".dTile"); if (tl) return alterna(tl.dataset.t, tl.dataset.val);
@@ -6010,6 +6016,51 @@ function desenhaAreasPMAM(grupo) {
     L.polyline(x.l, { color: "#dc2626", weight: divCpa ? 4.5 : 3.2, opacity: 1, interactive: false }).addTo(grupo); }
   if (TOPO.ssp && !f.cicom) for (const [c, ls] of Object.entries(TOPO.ln.p)) if (!f.cpa || c === f.cpa) for (const l of ls) L.polyline(l, { color: "#7f1d1d", weight: 5.5, opacity: 1, interactive: false }).addTo(grupo);
 }
+/* Camadas em qualquer mapa: CPAs, CICOMs e setores, com filtro (botão “Camadas” no canto do mapa). Só desenho: não captura cliques. */
+function ctlCamadas(m, def) {
+  const K = "mf_cam", st = { cpa: false, cic: false, set: false, fc: "", fk: "", fs: "", ...(def || {}), ...(LS.get(K, null) || {}) }, g = L.layerGroup().addTo(m);
+  const ctl = L.control({ position: "topright" });
+  ctl.onAdd = () => { const d = L.DomUtil.create("div"); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+    d.innerHTML = `<button type="button" class="camB" aria-expanded="false">${ic("list", 14)} Camadas</button><div class="camP" hidden>
+      <label><input type="checkbox" data-c="cpa"> CPAs</label><label><input type="checkbox" data-c="cic"> CICOMs</label><label><input type="checkbox" data-c="set"> Setores</label>
+      <div class="t">Ver só</div><select data-f="fc"></select><select data-f="fk"></select><select data-f="fs"></select></div>`;
+    const b = d.querySelector(".camB"), pn = d.querySelector(".camP");
+    b.onclick = () => { pn.hidden = !pn.hidden; b.setAttribute("aria-expanded", String(!pn.hidden)); };
+    const opc = () => { const [fc, fk, fs] = ["fc", "fk", "fs"].map(k => d.querySelector(`[data-f=${k}]`));
+      fc.innerHTML = `<option value="">Todos os CPAs</option>` + Object.keys(COR_CPA).map(c => `<option ${st.fc === c ? "selected" : ""}>${esc(c)}</option>`).join("");
+      fk.innerHTML = `<option value="">Todas as CICOMs</option>` + Object.keys(TOPO.cic).filter(k => !st.fc || TOPO.cic[k].cpa === st.fc).sort((a, b) => parseInt(a) - parseInt(b)).map(k => `<option ${st.fk === k ? "selected" : ""}>${esc(k)}</option>`).join("");
+      fs.innerHTML = `<option value="">Todos os setores</option>` + (st.fk ? Object.keys(TOPO.sec[st.fk] || {}).sort((a, b) => a - b).map(n => `<option value="${n}" ${st.fs === n ? "selected" : ""}>Setor ${n}</option>`).join("") : ""); fs.disabled = !st.fk;
+      for (const c of d.querySelectorAll("[data-c]")) c.checked = !!st[c.dataset.c]; };
+    d.addEventListener("change", e => { const t = e.target;
+      if (t.dataset.c) st[t.dataset.c] = t.checked;
+      if (t.dataset.f === "fc") { st.fc = t.value; st.fk = ""; st.fs = ""; }
+      if (t.dataset.f === "fk") { st.fk = t.value; st.fs = ""; if (t.value) st.fc = TOPO.cic[t.value].cpa; }
+      if (t.dataset.f === "fs") st.fs = t.value;
+      if (t.dataset.f && (st.fc || st.fk) && !st.cpa && !st.cic && !st.set) st.cic = true;
+      if (t.dataset.f === "fs" && st.fs) st.set = true;
+      LS.set(K, st); opc(); desenha(!!t.dataset.f); });
+    opc(); return d; };
+  ctl.addTo(m);
+  const desenha = enquadra => { g.clearLayers();
+    const ks = new Set(Object.keys(TOPO.cic).filter(k => (!st.fc || TOPO.cic[k].cpa === st.fc) && (!st.fk || k === st.fk)));
+    if (st.cpa) { const pos = {};
+      for (const k of ks) { const v = TOPO.cic[k]; for (const [i, rr] of v.f.entries()) L.polygon([rr, ...((v.h || [])[i] || [])], { stroke: false, fillColor: COR_ZONA[v.cpa] || "#94a3b8", fillOpacity: .4, interactive: false }).addTo(g); (pos[v.cpa] = pos[v.cpa] || []).push(v.lb); }
+      if (TOPO.ssp) { for (const [c, ls] of Object.entries(TOPO.ln.p)) if (!st.fc || c === st.fc) for (const l of ls) L.polyline(l, { color: "#7f1d1d", weight: 4, interactive: false }).addTo(g); }
+      else for (const x of TOPO.ln.c) if (x.k.some(k => ks.has(k)) && (x.k.length < 2 || new Set(x.k.map(k => TOPO.cic[k].cpa)).size > 1)) L.polyline(x.l, { color: "#7f1d1d", weight: 4, interactive: false }).addTo(g);
+      if (!st.fk) for (const [c, ps] of Object.entries(pos)) if (c && ps.length) lblLim([ps.reduce((a, p) => a + p[0], 0) / ps.length, ps.reduce((a, p) => a + p[1], 0) / ps.length], esc(c), "limCpa").addTo(g); }
+    if (st.cic) { for (const x of TOPO.ln.c) if (x.k.some(k => ks.has(k))) L.polyline(x.l, { color: "#dc2626", weight: 2.6, interactive: false }).addTo(g);
+      for (const k of ks) lblLim(TOPO.cic[k].lb, esc(k.replace(" CICOM", "")), "limCic").addTo(g); }
+    if (st.set) { for (const x of TOPO.ln.s) if (ks.has(x.k[0])) L.polyline(x.l, { color: "#1e3a8a", weight: 1.4, opacity: .85, interactive: false }).addTo(g);
+      for (const k of ks) for (const [n, v] of Object.entries(TOPO.sec[k] || {})) { const on = st.fk === k && st.fs === n;
+        if (on) for (const p of v.p) L.polygon(p, { color: "#d97706", weight: 3, fillColor: "#d97706", fillOpacity: .18, interactive: false }).addTo(g);
+        lblLim(v.lb, n, "limSet" + (on ? " on" : "")).addTo(g); } }
+    g.eachLayer(l => l.bringToBack && l.bringToBack());
+    if (enquadra && (st.fc || st.fk)) { const pts = st.fs && st.fk ? ((TOPO.sec[st.fk] || {})[st.fs] || { p: [] }).p.flat() : [...ks].flatMap(k => TOPO.cic[k].f.flat()); if (pts.length) m.fitBounds(pts, { padding: [16, 16], animate: false }); } };
+  const zc = () => { const z = m.getZoom(), el = m.getContainer(); el.classList.toggle("mfZlow", z < 13); el.classList.toggle("mfZmid", z === 13); el.classList.toggle("mfZhi", z >= 14); };
+  m.on("zoomend", zc); zc(); desenha(false);
+  const re = () => desenha(false); window.addEventListener("mf-limites", re); m.on("unload", () => window.removeEventListener("mf-limites", re));
+  return { redesenha: re };
+}
 /* Limites oficiais da SSP-AM (camadas públicas do painel geoseguranca, ArcGIS): DIP/CICOM, setores e CPA.
    Baixados ao abrir o sistema e guardados no aparelho por 7 dias; sem conexão, vale o mapa digitalizado embutido. */
 const LIM_SSP = { base: "https://services3.arcgis.com/5yrshRp0yzXAppIi/arcgis/rest/services/", dip: "dips_capital_gdb/FeatureServer/0", set: "divisao_seguranca/FeatureServer/1", cpa: "CPA_Seccional/FeatureServer/0" };
@@ -6442,7 +6493,7 @@ function mapaGuarnicao(s, v) {
   carregaLeaflet().then(() => {
     const el = $("#mvMapa"); if (!el) return;
     const m = L.map(el).setView(CENTRO, 15);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m); ctlCamadas(m, { set: true });
     const g = L.layerGroup().addTo(m), pts = desenhaArea(g, s, v.setor, !!(cartaoDaVtr(s, v) && cartaoDaVtr(s, v).lat)) || [];
     for (const p of (s.pontos || []).filter(p => ["pr", "base", "setor", "local", "atencao"].includes(p.tipo) && !(p.tipo === "setor" && cartaoDaVtr(s, v)))) marcaPonto(p, g, { mapa: m });
     controlesMapa(m, () => (s.pontos || []).filter(p => p.tipo !== "alvo"), { semAlvo: true });
@@ -7073,7 +7124,7 @@ function editaCartao(c0, el) {
   carregaLeaflet().then(() => {
     const box = $("#kMapa", sh); if (!box) return;
     m = L.map(box).setView(c.lat ? [c.lat, c.lng] : CENTRO, c.lat ? 17 : 15);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m); ctlCamadas(m, { set: true });
     const g = L.layerGroup().addTo(m); { const ar = areaServico(s); if (ar) for (const b of ar.bairros) L.polygon(b.c, { color: "#1d4f91", weight: 2, dashArray: b.parcial ? "6 6" : null, fillOpacity: .03, interactive: false }).addTo(g); }
     for (const o of lista) if (o.lat && (!c0 || o.id !== c0.id)) { L.circle([o.lat, o.lng], { radius: o.raio || RAIO_CART, color: "#64748b", weight: 1, fillOpacity: .04, interactive: false }).addTo(g); L.marker([o.lat, o.lng], { icon: L.divIcon({ className: "", iconSize: null, html: `<div class="mkCart dim">${esc(o.id)}</div>` }), interactive: false }).addTo(g); }
     gItens = L.layerGroup().addTo(m);
@@ -7150,7 +7201,7 @@ function editaAreaInt(el) {
   };
   carregaLeaflet().then(() => {
     const box = $("#aiMapa", sh); if (!box) return;
-    m = L.map(box); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
+    m = L.map(box); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m); ctlCamadas(m, { set: true });
     const a = areaServico(s); if (a) for (const b of a.bairros) L.polygon(b.c, { color: "#1d4f91", weight: 2, dashArray: b.parcial ? "6 6" : null, fillOpacity: .02, interactive: false }).addTo(m);
     g = L.layerGroup().addTo(m); desenha();
     const ref = pts.length ? pts : cartoesDe(s).filter(c => c.lat).map(c => [c.lat, c.lng]); ref.length ? m.fitBounds(ref, { padding: [20, 20], animate: false }) : m.setView(CENTRO, 15);
