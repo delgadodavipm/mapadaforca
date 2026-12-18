@@ -2364,6 +2364,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--acc);box-shadow:0 0 0
 input.up{text-transform:none}
 b,strong{font-weight:600}
 label.f{display:block;font-size:13px;font-weight:500;color:var(--tx2);margin:0 0 5px}
+.hq{display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border-radius:50%;border:1px solid var(--bd,#3a4250);background:transparent;color:var(--tx2);font:600 11px/1 inherit;cursor:pointer;vertical-align:1px;padding:0}.hq[aria-expanded=true]{background:var(--acc,#2f6fd6);color:#fff;border-color:transparent}.hqT{font-size:12.5px;line-height:1.45;color:var(--tx2);background:rgba(127,140,160,.1);border-radius:8px;padding:8px 10px;margin:0 0 6px}
+.prevT{white-space:pre-wrap;font:13px/1.45 ui-monospace,monospace;background:rgba(127,140,160,.1);border-radius:8px;padding:10px;margin:0}
 .wrap{max-width:1200px;margin:0 auto;padding:16px}
 .narrow{max-width:620px}
 /* barra superior */
@@ -4936,6 +4938,14 @@ async function telaServicos(app) {
 }
 
 /* --------- criar/editar serviço --------- */
+/* ajuda “?”: todo label com data-h ganha um botão que mostra/esconde a explicação logo abaixo */
+function ligaAjuda(root) {
+  $$("label[data-h]", root).forEach(l => { if (l.querySelector(".hq")) return;
+    const b = document.createElement("button"); b.type = "button"; b.className = "hq"; b.textContent = "?"; b.setAttribute("aria-label", "O que é este campo"); b.setAttribute("aria-expanded", "false");
+    const t = document.createElement("div"); t.className = "hqT"; t.textContent = l.dataset.h; t.hidden = true;
+    b.onclick = e => { e.preventDefault(); e.stopPropagation(); t.hidden = !t.hidden; b.setAttribute("aria-expanded", String(!t.hidden)); };
+    l.appendChild(b); l.after(t); });
+}
 /* campo de oficial: ao digitar só a CI, completa com posto, nome de guerra e CI do cadastro */
 function ligaCampoCI(inp) {
   if (!inp) return; let tm;
@@ -4967,12 +4977,12 @@ function editaModelo(m, sh, depois) {
     <div><label class="f">Nome do modelo</label><input name="nome" class="up" required value="${esc(m.nome)}"></div>
     <div><label class="f">Operação</label><input name="operacao" class="up" value="${esc(d.operacao || "")}"></div>
     <div class="grid g2"><div><label class="f">Turno</label><input name="turno" class="up" value="${esc(d.turno || "")}"></div><div><label class="f">Horário</label><input name="horario" value="${esc(d.horario || "")}"></div></div>
-    <div><label class="f">Ponto de reunião (PR)</label><input name="pr" class="up" value="${esc(d.pr || "")}"></div>
+    <div><label class="f" data-h="Local de encontro da tropa no início do turno. Aparece no texto e no mapa.">Ponto de reunião (PR)</label><input name="pr" class="up" value="${esc(d.pr || "")}"></div>
     <div><label class="f">OPM responsável</label><select name="opm_id">${opmOpcoesPermitidas(d.opm_id || "")}</select></div>
     <div><label class="f">Setores de atuação (opcional, um por linha)</label><textarea name="setores" class="up" rows="4">${esc((d.setores || []).join("\n"))}</textarea><div class="tiny">Deixe vazio para usar só as equipes como setor.</div></div>
     ${temEsc ? `<label class="chip"><input type="checkbox" name="semEsc" checked> Apagar a escala antiga de capitães e coordenadores guardada neste modelo (não é mais usada)</label>` : ""}
     <div class="row"><button type="button" class="btn" id="gmV">Voltar</button><button class="btn gold sp">${ic("check")} Salvar modelo</button></div></form>`;
-  const f = $("#gmF", el); $("#gmV", el).onclick = depois;
+  const f = $("#gmF", el); $("#gmV", el).onclick = depois; ligaAjuda(el);
   f.onsubmit = async e => { e.preventDefault();
     const nd = { ...d, operacao: up(f.operacao.value), turno: up(f.turno.value), horario: f.horario.value.trim(), pr: up(f.pr.value), opm_id: f.opm_id.value || null,
       setores: f.setores.value.split("\n").map(x => up(x.trim())).filter(Boolean) };
@@ -4994,28 +5004,30 @@ async function formServico(s, base) {
     <form id="fs" class="grid">
       <div class="row"><label class="btn sm" style="cursor:pointer">${ic("camera")} Preencher pela OS ou escala (foto ou arquivo)<input type="file" id="osF" accept="image/*,application/pdf,.txt" hidden></label><span class="tiny sp" id="osSt">Lido no próprio aparelho. Confira e ajuste os campos depois.</span></div>
       ${novo && fontes.length > 1 ? `<div><label class="f">Criar a partir de</label><select name="fonte">${fontes.map(x => `<option value="${esc(x.id)}">${esc(N(x.nome))}</option>`).join("")}</select></div>` : ""}
-      <div><label class="f">Operação *</label><input name="operacao" class="up" required value="${esc(b.operacao || "")}" placeholder="Ex.: SATURAÇÃO CENTRO"></div>
+      <div><label class="f" data-h="Nome da operação como sai no título do texto e na lista de serviços.">Operação *</label><input name="operacao" class="up" required value="${esc(b.operacao || "")}" placeholder="Ex.: SATURAÇÃO CENTRO"></div>
       <div class="grid g3"><div><label class="f">Data (início do turno) *</label><input name="data" type="date" required value="${esc(s ? s.data : hoje())}"></div>
         <div><label class="f">Turno</label><input name="turno" class="up" list="dlTurno" value="${esc(b.turno || "2º TURNO")}"></div>
         <div><label class="f">Horário</label><input name="horario" value="${esc(b.horario || "23h às 06h")}"></div></div>
-      <div><label class="f">Ponto de reunião (PR)</label><input name="pr" class="up" value="${esc(b.pr || "")}"></div>
+      <div><label class="f" data-h="Local de encontro da tropa no início do turno. Aparece no texto e no mapa.">Ponto de reunião (PR)</label><input name="pr" class="up" value="${esc(b.pr || "")}"></div>
       <div class="grid g2"><div><label class="f">OPM responsável *</label><select name="opm_id" required>${opmOpcoesPermitidas(b.opm_id || (opmDoTexto(b.cpa_resp) || {}).id || "")}</select><input type="hidden" name="cpa_resp" value="${esc(b.cpa_resp || "")}"></div>
-        <div><label class="f">Coordenador</label><input name="coord" class="up" placeholder="Digite a CI (preenche sozinho) ou posto e nome" value="${esc(s ? s.coord || "" : "")}"></div>
-        <div><label class="f">Comandante da operação</label><input name="cmt_operacao" class="up" placeholder="Digite a CI (preenche sozinho) ou posto e nome" value="${esc(s ? s.cmt_operacao || "" : "")}"></div>
-        <div><label class="f">CPO / SA</label><input name="cpo" class="up" placeholder="Digite a CI (preenche sozinho) ou posto e nome" value="${esc(s ? s.cpo || "" : "")}"></div></div>
+        <div><label class="f" data-h="Oficial coordenador deste turno. Muda a cada serviço: digite a CI e o sistema completa posto e nome.">Coordenador</label><input name="coord" class="up" placeholder="Digite a CI (preenche sozinho) ou posto e nome" value="${esc(s ? s.coord || "" : "")}"></div>
+        <div><label class="f" data-h="Oficial que comanda este turno. Muda a cada serviço: digite a CI e o sistema completa posto e nome.">Comandante da operação</label><input name="cmt_operacao" class="up" placeholder="Digite a CI (preenche sozinho) ou posto e nome" value="${esc(s ? s.cmt_operacao || "" : "")}"></div>
+        <div><label class="f" data-h="Oficial do CPO ou supervisor de área deste turno. Digite a CI e o sistema completa.">CPO / SA</label><input name="cpo" class="up" placeholder="Digite a CI (preenche sozinho) ou posto e nome" value="${esc(s ? s.cpo || "" : "")}"></div></div>
       <div id="escInfo" class="tiny"></div>
       <details class="pg" ${s && (s.setores || []).length ? "open" : ""}><summary>Setores de atuação (opcional – as equipes A a L já servem como setor)</summary><div class="mt"><textarea name="setores" class="up" rows="4" placeholder="Um por linha, só se precisar. Ex.: ORLA DO CENTRO">${esc(s ? (s.setores || []).join("\n") : "")}</textarea></div></details>
-      <div><label class="f">Tipos de policiamento permitidos neste serviço</label><div class="chips" id="tpPerm">${TIPOS.map(([k, l]) => `<label class="chip"><input type="checkbox" name="tp_perm" value="${k}" ${tiposPerm(s || { extras: xb }).includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div><div class="tiny">Os tipos desmarcados não aparecem no cadastro das VTRs.</div></div>
-      <details class="pg"><summary>Cabeçalho e modelo dos textos (opcional)</summary><div class="grid mt">
-        <div class="grid g2"><div><label class="f">Tipo de serviço</label><select name="x_tipo">${[["operacao", "Operação"], ["ordinario", "Serviço ordinário"], ["evento", "Evento / segurança"]].map(([v, l]) => `<option value="${v}" ${(xb.tipo || fonte.dados.tipo || "operacao") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-          <div><label class="f">Texto padrão</label><select name="x_estilo">${ESTILOS.slice(0, 4).map(([v, l]) => `<option value="${v}" ${(xb.estilo || fonte.dados.estilo || "lista") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
-        <div><label class="f">Cabeçalho (uma linha por linha do texto)</label><textarea name="x_cabecalho" class="up" rows="3" placeholder="POLÍCIA MILITAR DO AMAZONAS&#10;CPA SUL&#10;4ª CICOM">${xv("cabecalho")}</textarea></div>
-        <div class="grid g2"><div><label class="f">Rótulo grande comando</label><input name="x_cmt_grande_rot" class="up" value="${xv("cmt_grande_rot")}" placeholder="CMT DO CPA"></div><div><label class="f">Nome</label><input name="x_cmt_grande" class="up" value="${xv("cmt_grande")}"></div>
-          <div><label class="f">Rótulo cmt da OPM</label><input name="x_cmt_opm_rot" class="up" value="${xv("cmt_opm_rot")}" placeholder="CMT DA 4ª CICOM"></div><div><label class="f">Nome</label><input name="x_cmt_opm" class="up" value="${xv("cmt_opm")}"></div>
-          <div><label class="f">SSA</label><input name="x_ssa" class="up" value="${xv("ssa")}"></div><div><label class="f">Telefone funcional</label><input name="x_tel_func" value="${xv("tel_func")}"></div></div>
-          <div><label class="f">Localização: tolerância após o término (min)</label><input name="x_gps_tol" type="number" min="0" max="240" step="5" placeholder="30" value="${xv("gps_tol")}"></div>
-          <div><label class="f">Área do serviço (delimitação no mapa)</label><select name="x_area"><option value="">Automática pelo nome/setores</option>${Object.keys(AREAS).map(k => `<option ${xv("area") === k ? "selected" : ""}>${k}</option>`).join("")}</select></div>
-        <div><label class="f">Frase final</label><input name="x_rodape" value="${xv("rodape")}" placeholder="Um bom serviço a todos"></div></div></details>
+      <div><label class="f" data-h="Desmarque o que não existe neste serviço (ex.: sem motos). O tipo desmarcado some do cadastro das VTRs.">Tipos de policiamento permitidos neste serviço</label><div class="chips" id="tpPerm">${TIPOS.map(([k, l]) => `<label class="chip"><input type="checkbox" name="tp_perm" value="${k}" ${tiposPerm(s || { extras: xb }).includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div><div class="tiny">Os tipos desmarcados não aparecem no cadastro das VTRs.</div></div>
+      <details class="pg"><summary>Como sai o texto do mapa da força (opcional)</summary><div class="grid mt"><div class="tiny">Fica salvo no modelo da operação e muda só o texto enviado no WhatsApp e o relatório. Vazio, o texto sai no formato padrão.</div>
+        <div class="grid g2"><div><label class="f" data-h="Operação, serviço ordinário ou evento. Ajusta o título e a ordem das informações do texto.">Tipo de serviço</label><select name="x_tipo">${[["operacao", "Operação"], ["ordinario", "Serviço ordinário"], ["evento", "Evento / segurança"]].map(([v, l]) => `<option value="${v}" ${(xb.tipo || fonte.dados.tipo || "operacao") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+          <div><label class="f" data-h="Formato do texto que o sistema monta (ex.: Mapa da força). Você pode trocar depois na aba do texto.">Texto padrão</label><select name="x_estilo">${ESTILOS.slice(0, 4).map(([v, l]) => `<option value="${v}" ${(xb.estilo || fonte.dados.estilo || "lista") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
+        <div><label class="f" data-h="Linhas que abrem o texto, em negrito. O que aparece em cinza é só exemplo e não é usado. Vazio: o texto começa direto pelo título.">Cabeçalho (uma linha por linha do texto)</label><textarea name="x_cabecalho" class="up" rows="3" placeholder="POLÍCIA MILITAR DO AMAZONAS&#10;CPA SUL&#10;4ª CICOM">${xv("cabecalho")}</textarea></div>
+        <div class="grid g2"><div><label class="f" data-h="Cria a linha “RÓTULO: NOME” no bloco de comando. Ex.: CMT DO CPA SUL. Vazio: a linha não aparece.">Rótulo grande comando</label><input name="x_cmt_grande_rot" class="up" value="${xv("cmt_grande_rot")}" placeholder="CMT DO CPA"></div><div><label class="f">Nome</label><input name="x_cmt_grande" class="up" value="${xv("cmt_grande")}"></div>
+          <div><label class="f" data-h="Linha do comandante da unidade (ex.: CMT DA 4ª CICOM). Vazio: a linha não aparece.">Rótulo cmt da OPM</label><input name="x_cmt_opm_rot" class="up" value="${xv("cmt_opm_rot")}" placeholder="CMT DA 4ª CICOM"></div><div><label class="f">Nome</label><input name="x_cmt_opm" class="up" value="${xv("cmt_opm")}"></div>
+          <div><label class="f" data-h="Acrescenta a linha SSA no bloco de comando. Vazio: não aparece.">SSA</label><input name="x_ssa" class="up" value="${xv("ssa")}"></div><div><label class="f" data-h="Telefone de plantão mostrado no texto. Vazio: não aparece.">Telefone funcional</label><input name="x_tel_func" value="${xv("tel_func")}"></div></div>
+          <div><label class="f" data-h="Por quantos minutos, após o fim do turno, a posição das guarnições ainda aparece no mapa. Vazio: 30 minutos.">Localização: tolerância após o término (min)</label><input name="x_gps_tol" type="number" min="0" max="240" step="5" placeholder="30" value="${xv("gps_tol")}"></div>
+          <div><label class="f" data-h="Contorno desenhado no mapa. Automática: o sistema escolhe pelo nome da operação e pelos setores.">Área do serviço (delimitação no mapa)</label><select name="x_area"><option value="">Automática pelo nome/setores</option>${Object.keys(AREAS).map(k => `<option ${xv("area") === k ? "selected" : ""}>${k}</option>`).join("")}</select></div>
+        <div><label class="f" data-h="Última linha do texto. Vazio: “Bom serviço a todos.”">Frase final</label><input name="x_rodape" value="${xv("rodape")}" placeholder="Um bom serviço a todos"></div>
+        <div><label class="f">Prévia (início e fim do texto)</label><pre class="prevT" id="prevT"></pre></div>
+      </div></details>
       <datalist id="dlTurno"><option value="1º TURNO"><option value="2º TURNO"><option value="TURNO ÚNICO"></datalist>
       <button class="btn pri blk">${ic("check")} ${novo ? "Criar serviço" : "Salvar"}</button>
       ${!novo && podeExcluir(s) ? `<button type="button" class="btn bad blk" id="fsDel">${ic("x")} Excluir este serviço</button>` : ""}
@@ -5040,6 +5052,18 @@ async function formServico(s, base) {
   };
   if (novo) { if (f.fonte) f.fonte.onchange = aplicaFonte; aplicaFonte(); }
   for (const k of ["cmt_operacao", "coord", "cpo"]) ligaCampoCI(f[k]);
+  ligaAjuda(sh);
+  { const pv = () => { const v = k => (f[k] ? f[k].value.trim() : ""), L = [];
+      v("x_cabecalho").split("\n").filter(Boolean).forEach(x => L.push("*" + up(x) + "*"));
+      L.push(`*MAPA DA FORÇA – OP. ${up(v("operacao") || "…")}*`, "");
+      if (v("x_cmt_grande")) L.push(`*${up(v("x_cmt_grande_rot") || "CMT")}:* ${up(v("x_cmt_grande"))}`);
+      if (v("x_cmt_opm")) L.push(`*${up(v("x_cmt_opm_rot") || "CMT DA OPM")}:* ${up(v("x_cmt_opm"))}`);
+      L.push(`*CMT DA OPERAÇÃO:* ${up(v("cmt_operacao") || "…")}`);
+      if (v("x_ssa")) L.push(`*SSA:* ${up(v("x_ssa"))}`);
+      if (v("x_tel_func")) L.push(`*Telefone funcional:* ${v("x_tel_func")}`);
+      L.push("", "(viaturas e equipes)", "", `_${v("x_rodape") || "Bom serviço a todos."}_`);
+      $("#prevT", sh).textContent = L.join("\n"); };
+    f.addEventListener("input", pv); f.addEventListener("change", pv); pv(); }
   const rids = novo ? "srv_novo" : "srv_" + s.id, rrs = RASC.get(rids);
   if (rrs) { f.insertAdjacentHTML("afterbegin", avisoRascunho(rrs)); aplicaCampos(f, rrs.d); }
   f.insertAdjacentHTML("beforeend", `<div class="rascSt"></div>`);
