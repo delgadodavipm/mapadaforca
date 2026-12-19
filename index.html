@@ -3796,6 +3796,7 @@ async function render() {
   closeModal();
   if (S.unsub && rota()[0] !== "cmd") { S.unsub(); S.unsub = null; }
   const r = rota();
+  if (r[0] !== "vv") S.vprev = null;
   if (r[0] !== "o") { S.obs = null; if (OBS.t) { clearInterval(OBS.t); OBS.t = null; } }
   const app = $("#app");
   $("#hSub").textContent = CFG.SUBTITULO || "Polícia Militar do Amazonas";
@@ -3804,6 +3805,7 @@ async function render() {
     if (!r.length) return await telaInicio(app);
     if (r[0] === "gu") return await telaCodigo(app, r[1]);
     if (r[0] === "v") return await telaMinhaVtr(app, r[1]);
+    if (r[0] === "vv") return await telaMinhaVtr(app, r[1], true);
     if (r[0] === "o") return await telaObservador(app, r[1]);
     if (r[0] === "ac") return await telaAceiteAcesso(app, r[1]);
     if (r[0] === "fr") return await telaFrotaPub(app, r[1]);
@@ -4211,9 +4213,12 @@ function validaVtr(d) {
 }
 
 /* ============================== TELA: MINHA VTR (token) ============================== */
-async function telaMinhaVtr(app, link) {
+/* comando vê exatamente a tela da guarnição, sem ativar o link (o aparelho da guarnição não perde o acesso) e sem gravar nada */
+function verComoVtr(v) { if (!v.token) return toast("Esta VTR ainda não tem link.", "err"); S.vprev = { nome: nomeVtr(v), volta: location.hash }; ir("vv/" + v.token); }
+async function telaMinhaVtr(app, link, prev) {
   app.innerHTML = `<div class="spin"></div>`;
-  let r, token = LS.get("mf_chave_" + link, null);
+  if (prev && !S.vprev) return ir("cmd");
+  let r, token = prev ? link : LS.get("mf_chave_" + link, null);
   try {
     if (!token) { const a = await S.api.ativaLink(link); token = a.token; LS.set("mf_chave_" + link, token); if (token !== link) LS.set("mf_chave_" + token, token); }
     try { r = await S.api.pubGet(token); }
@@ -4226,7 +4231,7 @@ async function telaMinhaVtr(app, link) {
     return;
   }
   const { servico: s, viatura: v } = r;
-  minhas.add({ token, prefixo: v.prefixo, nome: nomeVtr(v), operacao: s.operacao, data: s.data });
+  if (!prev) minhas.add({ token, prefixo: v.prefixo, nome: nomeVtr(v), operacao: s.operacao, data: s.data });
   const ci = codInfo(s, v.status), c = cmtDe(v);
   app.innerHTML = `<div class="wrap narrow">${cardServicoPub(s)}
     <div class="card"><div class="row"><span class="sp"><span style="font-size:22px;font-weight:800">${esc(nomeVtr(v))}</span><div class="muted">${esc(N(v.opm))}${v.setor ? " • " + esc(N(v.setor)) : ""}</div></span>
@@ -4270,10 +4275,14 @@ async function telaMinhaVtr(app, link) {
     }; }
   $("#stAt").onclick = () => sheetStatus(s, v, { token }, () => telaMinhaVtr(app, token));
   const gi = t => { const e = $("#gpsInfo"); if (e) e.textContent = t; };
-  GPS.srv = s; GPS.vtr = v; if (GPS.watch == null) GPS.token = token;
-  const bb = $("#btBolso"); if (bb) bb.onclick = () => { const c = $("#gpsOn"); if (c && !c.checked) { c.checked = true; c.onchange({ target: c }); } modoBolso(); };
+  if (prev) { /* visão do comando: aviso fixo e nada de GPS deste aparelho */
+    app.insertAdjacentHTML("afterbegin", `<div class="simBar" style="position:sticky;top:0;z-index:50;display:flex;gap:8px;align-items:center;padding:8px 12px;background:#7c2d12;color:#fff;font-size:13.5px">${ic("eye", 15)}<span class="sp">Vendo como a guarnição da <b>${esc(S.vprev.nome)}</b> – só visualização</span><button class="btn sm" id="vvSai">Sair</button></div>`);
+    $("#vvSai").onclick = () => { const h = (S.vprev && S.vprev.volta) || "#/cmd"; S.vprev = null; location.hash = h; };
+    const c0 = $("#gpsOn"); if (c0) { c0.checked = false; c0.disabled = true; } const b0 = $("#btBolso"); if (b0) b0.disabled = true;
+  } else { GPS.srv = s; GPS.vtr = v; if (GPS.watch == null) GPS.token = token; }
+  const bb = !prev && $("#btBolso"); if (bb) bb.onclick = () => { const c = $("#gpsOn"); if (c && !c.checked) { c.checked = true; c.onchange({ target: c }); } modoBolso(); };
   GPS.aoParar = msg => { const c = $("#gpsOn"); if (c) { c.checked = false; c.disabled = true; } gi(msg); };
-  if (gpsBloqueio(s, v) || !modOn(s, "gps")) { if (GPS.watch != null || LS.get("mf_gps_" + token, false)) gpsDesligar(); }
+  if (prev) { } else if (gpsBloqueio(s, v) || !modOn(s, "gps")) { if (GPS.watch != null || LS.get("mf_gps_" + token, false)) gpsDesligar(); }
   else {
     $("#gpsOn").onchange = e => { if (e.target.checked) { if (!gpsLigar(token, gi)) e.target.checked = false; else gi("Obtendo localização..."); } else { gpsDesligar("sempre"); gi("Compartilhamento desligado. O comando foi avisado e a sua posição não é mais enviada."); } };
     if (LS.get("mf_gps_" + token, false) && GPS.watch == null) gpsLigar(token, gi);
@@ -4522,7 +4531,7 @@ function formOpm(o, pai, app) {
 const SIM_GRAVA = /^(save|del|set|aprova|cede|pede|responde|desfaz|salva|revoga|assume|decide|libera|upd|add|rem|encerra|arquiva|importa|envia|marca|cria|altera|troca|substitui|limpa|registra|pub)/i;
 function guardaSim(api) {
   return new Proxy(api, { get(t, k) { const f = t[k]; if (typeof f !== "function" || !SIM_GRAVA.test(String(k))) return f;
-    return function (...a) { if (S.sim) return Promise.reject(new Error("Modo “Ver como”: só visualização. Saia da simulação para alterar.")); return f.apply(t, a); }; } });
+    return function (...a) { if (S.vprev && !/^pub(Get|Lookup|Servico)$/.test(String(k))) return Promise.reject(new Error("Vendo como a guarnição: só visualização.")); if (S.sim) return Promise.reject(new Error("Modo “Ver como”: só visualização. Saia da simulação para alterar.")); return f.apply(t, a); }; } });
 }
 /* serviço visível na simulação: por função numa OPM, ou exatamente como um oficial real (os serviços liberados, os que ele criou e os das OPMs em que tem função) */
 function simVe(sv) {
@@ -5255,6 +5264,7 @@ function abaVtr(el) {
     if (b.dataset.a === "subst") substituirVtr(v);
     if (b.dataset.a === "ceder") cederVtr(v);
     if (b.dataset.a === "link") enviaLinkVtr(v, S.srv);
+    if (b.dataset.a === "vcv") verComoVtr(v);
     if (b.dataset.a === "gps") (async () => { try { await S.api.saveViatura({ ...v, gps_off: !v.gps_off, id: v.id, servico_id: S.srv.id }); toast(v.gps_off ? `Localização da ${nomeVtr(v)} reativada.` : `Localização da ${nomeVtr(v)} encerrada.`, "ok"); carregaServico(true); } catch (er) { toast(errMsg(er), "err"); } })();
   };
   const ds = $("#distSet", el); if (ds) ds.onclick = () => definirSetor(S.vtrs);
@@ -5482,13 +5492,13 @@ function fichaVtr(v0) {
       ${fz.map((r, i) => `<div class="row tiny" style="padding:4px 0;border-bottom:1px solid var(--line);gap:6px"><span class="sp">${i + 1}ª às <b>${hmin(hhmm(r.dados.em))}</b> – ${r.dados.local_ok === false ? "fora do local previsto" : r.dados.local_ok ? "no local previsto" : "local não conferido"}${r.dados.obs ? " – " + esc(F(r.dados.obs)) : ""}${r.dados.por ? ` <span style="opacity:.8">(${esc(r.dados.por)})</span>` : ""}</span>${podeUI("editar_vtr") ? `<button class="ib" data-fzd="${esc(r.id)}" title="Excluir">${ic("x", 13)}</button>` : ""}</div>`).join("")}
       ${S.obs ? "" : `<div class="mt"><label class="f">Observação (opcional)</label><input id="fzO" placeholder="Ex.: guarnição em PRCV, fardamento e equipamento em ordem"></div>
       <div class="row mt" style="gap:6px"><button class="btn ok sp" data-fz="1">${ic("check")} Fiscalizei: no local</button><button class="btn bad sp" data-fz="0">${ic("alert")} Fiscalizei: fora do local</button></div>`}</div>
-    ${S.obs ? "" : `<div class="row mt" style="gap:6px;flex-wrap:wrap"><button class="chip" data-fa="st">${ic("refresh", 13)} Status</button><button class="chip" data-fa="setor">${ic("pin", 13)} Setor</button><button class="chip" data-fa="ed">${ic("edit", 13)} Editar</button>${v.token ? `<button class="chip" data-fa="link">${ic("link", 13)} Link da guarnição</button>` : ""}</div>`}`);
+    ${S.obs ? "" : `<div class="row mt" style="gap:6px;flex-wrap:wrap"><button class="chip" data-fa="st">${ic("refresh", 13)} Status</button><button class="chip" data-fa="setor">${ic("pin", 13)} Setor</button><button class="chip" data-fa="ed">${ic("edit", 13)} Editar</button>${v.token ? `<button class="chip" data-fa="link">${ic("link", 13)} Link da guarnição</button><button class="chip" data-fa="vcv">${ic("eye", 13)} Ver como a guarnição</button>` : ""}</div>`}`);
   sh.onclick = async e => {
     const f = e.target.closest("[data-fz]"), d = e.target.closest("[data-fzd]"), a = e.target.closest("[data-fa]");
     if (a) {
       closeModal(); const volta = async () => { try { await carregaServico(true); } catch (_) { } if (S.vtrs.some(x => x.id === v.id)) fichaVtr(v); };
       S._retorno = volta; const k = a.dataset.fa;
-      if (k === "st") sheetStatus(S.srv, v, { viatura: v.id }, () => { }); if (k === "setor") definirSetor([v]); if (k === "ed") editarVtrStaff(v); if (k === "link") await enviaLinkVtr(v, S.srv);
+      if (k === "st") sheetStatus(S.srv, v, { viatura: v.id }, () => { }); if (k === "setor") definirSetor([v]); if (k === "ed") editarVtrStaff(v); if (k === "link") await enviaLinkVtr(v, S.srv); if (k === "vcv") { S._retorno = null; verComoVtr(v); }
       setTimeout(() => { if (S._retorno === volta && !$("#modal").innerHTML) { S._retorno = null; volta(); } }, 500);
       return;
     }
@@ -5515,7 +5525,7 @@ function cardVtr(v) {
     </div>
     ${v.substituicoes && v.substituicoes.length ? `<div class="tiny">${ic("refresh", 12)} ${esc(textoSubst(v))}</div>` : ""}
     ${v.obs ? `<div class="tiny">📝 ${esc(F(v.obs))}</div>` : ""}
-    <div class="row" style="gap:6px;margin:6px 0 2px"><button class="chip" data-a="setor" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.setor ? "Trocar setor" : "Definir setor"}</button><button class="chip" data-a="subst" data-id="${esc(v.id)}">${ic("car", 13)} Substituir VTR</button>${v.cede_de ? `<span class="bd">recebida por cessão</span>` : `<button class="chip" data-a="ceder" data-id="${esc(v.id)}">${ic("out", 13)} Ceder</button>`}${v.token ? `<button class="chip" data-a="link" data-id="${esc(v.id)}">${ic("wa", 13)} Reenviar link</button>` : ""}<button class="chip" data-a="gps" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.gps_off ? "Reativar localização" : "Encerrar localização"}</button></div>
+    <div class="row" style="gap:6px;margin:6px 0 2px"><button class="chip" data-a="setor" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.setor ? "Trocar setor" : "Definir setor"}</button><button class="chip" data-a="subst" data-id="${esc(v.id)}">${ic("car", 13)} Substituir VTR</button>${v.cede_de ? `<span class="bd">recebida por cessão</span>` : `<button class="chip" data-a="ceder" data-id="${esc(v.id)}">${ic("out", 13)} Ceder</button>`}${v.token ? `<button class="chip" data-a="link" data-id="${esc(v.id)}">${ic("wa", 13)} Reenviar link</button><button class="chip" data-a="vcv" data-id="${esc(v.id)}" title="Abre a tela da guarnição, só para ver">${ic("eye", 13)} Ver como a guarnição</button>` : ""}<button class="chip" data-a="gps" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.gps_off ? "Reativar localização" : "Encerrar localização"}</button></div>
     ${al.map(([k, m]) => `<div class="alert ${k === "bad" ? "bad" : ""}">${ic("alert")} ${esc(m)}</div>`).join("")}
     <button class="stbtn ${v.status ? ci.t : ""}" data-a="st" data-id="${esc(v.id)}">
       <span class="cd">${esc(v.status || "—")}</span>
