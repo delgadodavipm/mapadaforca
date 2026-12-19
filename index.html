@@ -5138,6 +5138,11 @@ async function formServico(s, base) {
   };
   if (novo) { if (f.fonte) f.fonte.onchange = () => { aplicaFonte(); f._pv && f._pv(); }; aplicaFonte(); }
   for (const k of ["cmt_operacao", "coord", "cpo"]) ligaCampoCI(f[k]);
+  /* sugestões: quem já ocupou cada função nos serviços anteriores da mesma operação (mais recentes primeiro) */
+  S.api.listServicos().then(l => { const op = () => up(f.operacao.value);
+    for (const k of ["coord", "cmt_operacao", "cpo"]) { const id = "dl_" + k, dl = document.createElement("datalist"); dl.id = id; f.appendChild(dl); f[k].setAttribute("list", id);
+      const enche = () => { const vs = [...new Set(l.filter(x => !op() || up(x.operacao) === op()).map(x => up(x[k] || "").trim()).filter(Boolean))].slice(0, 6); dl.innerHTML = vs.map(v => `<option value="${esc(v)}">`).join(""); };
+      enche(); f.operacao.addEventListener("change", enche); } }).catch(() => { });
   ligaAjuda(sh);
   { /* prévia = o texto real que o sistema monta, com os dados digitados e sem viaturas */
     const pv = () => { const v = k => (f[k] ? f[k].value.trim() : ""), ext = { ...((s && s.extras) || {}) };
