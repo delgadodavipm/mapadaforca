@@ -6516,7 +6516,7 @@ function mapaGuarnicao(s, v) {
   carregaLeaflet().then(() => {
     const el = $("#mvMapa"); if (!el) return;
     const m = L.map(el).setView(CENTRO, 15);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m); ctlCamadas(m, { set: true });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m); /* guarnição: sem Camadas, o mapa já mostra só o cartão e o setor dela */
     const g = L.layerGroup().addTo(m), pts = desenhaArea(g, s, v.setor, !!(cartaoDaVtr(s, v) && cartaoDaVtr(s, v).lat)) || [];
     for (const p of (s.pontos || []).filter(p => ["pr", "base", "setor", "local", "atencao"].includes(p.tipo) && !(p.tipo === "setor" && cartaoDaVtr(s, v)))) marcaPonto(p, g, { mapa: m });
     controlesMapa(m, () => (s.pontos || []).filter(p => p.tipo !== "alvo"), { semAlvo: true });
