@@ -3028,7 +3028,7 @@ function textoRegistro(s, v, atv, local, gps) {
 }
 /* funções da guarnição que o comando libera por serviço (extras.mods); sem configuração, todas liberadas.
    Cadastro da VTR (mapa da força) e produtividade ficam sempre disponíveis. */
-const MODS_GU = [["status", "Status / destino pela guarnição"], ["status_aprova", "Mudança de status só com autorização do comando (a guarnição solicita)"], ["gps", "Localização (GPS) para o comando"], ["cartoes", "Cartões-programa e avisos de horário"], ["mapa", "Mapa da área do serviço"], ["registro", "Registro fotográfico com texto pronto"], ["autofill", "Preenchimento automático (nome e posto pela CI)"]];
+const MODS_GU = [["status", "Status / destino pela guarnição"], ["status_aprova", "Mudança de status só com autorização do comando (a guarnição solicita)"], ["gps", "Localização (GPS) para o comando"], ["cartoes", "Cartões-programa e avisos de horário"], ["mapa", "Mapa da área do serviço"], ["cart_pdf", "Baixar o PDF do próprio cartão-programa"], ["registro", "Registro fotográfico com texto pronto"], ["autofill", "Preenchimento automático (nome e posto pela CI)"]];
 function modOn(srv, k) { const m = srv && srv.extras && srv.extras.mods; return !(m && m[k] === false); }
 function telaModsGu() {
   const s = S.srv, m = { ...((s.extras || {}).mods || {}) };
@@ -7372,7 +7372,7 @@ function htmlPainelCartao(s, v) {
   const c = cartaoDaVtr(s, v); if (!c) return "";
   return `<div class="card cartPub" id="mvCart"><div class="row" style="align-items:flex-start"><span class="cartL big">${esc(String(c.id).slice(0, 3))}</span>
     <span class="sp" style="min-width:0"><div class="tiny">Seu cartão-programa</div><b style="font-size:17px">${esc(c.nome)}</b><div class="cartLoc">${esc(c.local)} e proximidades • ponto ${c.raio || RAIO_CART} m • entorno ${c.prox || PROX_CART} m</div></span>
-    ${c.lat ? `<a class="btn sm" href="${linkRota(c.lat, c.lng)}" target="_blank" rel="noopener">${ic("pin")} Rota</a>` : ""}</div>
+    ${c.lat ? `<a class="btn sm" href="${linkRota(c.lat, c.lng)}" target="_blank" rel="noopener">${ic("pin")} Rota</a>` : ""}${modOn(s, "cart_pdf") ? `<button class="btn sm" id="cpPdf" type="button" title="Baixar o cartão-programa em PDF">${ic("print")} PDF</button>` : ""}</div>
     <div id="cpNow" class="cpNow"></div>
     <div id="cpSug"></div>
     <details class="mt" id="cpDet"><summary>Quadro de horários completo</summary><div id="cpLista" class="cpLista"></div></details>
@@ -7382,6 +7382,7 @@ function htmlPainelCartao(s, v) {
 }
 function ligaPainelCartao(s, v, token) {
   const c = cartaoDaVtr(s, v), box = $("#mvCart"); if (!c || !box) return;
+  { const bp = $("#cpPdf"); if (bp) bp.onclick = async () => { const bk = [S.srv, S.vtrs]; bp.disabled = true; try { S.srv = s; S.vtrs = [v]; await pdfCartoes([c]); } finally { [S.srv, S.vtrs] = bk; bp.disabled = false; } }; }
   try { if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { }); } catch (_) { }
   if (GPS._cartT) clearInterval(GPS._cartT);
   const som = $("#cpSom"); som.onchange = () => { LS.set("mf_cart_som", som.checked); if (som.checked) bipCart(1); };
