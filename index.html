@@ -2983,15 +2983,26 @@ function ehSeg(v) { return /SEG|EXTRA/.test(up(v.modalidade)); }
 function modRot(v) { return ehSeg(v) ? "SEG" : /VISIBILIDADE/.test(up(v.modalidade)) ? "Op. Visibilidade" : "Ordinário"; }
 const TIPOS = [["VTR", "Viatura"], ["MOTO", "Moto(s)"], ["A PÉ", "A pé"], ["OUTRO", "Outro"]];
 /* texto do registro fotográfico da guarnição, montado com os dados do serviço e da VTR (sem digitar) */
+/* área onde a VTR atua (pode ser de outro CPA/CICOM que a de origem): localização do registro > ponto do cartão > setor definido pelo comando */
+function areaAtuacao(s, v, gps) {
+  let a = gps || null;
+  if (!a) { const c = cartaoDaVtr(s, v); if (c && c.lat != null) a = setorDoPonto(c.lat, c.lng); }
+  if (!a && v.setor) { const m = /(\d+ª CICOM)(?:\s*S(\d+))?/.exec(up(v.setor)); if (m) a = { cicom: m[1], setor: m[2] || null }; }
+  if (!a || !a.cicom) return "";
+  const cpa = (TOPO.cic[a.cicom] || {}).cpa;
+  return `${cpa ? N(cpa) + " – " : ""}${a.cicom}${a.setor ? ", setor " + a.setor : ""}`;
+}
 /* registro fotográfico resumido: operação, modalidade, data, área, viatura, local, período e efetivo (função, posto/quadro, nome de guerra e C.I.) */
-function textoRegistro(s, v, atv, local) {
+function textoRegistro(s, v, atv, local, gps) {
   const e = ex(s), c = cmtDe(v), it = [...(c ? [c] : []), ...(v.integrantes || []).filter(i => i !== c)], agora = new Date();
   const hor = v.horario || s.horario || "", sem = new Date(s.data + "T12:00").toLocaleDateString("pt-BR", { weekday: "long" });
-  const area = [v.comando ? N(v.comando) : "", v.opm ? N(v.opm) : ""].filter((x, k, a) => x && a.indexOf(x) === k).join(" – ");
+  const origem = [v.comando ? N(v.comando) : "", v.opm ? N(v.opm) : ""].filter((x, k, a) => x && a.indexOf(x) === k).join(" – ");
+  const area = areaAtuacao(s, v, gps) || origem;
   const L = [`🚔 *${e.tipo === "ordinario" ? up(s.operacao) : "OPERAÇÃO " + up(s.operacao)}*`];
   if (v.modalidade) L.push(`*Modalidade:* ${N(v.modalidade)}`);
   L.push("", `📅 *Data:* ${String(s.data).split("-").reverse().join("/")} (${sem})`);
-  if (area) L.push(`📌 *Área:* ${area}`);
+  if (area) L.push(`📌 *Área de atuação:* ${area}`);
+  if (origem && up(area).indexOf(up(v.opm || "~")) < 0) L.push(`🏢 *OPM de origem:* ${origem}`);
   L.push(`🚓 *Viatura:* ${nomeVtr(v)}${ehSeg(v) ? " (SEG)" : ""}${v.missao ? " – " + N(v.missao) : ""}`, "");
   if (local || atv) L.push(`📍 *Local:* ${[atv ? N(atv) : "", local ? N(local) : ""].filter(Boolean).join(" – ")}`);
   L.push(`⏰ *Período:* ${hor ? N(hor) + " " : ""}(registro às ${hmin(hhmm(agora))})`);
@@ -4265,11 +4276,11 @@ async function telaMinhaVtr(app, link, prev) {
       <div class="row mt" style="gap:8px"><button class="btn gold sp" id="rgE">${ic("wa")} Enviar foto e texto</button><button class="btn sp" id="rgC">${ic("copy")} Copiar texto</button></div></div>
     <div class="row mt"><a class="btn sp" href="#/">${ic("back")} Início</a></div>
   </div>`;
-  { const txt = () => textoRegistro(s, v, $("#rgA").value, $("#rgL").value), at = () => { $("#rgT").textContent = txt(); };
+  { let gpsArea = null; const txt = () => textoRegistro(s, v, $("#rgA").value, $("#rgL").value, gpsArea), at = () => { $("#rgT").textContent = txt(); };
     $("#rgA").oninput = at; $("#rgL").oninput = at; at(); ligaAjuda(app);
     /* depois de enviar, o registro volta ao início para a próxima foto */
     const ini = { a: $("#rgA").value, l: $("#rgL").value };
-    const limpa = () => { $("#rgF").value = ""; $("#rgA").value = ini.a; $("#rgL").value = ini.l; at(); toast("Registro enviado. Pronto para a próxima foto.", "ok"); };
+    const limpa = () => { gpsArea = null; $("#rgF").value = ""; $("#rgA").value = ini.a; $("#rgL").value = ini.l; at(); toast("Registro enviado. Pronto para a próxima foto.", "ok"); };
     $("#rgGps").onclick = () => { const b = $("#rgGps"); if (!navigator.geolocation) return toast("Este aparelho não informa a localização. Escreva o local.", "err");
       b.disabled = true; b.innerHTML = `${ic("pin", 14)} Localizando (até 12 s)...`; const fim = () => { b.disabled = false; b.innerHTML = `${ic("pin", 14)} Usar minha localização`; };
       /* acompanha a posição por até 12 s e fica com a mais precisa (o GPS melhora nos primeiros segundos) */
@@ -4280,7 +4291,7 @@ async function telaMinhaVtr(app, link, prev) {
         try { const j = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=pt-BR&lat=${la}&lon=${lo}`).then(r => r.json()), a = j.address || {};
           const lugar = j.name && !/^\d/.test(j.name) && j.name !== (a.road || "") ? j.name : "";
           t = [lugar, a.road || a.pedestrian || a.footway || a.square, a.house_number, a.suburb || a.neighbourhood || a.quarter || a.city_district].filter((x, k, A) => x && A.indexOf(x) === k).join(", "); } catch (e) { }
-        const sp = setorDoPonto(la, lo), ref = sp ? `${sp.cicom || ""}${sp.setor ? " – setor " + sp.setor : ""}` : "";
+        const sp = setorDoPonto(la, lo); if (sp) gpsArea = sp; const ref = sp ? `${sp.cicom || ""}${sp.setor ? " – setor " + sp.setor : ""}` : "";
         if (!t) t = ref || `${la.toFixed(5)}, ${lo.toFixed(5)}`;
         $("#rgL").value = up(t); at(); fim();
         if (ac > 80) toast(`Localização imprecisa (cerca de ${Math.round(ac)} m). Confira o local e corrija se precisar: no computador ou em lugar fechado o celular não usa o GPS de verdade.`, "err");
