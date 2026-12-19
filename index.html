@@ -5159,6 +5159,7 @@ async function formServico(s, base) {
     e.preventDefault();
     const d = { operacao: up(f.operacao.value), data: f.data.value, turno: up(f.turno.value), horario: f.horario.value.trim(), pr: up(f.pr.value), opm_id: f.opm_id.value || null, cpa_resp: (opmCpa(f.opm_id.value) || {}).sigla || up(f.cpa_resp.value), coord: up(f.coord.value), cmt_operacao: up(f.cmt_operacao.value), cpo: up(f.cpo.value), setores: [...new Set(f.setores.value.split("\n").map(up).filter(Boolean))] };
     d.extras = { ...((s && s.extras) || (fonte.dados && fonte.dados.extras) || {}) };
+    if (novo) d.extras.aprovar_vtr = "nao"; /* início do sistema: VTR cadastrada pelo link entra direto; o comando pode exigir aprovação em Ajustes */
     for (const k of ["tipo", "estilo", "cabecalho", "cmt_grande_rot", "cmt_grande", "cmt_opm_rot", "cmt_opm", "ssa", "tel_func", "rodape", "area", "gps_tol"]) { const v = f["x_" + k].value.trim(); if (v) d.extras[k] = ["cabecalho"].includes(k) ? up(v) : v; else delete d.extras[k]; }
     { const tp = $$('[name="tp_perm"]:checked', f).map(x => x.value); if (!tp.length) return toast("Marque ao menos um tipo de policiamento.", "err"); if (tp.length === TIPOS.length) delete d.extras.tipos; else d.extras.tipos = tp; }
     if (s) d.id = s.id;
@@ -5918,7 +5919,7 @@ function abaAcesso(el) {
   const s = S.srv, e = ex(s), l = e.loc_cmt, fs = (e.funcoes || []).slice().sort((a, b) => antig(a.posto) - antig(b.posto));
   const locOk = l && Date.now() - new Date(l.em) < 3 * 36e5;
   el.insertAdjacentHTML("afterbegin", `<div class="card"><h3>${ic("lock")} Acesso ao serviço</h3>
-    <label class="chk"><input type="checkbox" id="acAp" ${e.aprovar_vtr !== "nao" ? "checked" : ""}> Exigir aprovação das VTRs cadastradas pelo link</label>
+    <label class="chk" data-h="Desmarcado (padrão): a VTR cadastrada pela guarnição entra direto no serviço. Marcado: ela fica em “Aguardando aprovação” até o comando aprovar ou recusar."><input type="checkbox" id="acAp" ${e.aprovar_vtr !== "nao" ? "checked" : ""}> Exigir aprovação das VTRs cadastradas pelo link</label>
     <p class="tiny" style="margin:-2px 0 8px">Com a opção ligada, a VTR fica em "Aguardando aprovação" (aba Viaturas) até o comandante ou o supervisor aprovar. É aprovada na hora quando:</p>
     <div class="grid g2">
       <div><label class="f">Guarnição junto de mim (localização)</label>
@@ -5939,6 +5940,7 @@ function abaAcesso(el) {
   const f = $("#acF", el);
   f.fn.onchange = () => { $("#acPerms", el).hidden = f.fn.value !== "auxiliar"; };
   const salva = async (campos, msg) => { try { await salvaSrv({ extras: { ...ex(S.srv), ...campos } }, msg); render(); } catch (er) { toast(errMsg(er), "err"); } };
+  ligaAjuda(el);
   $("#acSv", el).onclick = () => salva({ aprovar_vtr: $("#acAp", el).checked ? "sim" : "nao", escala_cis: [...new Set($("#acCis", el).value.split(/[\s,;]+/).map(digits).filter(x => x.length >= 3))] }, "Regras salvas.");
   $("#acLoc", el).onclick = () => { if (!navigator.geolocation) return toast("Este aparelho não informa a localização.", "err");
     navigator.geolocation.getCurrentPosition(p => salva({ loc_cmt: { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), em: new Date().toISOString(), raio: +$("#acRaio", el).value } }, "Posição marcada. Vale por 3 horas."),
