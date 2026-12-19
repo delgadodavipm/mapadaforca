@@ -4267,6 +4267,9 @@ async function telaMinhaVtr(app, link, prev) {
   </div>`;
   { const txt = () => textoRegistro(s, v, $("#rgA").value, $("#rgL").value), at = () => { $("#rgT").textContent = txt(); };
     $("#rgA").oninput = at; $("#rgL").oninput = at; at(); ligaAjuda(app);
+    /* depois de enviar, o registro volta ao início para a próxima foto */
+    const ini = { a: $("#rgA").value, l: $("#rgL").value };
+    const limpa = () => { $("#rgF").value = ""; $("#rgA").value = ini.a; $("#rgL").value = ini.l; at(); toast("Registro enviado. Pronto para a próxima foto.", "ok"); };
     $("#rgGps").onclick = () => { const b = $("#rgGps"); if (!navigator.geolocation) return toast("Este aparelho não informa a localização. Escreva o local.", "err");
       b.disabled = true; b.innerHTML = `${ic("pin", 14)} Localizando (até 12 s)...`; const fim = () => { b.disabled = false; b.innerHTML = `${ic("pin", 14)} Usar minha localização`; };
       /* acompanha a posição por até 12 s e fica com a mais precisa (o GPS melhora nos primeiros segundos) */
@@ -4289,9 +4292,9 @@ async function telaMinhaVtr(app, link, prev) {
     $("#rgC").onclick = () => copiar(txt());
     $("#rgE").onclick = async () => {
       const f = $("#rgF").files[0], t = txt();
-      try { if (f && navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], text: t }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+      try { if (f && navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], text: t }); limpa(); return; } } catch (e) { if (e && e.name === "AbortError") return; }
       if (f) toast("Este aparelho não envia foto junto com o texto. O texto foi copiado: cole na legenda da foto no WhatsApp.", "ok");
-      copiar(t); whats(t);
+      copiar(t); whats(t); limpa();
     }; }
   $("#stAt").onclick = () => sheetStatus(s, v, { token }, () => telaMinhaVtr(app, token));
   const gi = t => { const e = $("#gpsInfo"); if (e) e.textContent = t; };
