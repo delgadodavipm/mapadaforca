@@ -6042,7 +6042,7 @@ function ctlCamadas(m, def) {
       if (t.dataset.f === "fs") st.fs = t.value;
       if (t.dataset.f && (st.fc || st.fk) && !st.cpa && !st.cic && !st.set) st.cic = true;
       if (t.dataset.f === "fs" && st.fs) st.set = true;
-      LS.set(K, st); opc(); desenha(!!t.dataset.f); });
+      LS.set(K, st); opc(); if (m._loaded) desenha(!!t.dataset.f); });
     opc(); return d; };
   ctl.addTo(m);
   const desenha = enquadra => { g.clearLayers(); m.getContainer().classList.toggle("mfNoSede", !st.sed); m.getContainer().classList.toggle("mfCic", !!st.cic);
@@ -6061,8 +6061,8 @@ function ctlCamadas(m, def) {
     g.eachLayer(l => l.bringToBack && l.bringToBack());
     if (enquadra && (st.fc || st.fk)) { const pts = st.fs && st.fk ? ((TOPO.sec[st.fk] || {})[st.fs] || { p: [] }).p.flat() : [...ks].flatMap(k => TOPO.cic[k].f.flat()); if (pts.length) m.fitBounds(pts, { padding: [16, 16], animate: false }); } };
   const zc = () => { const z = m.getZoom(), el = m.getContainer(); el.classList.toggle("mfZlow", z < 13); el.classList.toggle("mfZmid", z === 13); el.classList.toggle("mfZhi", z >= 14); el.classList.toggle("mfZvlow", z < 12); };
-  m.on("zoomend", zc); zc(); desenha(false);
-  const re = () => desenha(false); window.addEventListener("mf-limites", re); m.on("unload", () => window.removeEventListener("mf-limites", re));
+  m.whenReady(() => { m.on("zoomend", zc); zc(); desenha(false); }); /* o mapa pode ainda não ter posição: desenha quando tiver */
+  const re = () => { if (m._loaded) desenha(false); }; window.addEventListener("mf-limites", re); m.on("unload", () => window.removeEventListener("mf-limites", re));
   return { redesenha: re };
 }
 /* Limites oficiais da SSP-AM (camadas públicas do painel geoseguranca, ArcGIS): DIP/CICOM, setores e CPA.
