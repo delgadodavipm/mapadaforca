@@ -2408,6 +2408,8 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
   .camB{background:#fff;color:#1f2937;border:0;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.35);padding:7px 10px;font:600 13px system-ui;cursor:pointer;display:flex;gap:6px;align-items:center}
   .camP{background:#fff;color:#1f2937;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.35);padding:10px;margin-top:6px;width:210px;max-height:260px;max-width:70vw;font:13px/1.35 system-ui;display:grid;gap:6px}
   .camP label{display:flex;gap:7px;align-items:center;cursor:pointer}.camP select{width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#1f2937;font:13px system-ui}.camP .t{font-weight:700;margin-top:2px}.camP input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;flex:none;accent-color:#1d4f91}.camP{max-height:calc(100% - 20px);overflow:auto}
+  .leaflet-container .camP select{background:#fff!important;color:#1f2937!important;border:1px solid #cbd5e1!important;min-height:34px;padding:5px 8px!important;font:13px system-ui!important}.leaflet-container .camP select:disabled{background:#f1f5f9!important;color:#94a3b8!important}
+  .mfZlow .sedeIc:not(.sup){display:none}.mfZvlow .limCic{display:none}.mfZvlow .limCpa{font-size:10.5px}.mfCic:not(.mfZvlow) .limCpa{display:none}.mfNoSede .sedeIc{display:none}
   .lblSetor{background:rgba(255,255,255,.85);border:1px solid #0f172a55;box-shadow:none;color:#0f172a;font:700 11px/1.1 system-ui;padding:1px 4px;border-radius:4px;text-align:center}
   .lblSetor::before{display:none}
   .lblSetor small{display:block;font-weight:600;font-size:10px;color:#b45309}
@@ -4781,11 +4783,12 @@ async function telaUnificado(app, opm) {
   const m = L.map(el, { zoomControl: true }).setView(CENTRO, 12);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
   const cics = desc.map(opmById).filter(x => x && x.tipo === "cicom").map(x => x.sigla), b = [];
-  for (const k of cics) { const v = TOPO.cic[k]; if (!v) continue; for (const [i, rr] of v.f.entries()) { const p = L.polygon([rr, ...((v.h || [])[i] || [])], { color: "#dc2626", weight: 1.5, fillOpacity: .04 }).addTo(m).bindTooltip(k); b.push(p.getBounds()); } }
-  desenhaSedes(m, desc); ctlCamadas(m, { cic: !cics.length, set: false });
+  const contorno = cics.length && cics.length < Object.keys(TOPO.cic).length * .6; /* contorno só para OPM parcial; a cidade inteira fica nas Camadas */
+  for (const k of cics) { const v = TOPO.cic[k]; if (!v) continue; for (const [i, rr] of v.f.entries()) { const p = L.polygon([rr, ...((v.h || [])[i] || [])], { color: "#dc2626", weight: 1.5, fillOpacity: .04 }); if (contorno) p.addTo(m).bindTooltip(k); b.push(p.getBounds()); } }
+  desenhaSedes(m, desc); ctlCamadas(m, { cic: true, set: false });
   for (const v of comPos) { L.circleMarker([v.lat, v.lng], { radius: 7, color: "#fff", weight: 2, fillColor: COR[cat(v)], fillOpacity: 1 }).addTo(m).bindPopup(`<b>${esc(limpaPrefixo(v.prefixo))}</b><br>${esc(N(v.s.operacao))}<br>${esc(v.status || "sem status")}`); b.push(L.latLngBounds([[v.lat, v.lng], [v.lat, v.lng]])); }
   if (b.length) m.fitBounds(b.reduce((a, x) => a.extend(x)), { padding: [16, 16], maxZoom: 15 });
-  $("#uMapaT").textContent = `${comPos.length} de ${emprego.length} VTR com posição nos últimos 30 minutos.${cics.length ? " Linhas vermelhas: CICOMs desta OPM." : ""}`;
+  $("#uMapaT").textContent = `${comPos.length} de ${emprego.length} VTR com posição nos últimos 30 minutos.${cics.length && cics.length < Object.keys(TOPO.cic).length * .6 ? " Contorno vermelho: área desta OPM." : ""} Use “Camadas” no mapa para ver CPAs, CICOMs, setores e sedes.`;
 }
 
 async function telaUsuarios(app) {
@@ -6018,11 +6021,11 @@ function desenhaAreasPMAM(grupo) {
 }
 /* Camadas em qualquer mapa: CPAs, CICOMs e setores, com filtro (botão “Camadas” no canto do mapa). Só desenho: não captura cliques. */
 function ctlCamadas(m, def) {
-  const K = "mf_cam", st = { cpa: false, cic: false, set: false, fc: "", fk: "", fs: "", ...(def || {}), ...(LS.get(K, null) || {}) }, g = L.layerGroup().addTo(m);
+  const K = "mf_cam", st = { cpa: false, cic: false, set: false, sed: true, fc: "", fk: "", fs: "", ...(def || {}), ...(LS.get(K, null) || {}) }, g = L.layerGroup().addTo(m);
   const ctl = L.control({ position: "topright" });
   ctl.onAdd = () => { const d = L.DomUtil.create("div"); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
     d.innerHTML = `<button type="button" class="camB" aria-expanded="false">${ic("list", 14)} Camadas</button><div class="camP" hidden>
-      <label><input type="checkbox" data-c="cpa"> CPAs</label><label><input type="checkbox" data-c="cic"> CICOMs</label><label><input type="checkbox" data-c="set"> Setores</label>
+      <label><input type="checkbox" data-c="cpa"> CPAs</label><label><input type="checkbox" data-c="cic"> CICOMs</label><label><input type="checkbox" data-c="set"> Setores</label><label><input type="checkbox" data-c="sed"> Sedes</label>
       <div class="t">Ver só</div><select data-f="fc"></select><select data-f="fk"></select><select data-f="fs"></select></div>`;
     const b = d.querySelector(".camB"), pn = d.querySelector(".camP");
     b.onclick = () => { pn.hidden = !pn.hidden; b.setAttribute("aria-expanded", String(!pn.hidden)); };
@@ -6041,7 +6044,7 @@ function ctlCamadas(m, def) {
       LS.set(K, st); opc(); desenha(!!t.dataset.f); });
     opc(); return d; };
   ctl.addTo(m);
-  const desenha = enquadra => { g.clearLayers();
+  const desenha = enquadra => { g.clearLayers(); m.getContainer().classList.toggle("mfNoSede", !st.sed); m.getContainer().classList.toggle("mfCic", !!st.cic);
     const ks = new Set(Object.keys(TOPO.cic).filter(k => (!st.fc || TOPO.cic[k].cpa === st.fc) && (!st.fk || k === st.fk)));
     if (st.cpa) { const pos = {};
       for (const k of ks) { const v = TOPO.cic[k]; for (const [i, rr] of v.f.entries()) L.polygon([rr, ...((v.h || [])[i] || [])], { stroke: false, fillColor: COR_ZONA[v.cpa] || "#94a3b8", fillOpacity: .4, interactive: false }).addTo(g); (pos[v.cpa] = pos[v.cpa] || []).push(v.lb); }
@@ -6056,7 +6059,7 @@ function ctlCamadas(m, def) {
         lblLim(v.lb, n, "limSet" + (on ? " on" : "")).addTo(g); } }
     g.eachLayer(l => l.bringToBack && l.bringToBack());
     if (enquadra && (st.fc || st.fk)) { const pts = st.fs && st.fk ? ((TOPO.sec[st.fk] || {})[st.fs] || { p: [] }).p.flat() : [...ks].flatMap(k => TOPO.cic[k].f.flat()); if (pts.length) m.fitBounds(pts, { padding: [16, 16], animate: false }); } };
-  const zc = () => { const z = m.getZoom(), el = m.getContainer(); el.classList.toggle("mfZlow", z < 13); el.classList.toggle("mfZmid", z === 13); el.classList.toggle("mfZhi", z >= 14); };
+  const zc = () => { const z = m.getZoom(), el = m.getContainer(); el.classList.toggle("mfZlow", z < 13); el.classList.toggle("mfZmid", z === 13); el.classList.toggle("mfZhi", z >= 14); el.classList.toggle("mfZvlow", z < 12); };
   m.on("zoomend", zc); zc(); desenha(false);
   const re = () => desenha(false); window.addEventListener("mf-limites", re); m.on("unload", () => window.removeEventListener("mf-limites", re));
   return { redesenha: re };
