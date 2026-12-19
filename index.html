@@ -2983,18 +2983,20 @@ function ehSeg(v) { return /SEG|EXTRA/.test(up(v.modalidade)); }
 function modRot(v) { return ehSeg(v) ? "SEG" : /VISIBILIDADE/.test(up(v.modalidade)) ? "Op. Visibilidade" : "Ordinário"; }
 const TIPOS = [["VTR", "Viatura"], ["MOTO", "Moto(s)"], ["A PÉ", "A pé"], ["OUTRO", "Outro"]];
 /* texto do registro fotográfico da guarnição, montado com os dados do serviço e da VTR (sem digitar) */
+/* registro fotográfico no padrão: identificação, vinculação, data, recurso, localização, horário, efetivo (com C.I.) – uma linha por campo */
 function textoRegistro(s, v, atv, local) {
   const e = ex(s), c = cmtDe(v), outros = (v.integrantes || []).filter(i => i !== c), agora = new Date();
-  const hor = v.horario || s.horario || "";
-  const L = [`🚔 *${e.tipo === "ordinario" ? N(s.operacao) : "Operação " + N(s.operacao)}*`];
-  if (v.comando) L.push(`🚨 ${N(v.comando)}`);
-  if (v.opm && /CICOM/.test(up(v.opm))) L.push(`📌 Área da ${N(v.opm)}`); else if (v.opm) L.push(`📌 ${N(v.opm)}`);
-  L.push(`🚓 *${nomeVtr(v)}*${ehSeg(v) ? " (SEG)" : ""}${v.missao ? " – " + N(v.missao) : ""}`);
-  L.push(`🗓️ ${fmtDataT(s.data)}`);
-  if (local || atv) L.push(`📍 ${[atv ? N(atv) : "", local ? N(local) : ""].filter(Boolean).join(" – ")}`);
-  L.push(`⏰ ${hor ? N(hor) + ", " : ""}registro às ${hmin(hhmm(agora))}`);
-  L.push("");
-  if (c) L.push(`Cmt: ${iPM(c)}`);
+  const hor = v.horario || s.horario || "", d = new Date(s.data + "T12:00");
+  const sem = d.toLocaleDateString("pt-BR", { weekday: "long" }), mod = v.modalidade ? N(v.modalidade) : "";
+  const vinc = [v.comando ? N(v.comando) : "", v.opm ? N(v.opm) : ""].filter((x, k, a) => x && a.indexOf(x) === k).join(" – ");
+  const L = [`*${e.tipo === "ordinario" ? N(s.operacao) : "Operação " + N(s.operacao)}*${mod ? " – " + mod : ""}`];
+  if (vinc) L.push(`*Vinculação:* ${vinc}`);
+  L.push(`*Data:* ${String(s.data).split("-").reverse().join("/")} (${sem})`);
+  L.push(`*Recurso:* ${nomeVtr(v)}${ehSeg(v) ? " (SEG)" : ""}${v.missao ? " – " + N(v.missao) : ""}`);
+  if (local || atv) L.push(`*Local:* ${[atv ? N(atv) : "", local ? N(local) : ""].filter(Boolean).join(" – ")}`);
+  L.push(`*Horário:* ${hor ? N(hor) + " – " : ""}registro às ${hmin(hhmm(agora))}`);
+  L.push("", "*Efetivo*");
+  if (c) L.push(`Cmt: ${iPM(c)}${c.telefone ? ", " + fmtTel(c.telefone) : ""}`);
   for (const i of outros) L.push(`${rotFuncao(i)}: ${iPM(i)}`);
   return L.join("\n");
 }
