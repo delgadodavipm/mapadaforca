@@ -4258,14 +4258,23 @@ async function telaMinhaVtr(app, link, prev) {
     <div class="card${modOn(s, "registro") ? "" : " hide"}"><h3>${ic("camera")} Registro fotográfico</h3>
       <div class="tiny">Tire a foto, confira o local e envie: o texto do registro sai pronto, no padrão, sem digitar.</div>
       <div class="grid mt"><div><label class="f">Atividade</label><input id="rgA" class="up" list="dlRgA" value="PRCV"><datalist id="dlRgA"><option value="PRCV"><option value="Patrulhamento"><option value="Abordagem"><option value="Ponto de estacionamento"></datalist></div>
-        <div><label class="f">Local</label><input id="rgL" class="up" list="dlRgL" value="${esc(N((() => { const c = cartaoDaVtr(s, v), it = c && itemVigente(s, c); return (it && it.local) || (c && c.local) || ""; })()))}" placeholder="Ex.: Av. Eduardo Ribeiro com Rua Saldanha Marinho"><datalist id="dlRgL">${(() => { const c = cartaoDaVtr(s, v); return [...new Set([...(c ? [c.local, ...(c.itens || []).map(i => i.local)] : []), ...(s.pontos || []).map(p => p.nome)].filter(Boolean))].map(x => `<option value="${esc(N(x))}">`).join(""); })()}</datalist></div>
+        <div><div class="row" style="gap:6px;align-items:end;margin-bottom:5px"><label class="f sp" style="margin:0" data-h="Escreva onde está (rua, cruzamento ou ponto de referência) ou toque em “Usar minha localização”: o celular pega a posição e preenche a rua e o bairro. Confira antes de enviar.">Local</label><button type="button" class="btn sm" id="rgGps">${ic("pin", 14)} Usar minha localização</button></div><input id="rgL" class="up" list="dlRgL" value="${esc(N((() => { const c = cartaoDaVtr(s, v), it = c && itemVigente(s, c); return (it && it.local) || (c && c.local) || ""; })()))}" placeholder="Ex.: Av. Eduardo Ribeiro com Rua Saldanha Marinho"><datalist id="dlRgL">${(() => { const c = cartaoDaVtr(s, v); return [...new Set([...(c ? [c.local, ...(c.itens || []).map(i => i.local)] : []), ...(s.pontos || []).map(p => p.nome)].filter(Boolean))].map(x => `<option value="${esc(N(x))}">`).join(""); })()}</datalist></div>
         <div><label class="f">Foto</label><input id="rgF" type="file" accept="image/*" capture="environment"></div></div>
       <pre class="tiny mt" id="rgT" style="white-space:pre-wrap;font-family:inherit"></pre>
       <div class="row mt" style="gap:8px"><button class="btn gold sp" id="rgE">${ic("wa")} Enviar foto e texto</button><button class="btn sp" id="rgC">${ic("copy")} Copiar texto</button></div></div>
     <div class="row mt"><a class="btn sp" href="#/">${ic("back")} Início</a></div>
   </div>`;
   { const txt = () => textoRegistro(s, v, $("#rgA").value, $("#rgL").value), at = () => { $("#rgT").textContent = txt(); };
-    $("#rgA").oninput = at; $("#rgL").oninput = at; at();
+    $("#rgA").oninput = at; $("#rgL").oninput = at; at(); ligaAjuda(app);
+    $("#rgGps").onclick = () => { const b = $("#rgGps"); if (!navigator.geolocation) return toast("Este aparelho não informa a localização. Escreva o local.", "err");
+      b.disabled = true; b.innerHTML = `${ic("pin", 14)} Localizando...`; const fim = () => { b.disabled = false; b.innerHTML = `${ic("pin", 14)} Usar minha localização`; };
+      navigator.geolocation.getCurrentPosition(async p => {
+        const { latitude: la, longitude: lo } = p.coords; let t = "";
+        try { const j = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${la}&lon=${lo}`).then(r => r.json()), a = j.address || {};
+          t = [a.road || a.pedestrian || a.footway || a.square, a.house_number, a.suburb || a.neighbourhood || a.city_district].filter(Boolean).join(", "); } catch (e) { }
+        if (!t) { const sp = setorDoPonto(la, lo); t = sp ? `${sp.cicom || ""}${sp.setor ? " – setor " + sp.setor : ""}`.trim() : `${la.toFixed(5)}, ${lo.toFixed(5)}`; }
+        $("#rgL").value = up(t); at(); fim(); toast("Local preenchido. Confira e ajuste se precisar.", "ok");
+      }, e => { fim(); toast(e.code === 1 ? "Localização negada. Libere a localização do navegador ou escreva o local." : "Não foi possível obter a localização. Escreva o local.", "err"); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }); };
     $("#rgC").onclick = () => copiar(txt());
     $("#rgE").onclick = async () => {
       const f = $("#rgF").files[0], t = txt();
