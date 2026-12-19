@@ -2740,7 +2740,7 @@ body.comFixo{padding-top:62px}
 .gbtn{background:#fff;color:#1f1f1f;border:1px solid #dadce0;font-weight:600;gap:10px}.gbtn:hover{background:#f6f8fb}
 .ou{display:flex;align-items:center;gap:10px;margin:14px 0 10px;color:var(--tx3);font-size:12.5px}.ou::before,.ou::after{content:"";flex:1;height:1px;background:var(--line)}
 .axBox{display:flex;flex-direction:column;gap:4px;margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--rc);max-height:240px;overflow:auto}
-.estPill{white-space:nowrap}.estPill.aberto{background:rgba(22,163,74,.15);color:var(--ok)}.estPill.fechado{background:rgba(217,119,6,.15);color:var(--warn)}
+.dlMais{display:none}.estPill{white-space:nowrap}.estPill.aberto{background:rgba(22,163,74,.15);color:var(--ok)}.estPill.fechado{background:rgba(217,119,6,.15);color:var(--warn)}
 .acsMais>summary{cursor:pointer;list-style:none;margin-top:10px;font-size:13.5px;font-weight:600;color:var(--tx2);display:flex;gap:6px;align-items:center}.acsMais>summary::-webkit-details-marker{display:none}
 .acsMais>summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .2s}.acsMais[open]>summary::after{transform:rotate(-135deg)}
 details.card.acsMais>summary{margin-top:0}.inCards>.card{border:0;box-shadow:none;padding-left:0;padding-right:0;margin-top:6px}
@@ -2752,7 +2752,8 @@ details.card.acsMais>summary{margin-top:0}.inCards>.card{border:0;box-shadow:non
   .tabs{position:fixed;left:0;right:0;bottom:0;z-index:45;margin:0;background:var(--card);border-top:1px solid var(--line);border-bottom:0;padding:2px 4px calc(2px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px rgba(0,0,0,.18)}
   .tabs button{flex:0 0 auto;flex-direction:column;gap:2px;font-size:11px;padding:7px 10px 6px;border-bottom:0;border-top:2px solid transparent;margin:0;min-width:64px}
   .tabs button svg{width:20px;height:20px}.tabs button.on{border-top-color:var(--acc);border-bottom-color:transparent}
-  body:has(.tabs) .wrap{padding-bottom:84px}body:has(.tabs) .fab{bottom:calc(76px + env(safe-area-inset-bottom))}body:has(.tabs) .instBar{bottom:calc(80px + env(safe-area-inset-bottom))}
+  #app>.wrap:has(.tabs){padding-bottom:88px}body:has(.tabs) .fab{bottom:calc(78px + env(safe-area-inset-bottom));min-height:52px;width:52px;padding:0;border-radius:50%;font-size:0;gap:0;justify-content:center}body:has(.tabs) .fab svg{width:24px;height:24px}
+  .srvh dl>div:nth-child(n+3){display:none}.srvh.aberto dl>div{display:block}.srvh:has(dl>div:nth-child(3)) .dlMais{display:inline-block;border:0;background:none;color:var(--acc);font-weight:600;font-size:13px;padding:6px 0 0}.dlMais::before{content:"Ver PR e comando ▾"}.srvh.aberto .dlMais::before{content:"Ocultar ▴"}body:has(.tabs) .instBar{bottom:calc(80px + env(safe-area-inset-bottom))}
 }
 </style>
 </head>
@@ -5206,7 +5207,7 @@ function desenhaServico(silencioso) {
   app.innerHTML = `<div class="wrap">${(s.extras || {}).aprov_pend ? `<div class="alert mt2">${ic("clock")} <span><b>Serviço aguardando aprovação do comandante.</b> Pode ser montado, mas só abre para as guarnições depois de aprovado.</span></div>` : (s.extras || {}).recusado ? `<div class="alert bad mt2">${ic("alert")} Serviço recusado pelo comandante.</div>` : ""}
     <div class="row mt noprint" style="align-items:flex-start;flex-wrap:nowrap"><a class="ib" href="#/cmd">${ic("back")}</a>
       <span class="sp srvh" style="min-width:0"><div class="tiny">${ex(s).tipo === "ordinario" ? "Serviço" : ex(s).tipo === "evento" ? "Evento" : "Operação"}</div><h1>${esc(N(up(s.operacao)))}</h1>
-        <dl><div><dt>Data</dt><dd>${esc(fmtDataT(s.data))}</dd></div><div><dt>Turno</dt><dd>${esc(N(s.turno))}, ${esc(s.horario)}</dd></div>${s.pr ? `<div><dt>PR</dt><dd>${esc(N(s.pr))}</dd></div>` : ""}${cmdOrdem(s, { cmt_operacao: "Comandante" }).map(c => `<div><dt>${c.rot}</dt><dd>${idPMs(c.val, { fmt: "html" })}</dd></div>`).join("")}</dl></span>
+        <dl><div><dt>Data</dt><dd>${esc(fmtDataT(s.data))}</dd></div><div><dt>Turno</dt><dd>${esc(N(s.turno))}, ${esc(s.horario)}</dd></div>${s.pr ? `<div><dt>PR</dt><dd>${esc(N(s.pr))}</dd></div>` : ""}${cmdOrdem(s, { cmt_operacao: "Comandante" }).map(c => `<div><dt>${c.rot}</dt><dd>${idPMs(c.val, { fmt: "html" })}</dd></div>`).join("")}</dl><button type="button" class="dlMais" onclick="this.closest('.srvh').classList.toggle('aberto')"></button></span>
       <button class="btn sm" id="edS">${ic("edit")}<span class="hide-m">Dados</span></button></div>
     <div class="card mt noprint acsCard">
       <div class="row" style="gap:8px;flex-wrap:nowrap"><span class="sp" style="min-width:0"><div class="tiny">Código das guarnições</div><span class="codebox">${esc(s.codigo)}</span></span>
