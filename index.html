@@ -2740,7 +2740,7 @@ body.comFixo{padding-top:62px}
 .gbtn{background:#fff;color:#1f1f1f;border:1px solid #dadce0;font-weight:600;gap:10px}.gbtn:hover{background:#f6f8fb}
 .ou{display:flex;align-items:center;gap:10px;margin:14px 0 10px;color:var(--tx3);font-size:12.5px}.ou::before,.ou::after{content:"";flex:1;height:1px;background:var(--line)}
 .axBox{display:flex;flex-direction:column;gap:4px;margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--rc);max-height:240px;overflow:auto}
-.cartAv>div>div+div{margin-top:3px}.cartCfg .cartArea{min-width:240px}.cartCfg .cartArea select{width:100%;margin-top:2px}.cartCfg .cartCob{flex:1;min-width:240px}.mapCheiaB.on{width:auto;padding:0 10px;gap:6px;display:flex;align-items:center;font:600 13px system-ui;background:#1d4f91;color:#fff;border-color:#1d4f91}.mapCheiaB{width:34px;height:34px;display:grid;place-items:center;background:#fff;color:#1f2937;border:2px solid rgba(0,0,0,.2);border-radius:4px;cursor:pointer;padding:0}.leaflet-container.mapCheia{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;z-index:2000!important;margin:0!important;border-radius:0!important}body.temMapaCheio{overflow:hidden}.dlMais{display:none}.estBox{margin-top:12px}.estBox .seg{display:flex}.estBox .seg button{flex:1;padding-left:4px;padding-right:4px;white-space:nowrap;justify-content:center;font-size:13.5px}.estTit{margin-bottom:6px;font-weight:600}.estDesc{margin-top:6px}.estPill{white-space:nowrap}.estPill.aberto{background:rgba(22,163,74,.15);color:var(--ok)}.estPill.fechado{background:rgba(217,119,6,.15);color:var(--warn)}
+.cartAv>div>div+div{margin-top:3px}.cartCfg .cartArea{min-width:240px}.cartCfg .cartArea select{width:100%;margin-top:2px}.cartCfg .cartCob{flex:1;min-width:240px}.mapCheiaB.on{width:auto;padding:0 10px;gap:6px;display:flex;align-items:center;font:600 13px system-ui;background:#1d4f91;color:#fff;border-color:#1d4f91}.mapCheiaB{width:34px;height:34px;display:grid;place-items:center;background:#fff;color:#1f2937;border:2px solid rgba(0,0,0,.2);border-radius:4px;cursor:pointer;padding:0}.leaflet-container.mapCheia{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;z-index:2000!important;margin:0!important;border-radius:0!important}body.temMapaCheio{overflow:hidden}.dlMais{display:none}.estBox{margin-top:12px}.estBox .seg{display:flex}.estBox .seg button{flex:1;padding-left:4px;padding-right:4px;white-space:nowrap;justify-content:center;font-size:13.5px}.estDesc{margin-top:6px}
 .acsMais>summary{cursor:pointer;list-style:none;margin-top:10px;font-size:13.5px;font-weight:600;color:var(--tx2);display:flex;gap:6px;align-items:center}.acsMais>summary::-webkit-details-marker{display:none}
 .acsMais>summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .2s}.acsMais[open]>summary::after{transform:rotate(-135deg)}
 details.card.acsMais>summary{margin-top:0}.inCards>.card{border:0;box-shadow:none;padding-left:0;padding-right:0;margin-top:6px}
@@ -3570,7 +3570,7 @@ function apiDemo() {
     if (LOCAL.modelos && (!db.modelos || !db.modelos.length)) { db.modelos = LOCAL.modelos.map(m => ({ ...m, id: uid() })); LS.set(K, db); }
   }
   const D = () => (db = load() || db);
-  const srvPub = s => ({ id: s.id, operacao: s.operacao, data: s.data, turno: s.turno, horario: s.horario, pr: s.pr, setores: s.setores, codigos: s.codigos, estado: s.estado, codigo: s.codigo, pontos: (s.pontos || []).filter(p => p.tipo !== "alvo"), extras: { tipos: ex(s).tipos, mods: ex(s).mods, cartoes: modOn(s, "cartoes") ? (ex(s).cartoes || []) : [], cart_area: ex(s).cart_area || "", cart_foco: ex(s).cart_foco, area_int: ex(s).area_int || null, area_int_nome: ex(s).area_int_nome || "", cart_zonas: ex(s).cart_zonas, area: ex(s).area || "", gps_tol: ex(s).gps_tol || "" } });
+  const srvPub = s => ({ id: s.id, operacao: s.operacao, data: s.data, turno: s.turno, horario: s.horario, pr: s.pr, setores: s.setores, codigos: s.codigos, estado: s.estado, codigo: s.codigo, pontos: (s.pontos || []).filter(p => p.tipo !== "alvo"), extras: { tipos: ex(s).tipos, mods: ex(s).mods, cartoes: modOn(s, "cartoes") ? (ex(s).cartoes || []) : [], cart_area: ex(s).cart_area || "", area_int: ex(s).area_int || null, area_int_nome: ex(s).area_int_nome || "", cart_zonas: ex(s).cart_zonas, area: ex(s).area || "", gps_tol: ex(s).gps_tol || "" } });
   const conflito = (sid, excl, integ) => {
     for (const o of D().viaturas) if (o.servico_id === sid && o.id !== excl) for (const i of o.integrantes) for (const n of integ) if (n.matricula && n.matricula === i.matricula) return `${n.matricula} (${n.posto} ${n.nome}) já está na VTR ${o.prefixo}`;
     return null;
@@ -5377,11 +5377,10 @@ function abaVtr(el) {
 }
 /* ---- substituição de viatura: mantém o registro (guarnição, status, produtividade) e não altera o quantitativo ---- */
 /* aprovação automática (mesma regra do servidor): CI na lista do serviço ou guarnição perto do comandante */
-function distM(a, b, c, d) { const R = 6371000, r = x => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
 function aprovaAutoLocal(s, integ, la, lo) { const e = s.extras || {};
   if (e.aprovar_vtr === "nao") return "sem_aprovacao";
   const cis = (e.escala_cis || []).map(digits).filter(x => x.length >= 3); if ((integ || []).some(i => cis.includes(digits(i.matricula)))) return "escala";
-  const l = e.loc_cmt; if (l && la != null && la !== "" && Date.now() - new Date(l.em) < 3 * 36e5 && distM(+l.lat, +l.lng, +la, +lo) <= (+l.raio || 300)) return "local";
+  const l = e.loc_cmt; if (l && la != null && la !== "" && Date.now() - new Date(l.em) < 3 * 36e5 && distM([+l.lat, +l.lng], [+la, +lo]) <= (+l.raio || 300)) return "local";
   return null; }
 /* VTR que saiu da operação, substituída por outra VTR com outra guarnição: fica no histórico e fora do quantitativo */
 const saiuDe = v => (v.substituicoes || []).find(x => x.saiu);
@@ -6631,9 +6630,9 @@ function mapaGuarnicao(s, v) {
     if (meuC && meuC.lat) {
       const modo = modoAreaCart(s), meus = areaPolysCart(s, meuC);
       for (const lc of locaisCart(s, meuC)) if (!lc.principal) { const its = (meuC.itens || []).filter(i => { const q = localItem(s, meuC, i); return q && distM([q.lat, q.lng], [lc.lat, lc.lng]) < 15; }); L.marker([lc.lat, lc.lng], { icon: L.divIcon({ className: "", iconSize: null, html: `<div class="mkCart" style="--atv:#2563eb;font-size:11px">${esc(its.length ? hmin(its[0].ini) : "•")}</div>` }), zIndexOffset: 1400 }).addTo(g).bindPopup(`<div class="pp-t">Local do cartão</div><div class="pp-n">${esc(lc.nome)}</div>${its.map(i => `<div class="pp-t">${esc(faixaCart(i))} • ${esc(atvNome(i))}</div>`).join("")}<div class="pp-a"><a href="${linkRota(lc.lat, lc.lng)}" target="_blank" rel="noopener">Rota até aqui</a></div>`); }
-      if (focoCartOn(s)) mascaraFoco(g, meus.length ? meus : [circuloPoly(meuC.lat, meuC.lng, (meuC.raio || RAIO_CART) * 3)]);
+      mascaraFoco(g, meus.length ? meus : [circuloPoly(meuC.lat, meuC.lng, (meuC.raio || RAIO_CART) * 3)]);
       { const ai = modo !== "cicom" ? areaIntDe(s) : null; if (ai) L.polygon(ai, { color: "#b7832f", weight: 2, dashArray: "10 6", fill: false, interactive: false }).addTo(g); }
-      for (const pl of meus) L.polygon(pl, { color: "#d97706", weight: 3, fillColor: "#f59e0b", fillOpacity: focoCartOn(s) ? .06 : .12, interactive: false }).addTo(g);
+      for (const pl of meus) L.polygon(pl, { color: "#d97706", weight: 3, fillColor: "#f59e0b", fillOpacity: .06, interactive: false }).addTo(g);
       L.circle([meuC.lat, meuC.lng], { radius: meuC.raio || RAIO_CART, color: "#d97706", weight: 3, dashArray: "8 6", fillColor: "#d97706", fillOpacity: .12, interactive: false }).addTo(g);
       // trilha percorrida neste aparelho (execução do patrulhamento)
       const tr = LS.get("mf_trilha_" + (GPS.token || ""), []).filter(x => x[2] && Date.now() - x[2] < 14 * 3600000);
@@ -6646,7 +6645,7 @@ function mapaGuarnicao(s, v) {
     }
     /* VTR só com setor(es) oficial(is): destaca os setores, escurece o resto */
     const meusSet = !meuC ? setoresOficiais(v.setor) : [];
-    if (meusSet.length) { const ps = meusSet.flatMap(z => z.polys); if (focoCartOn(s)) mascaraFoco(g, ps); for (const p of ps) L.polygon(p, { color: "#d97706", weight: 3.5, fillColor: "#f59e0b", fillOpacity: .08, interactive: false }).addTo(g); }
+    if (meusSet.length) { const ps = meusSet.flatMap(z => z.polys); mascaraFoco(g, ps); for (const p of ps) L.polygon(p, { color: "#d97706", weight: 3.5, fillColor: "#f59e0b", fillOpacity: .08, interactive: false }).addTo(g); }
     /* destino da rota: o local da atividade de agora (ou da próxima) do cartão; sem cartão, o centro do setor */
     const destino = () => { if (meuC && meuC.lat) { const it = itemVigente(s, meuC) || momentoCart(s, meuC).prox, q = it && localItem(s, meuC, it); return q ? { lat: q.lat, lng: q.lng, nome: (it && (it.local || atvNome(it))) || meuC.local } : { lat: meuC.lat, lng: meuC.lng, nome: meuC.local }; }
       const z = meusSet[0]; if (z) { const lb = ((TOPO.sec[z.cicom] || {})[z.setor] || {}).lb; if (lb) return { lat: lb[0], lng: lb[1], nome: rotSetor(z) }; } return null; };
@@ -6818,8 +6817,6 @@ function modoAreaCart(s) { const m = ex(s).cart_area; return ["oficial", "setor"
 /* setor oficial do cartão: o escolhido no cartão ou o que contém o ponto */
 function setorOfCart(c) { if (!c) return null; const a = setoresOficiais(c.setor)[0]; if (a) return a; const z = c.lat ? setorDoPonto(c.lat, c.lng) : null; return z ? { ...z, polys: SETORES_PMAM[z.cicom][z.setor] } : null; }
 const rotSetor = z => z ? `${z.cicom} · Setor ${z.setor}` : "";
-/* no mapa da guarnição a área do cartão fica sempre destacada e o restante escurecido */
-function focoCartOn() { return true; }
 function clipMeioPlano(poly, a, b, c) {
   const out = [];
   for (let i = 0; i < poly.length; i++) {
