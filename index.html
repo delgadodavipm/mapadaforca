@@ -4957,7 +4957,7 @@ function ligaAjuda(root) {
 function ligaCampoCI(inp) {
   if (!inp) return; let tm;
   inp.addEventListener("input", () => { clearTimeout(tm); const v = inp.value.trim(), d = digits(v); if (!d || d !== v.replace(/\s/g, "") || d.length < 4) return;
-    tm = setTimeout(async () => { const p = await S.api.staffLookup(d).catch(() => null); if (p && digits(inp.value) === d && /^\d+$/.test(inp.value.trim())) inp.value = `${up(p.posto || "")} ${up(p.nome_guerra || p.nome || "")} (${d})`.trim(); }, 450); });
+    tm = setTimeout(async () => { const p = await S.api.staffLookup(d).catch(() => null); if (p && digits(inp.value) === d && /^\d+$/.test(inp.value.trim())) { inp.value = `${up(p.posto || "")} ${up(p.nome_guerra || p.nome || "")} (${d})`.trim(); inp.dispatchEvent(new Event("input", { bubbles: true })); } }, 450); });
 }
 
 /* administração dos modelos de operação: dados base, setores e escala guardada */
@@ -5057,7 +5057,7 @@ async function formServico(s, base) {
     for (const k of ["cabecalho", "cmt_grande_rot", "cmt_grande", "cmt_opm_rot", "cmt_opm", "ssa", "tel_func", "rodape", "area", "gps_tol"]) f["x_" + k].value = xe[k] || "";
     f.cmt_operacao.value = ""; f.coord.value = ""; f.cpo.value = ""; f.setores.value = "";
   };
-  if (novo) { if (f.fonte) f.fonte.onchange = aplicaFonte; aplicaFonte(); }
+  if (novo) { if (f.fonte) f.fonte.onchange = () => { aplicaFonte(); f._pv && f._pv(); }; aplicaFonte(); }
   for (const k of ["cmt_operacao", "coord", "cpo"]) ligaCampoCI(f[k]);
   ligaAjuda(sh);
   { const pv = () => { const v = k => (f[k] ? f[k].value.trim() : ""), L = [];
@@ -5070,9 +5070,10 @@ async function formServico(s, base) {
       if (v("x_tel_func")) L.push(`*Telefone funcional:* ${v("x_tel_func")}`);
       L.push("", "(viaturas e equipes)", "", `_${v("x_rodape") || "Bom serviço a todos."}_`);
       $("#prevT", sh).textContent = L.join("\n"); };
-    f.addEventListener("input", pv); f.addEventListener("change", pv); pv(); }
+    for (const ev of ["input", "change", "keyup", "paste", "focusout"]) f.addEventListener(ev, () => setTimeout(pv, 0));
+    f._pv = pv; pv(); }
   const rids = novo ? "srv_novo" : "srv_" + s.id, rrs = RASC.get(rids);
-  if (rrs) { f.insertAdjacentHTML("afterbegin", avisoRascunho(rrs)); aplicaCampos(f, rrs.d); }
+  if (rrs) { f.insertAdjacentHTML("afterbegin", avisoRascunho(rrs)); aplicaCampos(f, rrs.d); f._pv && f._pv(); }
   f.insertAdjacentHTML("beforeend", `<div class="rascSt"></div>`);
   const ras = autoRascunho(f, rids, lerCampos);
   { const dsc = $("[data-descarta]", f); if (dsc) dsc.onclick = () => { ras.limpa(); closeModal(); formServico(s, base); }; }
