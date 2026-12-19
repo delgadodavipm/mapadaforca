@@ -8,9 +8,9 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <meta name="robots" content="noindex, nofollow">
 <title>Mapa da Força • Operações</title>
-<meta name="description" content="Montagem e controle do serviço operacional da Polícia Militar do Amazonas.">
-<meta property="og:title" content="Mapa da Força – PMAM">
-<meta property="og:description" content="Montagem e controle do serviço operacional da Polícia Militar do Amazonas.">
+<meta name="description" content="Montagem e controle do serviço operacional.">
+<meta property="og:title" content="Mapa da Força">
+<meta property="og:description" content="Montagem e controle do serviço operacional.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Mapa da Força">
 <script>
@@ -24,7 +24,7 @@ window.MF_CONFIG = {
   SUPABASE_URL: "https://reegiadqttfyhgfuaoeo.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_wKnO4hY3ISLUc1N_ZIPXkw_AVzg0RSl",
   TITULO: "Mapa da Força",
-  SUBTITULO: "Polícia Militar do Amazonas"
+  SUBTITULO: "Montagem e controle do serviço"
 };
 </script>
 <script>
@@ -2763,7 +2763,7 @@ details.card.acsMais>summary{margin-top:0}.inCards>.card{border:0;box-shadow:non
   <div class="wrap">
     <a class="brand" href="#/" onclick="event.preventDefault();ir('')">
       <span class="logo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
-      <span style="min-width:0"><b id="hTitulo">Mapa da Força</b><small id="hSub">Polícia Militar do Amazonas</small></span>
+      <span style="min-width:0"><b id="hTitulo">Mapa da Força</b><small id="hSub">Montagem e controle do serviço</small></span>
     </a>
     <button class="ib" id="btnSug" title="Sugestões, elogios e críticas" aria-label="Enviar sugestão"></button>
     <button class="ib" id="btnTema" title="Tema claro/escuro"></button>
@@ -3829,7 +3829,7 @@ async function render() {
   if (r[0] !== "vv") S.vprev = null;
   if (r[0] !== "o") { S.obs = null; if (OBS.t) { clearInterval(OBS.t); OBS.t = null; } }
   const app = $("#app");
-  $("#hSub").textContent = CFG.SUBTITULO || "Polícia Militar do Amazonas";
+  $("#hSub").textContent = CFG.SUBTITULO || "Montagem e controle do serviço";
   atualizaUserBtn();
   try {
     if (!r.length) return await telaInicio(app);

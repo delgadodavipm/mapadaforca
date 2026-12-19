@@ -1,7 +1,7 @@
 {
-  "name": "Mapa da Força – PMAM",
+  "name": "Mapa da Força",
   "short_name": "Mapa da Força",
-  "description": "Montagem e controle do serviço operacional da Polícia Militar do Amazonas.",
+  "description": "Montagem e controle do serviço operacional.",
   "lang": "pt-BR",
   "start_url": "./",
   "scope": "./",
