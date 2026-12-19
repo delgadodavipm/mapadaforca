@@ -2663,7 +2663,7 @@ details.pg summary{font-weight:600;font-size:14px;cursor:pointer;color:var(--tx)
 details.pg[open] summary{margin-bottom:4px}
 .empty{text-align:center;padding:40px 16px;color:var(--tx2)}
 .empty svg{width:36px;height:36px;opacity:.45}
-.codebox{font-family:var(--cond);font-size:30px;font-weight:700;letter-spacing:.14em;color:var(--tx)}
+.codebox{font-family:var(--cond);font-size:30px;font-weight:700;letter-spacing:.14em;color:var(--tx)}@media(max-width:400px){.codebox{font-size:24px;letter-spacing:.08em}}.geoOpc>summary{margin-top:6px}
 .fab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:40;border-radius:var(--r);box-shadow:var(--sh2);min-height:50px;padding:0 20px}
 .hide{display:none!important}
 @media(max-width:640px){.hide-m{display:none}}
@@ -6389,7 +6389,8 @@ function desenhaArea(grupo, s, destaque, semSetores, comLinhas = true) {
 }
 function abaGeo(el) {
   const s = S.srv;
-  el.innerHTML = `<div class="row noprint" style="margin-bottom:8px">
+  el.innerHTML = `<div class="row noprint" style="margin-bottom:8px;align-items:flex-start">
+      <details class="geoOpc acsMais sp" ${innerWidth >= 900 ? "open" : ""}><summary>${ic("list", 15)} Camadas e filtros</summary><div class="row mt" style="gap:8px;flex-wrap:wrap">
       <label class="chk" style="min-height:0"><input type="checkbox" id="lyV" checked> Viaturas</label>
       <label class="chk" style="min-height:0"><input type="checkbox" id="lyR" checked> Área</label>
       <label class="chk" style="min-height:0"><input type="checkbox" id="lyS" checked> Pontos de setor</label>
@@ -6401,8 +6402,8 @@ function abaGeo(el) {
         <select id="fCic" aria-label="CICOM"></select><select id="fSet" aria-label="Setor"></select>
         <button type="button" class="chip" id="fLimpa">${ic("x", 13)} Ver tudo</button></div>
       ${(ex(s).cartoes || []).length ? `<label class="chk" style="min-height:0"><input type="checkbox" id="lyC" checked> Cartões</label>` : ""}
-      ${(ex(s).cartoes || []).length && areaServico(s) && !S.obs ? `<label class="chk" style="min-height:0"><input type="checkbox" id="lySb" ${LS.get("mf_sombra", true) ? "checked" : ""}> Áreas de sombra</label>` : ""}
-      <span class="sp"></span>${S.obs ? "" : `<button class="btn sm" id="geEd">${ic("edit")} Editar pontos</button>`}<button class="btn sm" id="geC">${ic("pin")} Centralizar</button></div>
+      ${(ex(s).cartoes || []).length && areaServico(s) && !S.obs ? `<label class="chk" style="min-height:0"><input type="checkbox" id="lySb" ${LS.get("mf_sombra", true) ? "checked" : ""}> Áreas de sombra</label>` : ""}</div></details>
+      ${S.obs ? "" : `<button class="btn sm" id="geEd" title="Editar pontos">${ic("edit")}<span class="hide-m"> Editar pontos</span></button>`}<button class="btn sm" id="geC" title="Centralizar">${ic("pin")}<span class="hide-m"> Centralizar</span></button></div>
     <div class="chips" id="geTipos" hidden style="margin:6px 0"></div>
     <div id="mapa" style="height:62vh;min-height:360px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:var(--bg2)"></div>
     <div class="tiny mt" id="geInfo">Posições enviadas pelo link de cada VTR (opção "Localizar-me no mapa"). Posição com mais de 15 min fica apagada.</div>
