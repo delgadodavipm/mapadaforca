@@ -5033,7 +5033,7 @@ async function formServico(s, base) {
           <div><label class="f" data-h="Por quantos minutos, após o fim do turno, a posição das guarnições ainda aparece no mapa. Vazio: 30 minutos.">Localização: tolerância após o término (min)</label><input name="x_gps_tol" type="number" min="0" max="240" step="5" placeholder="30" value="${xv("gps_tol")}"></div>
           <div><label class="f" data-h="Contorno desenhado no mapa. Automática: o sistema escolhe pelo nome da operação e pelos setores.">Área do serviço (delimitação no mapa)</label><select name="x_area"><option value="">Automática pelo nome/setores</option>${Object.keys(AREAS).map(k => `<option ${xv("area") === k ? "selected" : ""}>${k}</option>`).join("")}</select></div>
         <div><label class="f" data-h="Última linha do texto. Vazio: “Bom serviço a todos.”">Frase final</label><input name="x_rodape" value="${xv("rodape")}" placeholder="Um bom serviço a todos"></div>
-        <div><label class="f">Prévia (início e fim do texto)</label><pre class="prevT" id="prevT"></pre></div>
+        <div><label class="f" data-h="É o texto do mapa da força como vai sair, com os dados digitados acima. As viaturas e o efetivo entram depois, quando forem montados no serviço.">Prévia do texto</label><pre class="prevT" id="prevT"></pre></div>
       </div></details>
       <datalist id="dlTurno"><option value="1º TURNO"><option value="2º TURNO"><option value="TURNO ÚNICO"></datalist>
       <button class="btn pri blk">${ic("check")} ${novo ? "Criar serviço" : "Salvar"}</button>
@@ -5060,16 +5060,16 @@ async function formServico(s, base) {
   if (novo) { if (f.fonte) f.fonte.onchange = () => { aplicaFonte(); f._pv && f._pv(); }; aplicaFonte(); }
   for (const k of ["cmt_operacao", "coord", "cpo"]) ligaCampoCI(f[k]);
   ligaAjuda(sh);
-  { const pv = () => { const v = k => (f[k] ? f[k].value.trim() : ""), L = [];
-      v("x_cabecalho").split("\n").filter(Boolean).forEach(x => L.push("*" + up(x) + "*"));
-      L.push(`*MAPA DA FORÇA – OP. ${up(v("operacao") || "…")}*`, "");
-      if (v("x_cmt_grande")) L.push(`*${up(v("x_cmt_grande_rot") || "CMT")}:* ${up(v("x_cmt_grande"))}`);
-      if (v("x_cmt_opm")) L.push(`*${up(v("x_cmt_opm_rot") || "CMT DA OPM")}:* ${up(v("x_cmt_opm"))}`);
-      L.push(`*CMT DA OPERAÇÃO:* ${up(v("cmt_operacao") || "…")}`);
-      if (v("x_ssa")) L.push(`*SSA:* ${up(v("x_ssa"))}`);
-      if (v("x_tel_func")) L.push(`*Telefone funcional:* ${v("x_tel_func")}`);
-      L.push("", "(viaturas e equipes)", "", `_${v("x_rodape") || "Bom serviço a todos."}_`);
-      $("#prevT", sh).textContent = L.join("\n"); };
+  { /* prévia = o texto real que o sistema monta, com os dados digitados e sem viaturas */
+    const pv = () => { const v = k => (f[k] ? f[k].value.trim() : ""), ext = { ...((s && s.extras) || {}) };
+      for (const k of ["tipo", "estilo", "cabecalho", "cmt_grande_rot", "cmt_grande", "cmt_opm_rot", "cmt_opm", "ssa", "tel_func", "rodape"]) { const x = v("x_" + k); if (x) ext[k] = k === "cabecalho" ? up(x) : x; else delete ext[k]; }
+      const fake = { id: "previa", operacao: up(v("operacao")) || "…", data: v("data") || hoje(), turno: up(v("turno")), horario: v("horario"), pr: up(v("pr")),
+        opm_id: v("opm_id") || null, coord: up(v("coord")), cmt_operacao: up(v("cmt_operacao")), cpo: up(v("cpo")), setores: [], codigos: [], extras: ext };
+      const bk = [S.srv, S.vtrs, S.regs]; let t;
+      try { S.srv = fake; S.vtrs = []; S.regs = []; t = gerarTexto({ estilo: ext.estilo && ext.estilo !== "modelo" && ext.estilo !== "lista" ? ext.estilo : "consolidado" }); }
+      catch (e) { t = "Prévia indisponível para este formato. O texto completo aparece na aba do texto, depois de criar o serviço."; }
+      finally { [S.srv, S.vtrs, S.regs] = bk; }
+      $("#prevT", sh).textContent = t; };
     for (const ev of ["input", "change", "keyup", "paste", "focusout"]) f.addEventListener(ev, () => setTimeout(pv, 0));
     f._pv = pv; pv(); }
   const rids = novo ? "srv_novo" : "srv_" + s.id, rrs = RASC.get(rids);
@@ -8353,7 +8353,9 @@ function textoConsolidado() {
   if (s.pr) L.push(`Ponto de reunião: ${N(s.pr)}`);
   const cmd = [];
   if (e.cmt_grande) cmd.push(`${N(e.cmt_grande_rot || "CMT")}: ${idPMs(e.cmt_grande)}`);
+  if (e.cmt_opm) cmd.push(`${N(e.cmt_opm_rot || "CMT da OPM")}: ${idPMs(e.cmt_opm)}`);
   for (const c of cmdOrdem(s)) cmd.push(`${c.rot}: ${idPMs(c.val)}`);
+  if (e.ssa) cmd.push(`SSA: ${idPMs(e.ssa)}`);
   if (e.tel_func) cmd.push(`Telefone de plantão: ${e.tel_func}`);
   if (cmd.length) L.push(linhaS, "", "*Comando*", ...cmd);
   const sup = U.filter(u => u.ssa).map(u => `${N(u.nome)}: ${dPM(u.ssa)}`)
