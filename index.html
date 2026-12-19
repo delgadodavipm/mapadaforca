@@ -5210,11 +5210,10 @@ function desenhaServico(silencioso) {
         <dl><div><dt>Data</dt><dd>${esc(fmtDataT(s.data))}</dd></div><div><dt>Turno</dt><dd>${esc(N(s.turno))}, ${esc(s.horario)}</dd></div>${s.pr ? `<div><dt>PR</dt><dd>${esc(N(s.pr))}</dd></div>` : ""}${cmdOrdem(s, { cmt_operacao: "Comandante" }).map(c => `<div><dt>${c.rot}</dt><dd>${idPMs(c.val, { fmt: "html" })}</dd></div>`).join("")}</dl><button type="button" class="dlMais" onclick="this.closest('.srvh').classList.toggle('aberto')"></button></span>
       <button class="btn sm" id="edS">${ic("edit")}<span class="hide-m">Dados</span></button></div>
     <div class="card mt noprint acsCard">
-      <div class="row" style="gap:8px;flex-wrap:nowrap"><span class="sp" style="min-width:0"><div class="tiny">Código das guarnições</div><span class="codebox">${esc(s.codigo)}</span></span>
-        <span class="bd estPill ${s.estado}">${s.estado === "aberto" ? ic("unlock", 13) + " Aberto" : s.estado === "fechado" ? ic("lock", 13) + " Fechado" : "Encerrado"}</span>
-        <button class="btn sm" id="cpCod" title="Copiar código">${ic("copy")}</button><button class="btn sm ok" id="shCod" title="Enviar link pelo WhatsApp">${ic("wa")}<span class="hide-m"> Enviar link</span></button></div>
-      <details class="acsMais" id="dAcs" ${LS.get("mf_acs_open", false) ? "open" : ""}><summary>Acesso, QR code, convites e situação do preenchimento</summary>
-      <div class="row mt" style="gap:8px;flex-wrap:wrap"><button class="btn sm gold" id="qrCod">QR code</button><button class="btn sm" id="cvBtn">${ic("users")} Convidar oficial</button><button class="btn sm" id="cdBtn">${ic("shield")} Oficial já cadastrado</button></div>
+      <div class="row" style="gap:8px;flex-wrap:nowrap"><span class="sp" style="min-width:0"><div class="tiny" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">Código das guarnições <span class="bd estPill ${s.estado}">${s.estado === "aberto" ? ic("unlock", 12) + " Aberto" : s.estado === "fechado" ? ic("lock", 12) + " Fechado" : "Encerrado"}</span></div><span class="codebox">${esc(s.codigo)}</span></span>
+        <button class="btn sm" id="cpCod" title="Copiar código">${ic("copy")}</button><button class="btn sm gold" id="qrCod" title="Mostrar QR code">QR</button><button class="btn sm ok" id="shCod" title="Enviar link pelo WhatsApp">${ic("wa")}<span class="hide-m"> Enviar link</span></button></div>
+      <details class="acsMais" id="dAcs" ${LS.get("mf_acs_open", false) ? "open" : ""}><summary>Convites e situação do preenchimento</summary>
+      <div class="row mt" style="gap:8px;flex-wrap:wrap"><button class="btn sm" id="cvBtn">${ic("users")} Convidar oficial</button><button class="btn sm" id="cdBtn">${ic("shield")} Oficial já cadastrado</button></div>
       <div class="seg estado mt" id="estSeg">
         <button data-e="aberto" class="aberto ${s.estado === "aberto" ? "on" : ""}">${ic("unlock", 15)} Aberto</button>
         <button data-e="fechado" class="fechado ${s.estado === "fechado" ? "on" : ""}">${ic("lock", 15)} Fechado</button>
