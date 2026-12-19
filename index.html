@@ -7020,8 +7020,8 @@ function abaCart(el) {
     <div class="row mt noprint" style="gap:6px">
       ${ro ? "" : `<button class="btn sm" id="cDist">${ic("car")} Distribuir VTRs</button>`}
       <button class="btn sm" id="cPdf">${ic("print")} PDF dos cartões</button>
-      <button class="btn sm" id="cTxt">${ic("wa")} Texto para o grupo</button>
-      ${ro ? "" : `<button class="btn sm" id="cCab">${ic("edit")} Cabeçalho e assinatura</button>
+      <button class="btn sm" id="cTxt" title="Envia no WhatsApp a lista das equipes com a VTR e o local de cada uma">${ic("wa")} Enviar lista no WhatsApp</button>
+      ${ro ? "" : `<button class="btn sm" id="cCab" title="Cabeçalho, subtítulo e assinatura que saem no PDF dos cartões">${ic("edit")} Cabeçalho do PDF</button>
       <span class="sp"></span><button class="btn sm" id="cImp">${ic("camera")} Importar</button><button class="btn sm gold" id="cNovo">${ic("plus")} Novo cartão</button>`}</div>
     <div class="cartGrid mt" id="cGrid">${lista.map(c => `<article class="cart" data-c="${esc(c.id)}">
       <div class="cartHd"><span class="cartL" data-letra>${esc(String(c.id).slice(0, 3))}</span>
