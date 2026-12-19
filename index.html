@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#18212b">
+<meta name="theme-color" content="#18212b"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <meta name="robots" content="noindex, nofollow">
@@ -2407,7 +2407,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
   .limCpa{transform:translate(-50%,-50%);color:#7f1d1d;font:800 13px/1 system-ui;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}.mfZhi .limCpa{display:none}
   .camB{background:#fff;color:#1f2937;border:0;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.35);padding:7px 10px;font:600 13px system-ui;cursor:pointer;display:flex;gap:6px;align-items:center}
   .camP{background:#fff;color:#1f2937;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.35);padding:10px;margin-top:6px;width:210px;max-height:260px;max-width:70vw;font:13px/1.35 system-ui;display:grid;gap:6px}
-  .camP label{display:flex;gap:7px;align-items:center;cursor:pointer}.camP select{width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#1f2937;font:13px system-ui}.camP .t{font-weight:700;margin-top:2px}.camP input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;flex:none;accent-color:#1d4f91}.camP{max-height:calc(100% - 20px);overflow:auto}
+  .camP label{display:flex;gap:7px;align-items:center;cursor:pointer}.camP select{width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#1f2937;font:13px system-ui}.camP .t{font-weight:700;margin-top:2px}.instBar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:90;display:flex;gap:10px;align-items:center;max-width:520px;margin:0 auto;padding:10px 12px;border-radius:14px;background:var(--card,#1f2a36);border:1px solid var(--line,#334);box-shadow:0 8px 28px rgba(0,0,0,.35)}.instBar img{border-radius:9px}.camP input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;flex:none;accent-color:#1d4f91}.camP{max-height:calc(100% - 20px);overflow:auto}
   .leaflet-container .camP select{background:#fff!important;color:#1f2937!important;border:1px solid #cbd5e1!important;min-height:34px;padding:5px 8px!important;font:13px system-ui!important}.leaflet-container .camP select:disabled{background:#f1f5f9!important;color:#94a3b8!important}
   .mfZlow .sedeIc:not(.sup){display:none}.mfZvlow .limCic{display:none}.mfZvlow .limCpa{font-size:10.5px}.mfCic:not(.mfZvlow) .limCpa{display:none}.mfNoSede .sedeIc{display:none}
   .lblSetor{background:rgba(255,255,255,.85);border:1px solid #0f172a55;box-shadow:none;color:#0f172a;font:700 11px/1.1 system-ui;padding:1px 4px;border-radius:4px;text-align:center}
@@ -3374,6 +3374,7 @@ function apiSupabase(url, key) {
       return chk(await sb.from("servicos").insert(d).select().single());
     },
     async delServico(id) { chk(await sb.from("servicos").delete().eq("id", id)); },
+    async setCodigo(id, c) { return chk(await sb.from("servicos").update({ codigo: c }).eq("id", id).select().single()); },
     async regenCodigo(id) {
       for (let k = 0; k < 4; k++) {
         const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const r = crypto.getRandomValues(new Uint8Array(6));
@@ -3582,6 +3583,7 @@ function apiDemo() {
       d.servicos.push(n); save(d); return n;
     },
     async delServico(id) { const d = D(); d.servicos = d.servicos.filter(s => s.id !== id); d.viaturas = d.viaturas.filter(v => v.servico_id !== id); d.eventos = d.eventos.filter(e => e.servico_id !== id); save(d); },
+    async setCodigo(id, c) { const d = D(); if (d.servicos.some(x => x.codigo === c && x.id !== id)) err("Código já em uso."); const s = d.servicos.find(x => x.id === id); s.codigo = c; save(d); return s; },
     async regenCodigo(id) { const d = D(); const s = d.servicos.find(x => x.id === id); s.codigo = gcod(); save(d); return s; },
     async listViaturas(sid) { return D().viaturas.filter(v => v.servico_id === sid).map(v => ({ ...v })); },
     async saveViatura(o) {
@@ -3886,6 +3888,15 @@ function closeModal() {
   if (S._retorno) { const fn = S._retorno; setTimeout(() => { if (S._retorno === fn && !$("#modal").innerHTML) { S._retorno = null; fn(); } }, 450); }
 }
 window.addEventListener("hashchange", () => { S._retorno = null; });
+/* aplicativo: guarda a página para abrir rápido e sem rede, e oferece instalar na tela inicial */
+try { if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { }); } catch (_) { }
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault(); if (LS.get("mf_inst_nao", 0) > Date.now() || matchMedia("(display-mode: standalone)").matches) return;
+  const b = document.createElement("div"); b.className = "instBar";
+  b.innerHTML = `<img src="icon-192.png" alt="" width="36" height="36"><span class="sp"><b>Instalar o Mapa da Força</b><br><span class="tiny">Abre como aplicativo, direto da tela inicial.</span></span><button class="btn sm" data-n>Agora não</button><button class="btn gold sm" data-i>Instalar</button>`;
+  document.body.appendChild(b);
+  b.onclick = async ev => { if (ev.target.closest("[data-i]")) { b.remove(); e.prompt(); try { await e.userChoice; } catch (_) { } } if (ev.target.closest("[data-n]")) { LS.set("mf_inst_nao", Date.now() + 7 * 864e5); b.remove(); } };
+});
 function confirma(msg, txtOk = "Confirmar", perigo = false) {
   return new Promise(res => {
     openModal(`<div class="sh"><h2>Confirmar</h2></div><p style="font-size:16px">${msg}</p>
@@ -5518,6 +5529,7 @@ function fichaVtr(v0) {
   const sh = openModal(`<div class="sh"><h2>${esc(nomeVtr(v))} <span class="tiny" style="font-weight:400">${esc(N(v.opm || ""))}</span></h2><button class="ib" data-x>${ic("x")}</button></div>
     <div class="row" style="gap:6px;flex-wrap:wrap"><span class="bd ${v.status ? ci.t : "neu"}">${esc(v.status || "Sem status")}</span>${v.status_obs ? `<span class="tiny">${esc(F(v.status_obs))}</span>` : ""}${v.status_em ? `<span class="tiny">desde ${hmin(hhmm(v.status_em))}</span>` : ""}<span class="bd ${ehSeg(v) ? "segb" : "ord"}">${modRot(v)}</span>${v.missao ? `<span class="bd neu">${esc(F(v.missao))}</span>` : ""}</div>
     <div class="card mt" style="padding:10px 12px"><b>Guarnição</b>${(v.integrantes || []).map(i => `<div class="row" style="padding:4px 0;gap:8px"><span class="sp"><span class="tiny">${i.cmt ? "Cmt" : rotFuncao(i)}</span> ${idPM(i.posto, i.nome, "", { fmt: "html" })}${i.matricula ? ` <span class="tiny">CI ${esc(i.matricula)}</span>` : ""}</span>${contatoPM(i)}</div>`).join("") || `<div class="tiny">Sem integrantes.</div>`}</div>
+    ${v.substituicoes && v.substituicoes.length ? `<div class="tiny mt">${ic("refresh", 12)} ${esc(textoSubst(v))}</div>` : ""}${v.obs ? `<div class="tiny mt">📝 ${esc(F(v.obs))}</div>` : ""}
     <div class="card mt" style="padding:10px 12px"><b>Local de atuação</b>
       <div class="tiny" style="margin-top:4px">${cc ? `Cartão ${esc(cc.id)} – ${esc(cc.nome)}: ${esc(N(cc.local || ""))}${mo && mo.atual ? `<br>Agora: <b>${esc(atvNome(mo.atual))}</b> até ${hmin(mo.atual.fim)}${mo.atual.local ? ", " + esc(N(mo.atual.local)) : ""}` : ""}` : v.setor ? "Setor: " + esc(N(v.setor)) : "Sem cartão-programa ou setor definido."}</div>
       ${(() => { const q = v.lat ? cicomDoPonto(v.lat, v.lng) : null; return q ? `<div class="tiny" style="margin-top:4px">Posição atual: bairro ${esc(q.bairro)}, área da ${esc(q.cicom)}${(z => z ? `, setor ${z.setor}` : "")(setorDoPonto(v.lat, v.lng, q.cicom))} (${esc(N(q.cpa))})${!/CICOM/.test(up(v.opm || "")) || new RegExp("(^|[^0-9])" + q.cicom.split("ª")[0] + "ª").test(up(v.opm)) ? "" : `. <b style="color:var(--warn)">Fora da área da OPM ${esc(N(v.opm || ""))}.</b>`}</div>` : ""; })()}
@@ -5526,13 +5538,13 @@ function fichaVtr(v0) {
       ${fz.map((r, i) => `<div class="row tiny" style="padding:4px 0;border-bottom:1px solid var(--line);gap:6px"><span class="sp">${i + 1}ª às <b>${hmin(hhmm(r.dados.em))}</b> – ${r.dados.local_ok === false ? "fora do local previsto" : r.dados.local_ok ? "no local previsto" : "local não conferido"}${r.dados.obs ? " – " + esc(F(r.dados.obs)) : ""}${r.dados.por ? ` <span style="opacity:.8">(${esc(r.dados.por)})</span>` : ""}</span>${podeUI("editar_vtr") ? `<button class="ib" data-fzd="${esc(r.id)}" title="Excluir">${ic("x", 13)}</button>` : ""}</div>`).join("")}
       ${S.obs ? "" : `<div class="mt"><label class="f">Observação (opcional)</label><input id="fzO" placeholder="Ex.: guarnição em PRCV, fardamento e equipamento em ordem"></div>
       <div class="row mt" style="gap:6px"><button class="btn ok sp" data-fz="1">${ic("check")} Fiscalizei: no local</button><button class="btn bad sp" data-fz="0">${ic("alert")} Fiscalizei: fora do local</button></div>`}</div>
-    ${S.obs ? "" : `<div class="row mt" style="gap:6px;flex-wrap:wrap"><button class="chip" data-fa="st">${ic("refresh", 13)} Status</button><button class="chip" data-fa="setor">${ic("pin", 13)} Setor</button><button class="chip" data-fa="ed">${ic("edit", 13)} Editar</button>${v.token ? `<button class="chip" data-fa="link">${ic("link", 13)} Link da guarnição</button><button class="chip" data-fa="vcv">${ic("eye", 13)} Ver como a guarnição</button>` : ""}</div>`}`);
+    ${S.obs ? "" : `<div class="row mt" style="gap:6px;flex-wrap:wrap"><button class="chip" data-fa="st">${ic("refresh", 13)} Status</button><button class="chip" data-fa="setor">${ic("pin", 13)} Setor</button><button class="chip" data-fa="ed">${ic("edit", 13)} Editar</button><button class="chip" data-fa="subst">${ic("car", 13)} Substituir VTR</button>${v.cede_de ? `<span class="bd">recebida por cessão</span>` : `<button class="chip" data-fa="ceder">${ic("out", 13)} Ceder</button>`}${v.token ? `<button class="chip" data-fa="link">${ic("link", 13)} Link da guarnição</button><button class="chip" data-fa="vcv">${ic("eye", 13)} Ver como a guarnição</button>` : ""}</div>`}`);
   sh.onclick = async e => {
     const f = e.target.closest("[data-fz]"), d = e.target.closest("[data-fzd]"), a = e.target.closest("[data-fa]");
     if (a) {
       closeModal(); const volta = async () => { try { await carregaServico(true); } catch (_) { } if (S.vtrs.some(x => x.id === v.id)) fichaVtr(v); };
       S._retorno = volta; const k = a.dataset.fa;
-      if (k === "st") sheetStatus(S.srv, v, { viatura: v.id }, () => { }); if (k === "setor") definirSetor([v]); if (k === "ed") editarVtrStaff(v); if (k === "link") await enviaLinkVtr(v, S.srv); if (k === "vcv") { S._retorno = null; verComoVtr(v); }
+      if (k === "st") sheetStatus(S.srv, v, { viatura: v.id }, () => { }); if (k === "setor") definirSetor([v]); if (k === "ed") editarVtrStaff(v); if (k === "subst") substituirVtr(v); if (k === "ceder") cederVtr(v); if (k === "link") await enviaLinkVtr(v, S.srv); if (k === "vcv") { S._retorno = null; verComoVtr(v); }
       setTimeout(() => { if (S._retorno === volta && !$("#modal").innerHTML) { S._retorno = null; volta(); } }, 500);
       return;
     }
@@ -5551,7 +5563,7 @@ function cardVtr(v) {
   const outros = (v.integrantes || []).filter(i => i !== c);
   return `<div class="vtr ${v.status ? ci.t : ""}">
     <div class="hd"><span class="sp"><div class="pf">${esc(nomeVtr(v))}${v.qtd > 1 ? ` <span class="bd neu">${v.qtd}x</span>` : ""}</div><div class="opm">${esc(N(v.opm))}</div></span>
-      <button class="ib" data-a="ed" data-id="${esc(v.id)}" title="Editar">${ic("edit")}</button></div>
+      <button class="ib" data-a="ficha" data-id="${esc(v.id)}" title="Detalhes: posição e fiscalização">${ic("eye")}</button><button class="ib" data-a="ed" data-id="${esc(v.id)}" title="Editar">${ic("edit")}</button></div>
     <div class="meta"><span class="bd ${ehSeg(v) ? "segb" : "ord"}">${modRot(v)}</span>${(() => { const cc = cartaoDaVtr(s, v); return cc ? `<span class="bd acc">${ic("list", 12)} ${esc(cc.nome)}</span>` : ""; })()}${v.setor && !cartaoDaVtr(s, v) ? `<span class="bd acc">${ic("pin", 12)} ${esc(N(v.setor))}${v.setor_fixo ? " (fixo)" : ""}</span>` : ""}${v.gps_off ? `<span class="bd neu">Localização encerrada</span>` : ""}${v.missao ? `<span class="bd neu">${esc(N(v.missao))}</span>` : ""}${v.horario ? `<span class="bd neu">${ic("clock", 12)} ${esc(v.horario)}</span>` : ""}<span class="bd neu">${ic("users", 12)} ${(v.integrantes || []).length} PM</span>${v.origem === "publico" ? `<span class="bd neu" title="Cadastrada pela guarnição">GU</span>` : ""}</div>
     <div class="gu">
       ${c ? `<div><span><span class="tiny">Cmt</span> ${idPM(c.posto, c.nome, "", { fmt: "html" })}${c.matricula ? ` <span class="tiny">CI ${esc(c.matricula)}</span>` : ""}</span>${contatoPM(c)}</div>` : ""}
@@ -5825,7 +5837,9 @@ function abaCfg(el) {
       <button class="btn" id="svMod">${ic("copy")} Salvar como modelo</button></div>
     <div class="card"><h3>${ic("lock")} Acesso</h3>
       <p class="tiny" style="margin-top:-6px">Gerar um novo código invalida o anterior (o link antigo deixa de funcionar para novos cadastros). Os links de VTR já criados continuam valendo.</p>
-      <button class="btn" id="rg">${ic("refresh")} Gerar novo código</button></div>
+      <div class="row mt" style="gap:8px;flex-wrap:wrap"><button class="btn" id="rg">${ic("refresh")} Gerar novo código</button></div>
+      <div class="mt"><label class="f" data-h="Escolha um código fácil de falar e digitar, por exemplo AGUIA01. Use de 5 a 20 letras e números, sem espaço. O código atual deixa de valer. Por segurança, troque o código a cada serviço: quem souber o código consegue abrir o cadastro da guarnição.">Ou escolha o código</label>
+        <div class="row" style="gap:8px"><input id="cdP" class="up sp" maxlength="20" placeholder="Ex.: AGUIA01" value=""><button class="btn gold" id="cdS">${ic("check")} Usar este código</button></div></div></div>
     <div class="card"><h3>${ic("copy")} Próximo turno</h3>
       <p class="tiny" style="margin-top:-6px">Cria um novo serviço com os mesmos setores, códigos e PR, para o próximo dia.</p>
       <button class="btn" id="dup">${ic("plus")} Duplicar para novo serviço</button></div>
@@ -5839,6 +5853,11 @@ function abaCfg(el) {
   };
   $("#rg", el).onclick = async () => { if (!(await confirma("Gerar novo código? O código atual deixará de funcionar.", "Gerar"))) return; try { await S.api.regenCodigo(s.id); toast("Novo código gerado.", "ok"); carregaServico(); } catch (x) { toast(errMsg(x), "err"); } };
   $("#dup", el).onclick = () => formServico(null, s);
+  ligaAjuda(el);
+  $("#cdS", el).onclick = async () => { const c = up($("#cdP", el).value).replace(/\s+/g, "");
+    if (!/^[A-Z0-9]{5,20}$/.test(c)) return toast("Use de 5 a 20 letras e números, sem espaço ou acento.", "err");
+    if (!(await confirma(`Trocar o código do serviço para ${c}? O código atual deixará de funcionar.`, "Trocar"))) return;
+    try { await S.api.setCodigo(s.id, c); toast(`Código ${c} em uso.`, "ok"); carregaServico(); } catch (x) { toast(/duplicate|unique|23505|já/i.test(String(x && (x.message || x.code))) ? "Este código já está em uso em outro serviço. Escolha outro." : errMsg(x), "err"); } };
   $("#svPrev", el).onclick = async () => {
     const l = $("#prevTx", el).value.split("\n").map(x => x.split("|").map(y => y.trim())).filter(x => x[0]);
     const prev = l.map(([rotulo, comando, padrao, vtr]) => ({ rotulo: up(rotulo), comando: up(comando || ""), padrao: (padrao || "").replace(/\//g, "|"), vtr: +vtr || 0 }));
