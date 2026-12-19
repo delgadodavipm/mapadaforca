@@ -2407,7 +2407,8 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
   .limCpa{transform:translate(-50%,-50%);color:#7f1d1d;font:800 13px/1 system-ui;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}.mfZhi .limCpa{display:none}
   .camB{background:#fff;color:#1f2937;border:0;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.35);padding:7px 10px;font:600 13px system-ui;cursor:pointer;display:flex;gap:6px;align-items:center}
   .camP{background:#fff;color:#1f2937;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.35);padding:10px;margin-top:6px;width:210px;max-height:260px;max-width:70vw;font:13px/1.35 system-ui;display:grid;gap:6px}
-  .camP label{display:flex;gap:7px;align-items:center;cursor:pointer}.camP select{width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#1f2937;font:13px system-ui}.camP .t{font-weight:700;margin-top:2px}.instBar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:90;display:flex;gap:10px;align-items:center;max-width:520px;margin:0 auto;padding:10px 12px;border-radius:14px;background:var(--card,#1f2a36);border:1px solid var(--line,#334);box-shadow:0 8px 28px rgba(0,0,0,.35)}.instBar img{border-radius:9px}.camP input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;flex:none;accent-color:#1d4f91}.camP{max-height:calc(100% - 20px);overflow:auto}
+  .camP label{display:flex;gap:7px;align-items:center;cursor:pointer}.camP select{width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#1f2937;font:13px system-ui}.camP .t{font-weight:700;margin-top:2px}
+.instBar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:90;display:flex;gap:10px;align-items:center;max-width:520px;margin:0 auto;padding:10px 12px;border-radius:14px;background:var(--card,#1f2a36);border:1px solid var(--line,#334);box-shadow:0 8px 28px rgba(0,0,0,.35)}.instBar img{border-radius:9px}.camP input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;flex:none;accent-color:#1d4f91}.camP{max-height:calc(100% - 20px);overflow:auto}
   .leaflet-container .camP select{background:#fff!important;color:#1f2937!important;border:1px solid #cbd5e1!important;min-height:34px;padding:5px 8px!important;font:13px system-ui!important}.leaflet-container .camP select:disabled{background:#f1f5f9!important;color:#94a3b8!important}
   .mfZlow .sedeIc:not(.sup){display:none}.mfZvlow .limCic{display:none}.mfZvlow .limCpa{font-size:10.5px}.mfCic:not(.mfZvlow) .limCpa{display:none}.mfNoSede .sedeIc{display:none}
   .lblSetor{background:rgba(255,255,255,.85);border:1px solid #0f172a55;box-shadow:none;color:#0f172a;font:700 11px/1.1 system-ui;padding:1px 4px;border-radius:4px;text-align:center}
@@ -2739,6 +2740,20 @@ body.comFixo{padding-top:62px}
 .gbtn{background:#fff;color:#1f1f1f;border:1px solid #dadce0;font-weight:600;gap:10px}.gbtn:hover{background:#f6f8fb}
 .ou{display:flex;align-items:center;gap:10px;margin:14px 0 10px;color:var(--tx3);font-size:12.5px}.ou::before,.ou::after{content:"";flex:1;height:1px;background:var(--line)}
 .axBox{display:flex;flex-direction:column;gap:4px;margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--rc);max-height:240px;overflow:auto}
+.estPill{white-space:nowrap}.estPill.aberto{background:rgba(22,163,74,.15);color:var(--ok)}.estPill.fechado{background:rgba(217,119,6,.15);color:var(--warn)}
+.acsMais>summary{cursor:pointer;list-style:none;margin-top:10px;font-size:13.5px;font-weight:600;color:var(--tx2);display:flex;gap:6px;align-items:center}.acsMais>summary::-webkit-details-marker{display:none}
+.acsMais>summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .2s}.acsMais[open]>summary::after{transform:rotate(-135deg)}
+details.card.acsMais>summary{margin-top:0}.inCards>.card{border:0;box-shadow:none;padding-left:0;padding-right:0;margin-top:6px}
+.maisAc>summary{list-style:none;cursor:pointer}.maisAc>summary::-webkit-details-marker{display:none}.maisAc{display:contents}.maisAc[open]>div{flex-basis:100%}
+.vtool{gap:8px;flex-wrap:wrap}.vtool #fq{flex-basis:100%!important}
+.st[data-fst]{cursor:pointer}.st[data-fst]:active{transform:scale(.97)}
+@media (max-width:899px){
+  .stats{display:flex;overflow-x:auto;scrollbar-width:none;border-radius:12px}.stats::-webkit-scrollbar{display:none}.st{flex:0 0 auto;min-width:96px;padding:8px 12px}.st b{font-size:21px}
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:45;margin:0;background:var(--card);border-top:1px solid var(--line);border-bottom:0;padding:2px 4px calc(2px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px rgba(0,0,0,.18)}
+  .tabs button{flex:0 0 auto;flex-direction:column;gap:2px;font-size:11px;padding:7px 10px 6px;border-bottom:0;border-top:2px solid transparent;margin:0;min-width:64px}
+  .tabs button svg{width:20px;height:20px}.tabs button.on{border-top-color:var(--acc);border-bottom-color:transparent}
+  body:has(.tabs) .wrap{padding-bottom:84px}body:has(.tabs) .fab{bottom:calc(76px + env(safe-area-inset-bottom))}body:has(.tabs) .instBar{bottom:calc(80px + env(safe-area-inset-bottom))}
+}
 </style>
 </head>
 <body>
@@ -3890,6 +3905,14 @@ function closeModal() {
 window.addEventListener("hashchange", () => { S._retorno = null; });
 /* aplicativo: guarda a página para abrir rápido e sem rede, e oferece instalar na tela inicial */
 try { if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { }); } catch (_) { }
+/* iPhone/iPad: o Safari não oferece o botão de instalar; mostra como fazer pelo Compartilhar */
+setTimeout(() => { try {
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (!ios || navigator.standalone || matchMedia("(display-mode: standalone)").matches || LS.get("mf_inst_nao", 0) > Date.now() || /^#\/(v|vv|g)\//.test(location.hash)) return;
+  const b = document.createElement("div"); b.className = "instBar";
+  b.innerHTML = `<img src="icon-192.png" alt="" width="36" height="36"><span class="sp"><b>Instalar no iPhone</b><br><span class="tiny">No Safari, toque em Compartilhar (quadrado com seta) e depois em “Adicionar à Tela de Início”.</span></span><button class="btn sm" data-n>Entendi</button>`;
+  document.body.appendChild(b); b.onclick = ev => { if (ev.target.closest("[data-n]")) { LS.set("mf_inst_nao", Date.now() + 30 * 864e5); b.remove(); } };
+} catch (_) { } }, 2500);
 window.addEventListener("beforeinstallprompt", e => {
   e.preventDefault(); if (LS.get("mf_inst_nao", 0) > Date.now() || matchMedia("(display-mode: standalone)").matches) return;
   const b = document.createElement("div"); b.className = "instBar";
@@ -5185,14 +5208,17 @@ function desenhaServico(silencioso) {
       <span class="sp srvh" style="min-width:0"><div class="tiny">${ex(s).tipo === "ordinario" ? "Serviço" : ex(s).tipo === "evento" ? "Evento" : "Operação"}</div><h1>${esc(N(up(s.operacao)))}</h1>
         <dl><div><dt>Data</dt><dd>${esc(fmtDataT(s.data))}</dd></div><div><dt>Turno</dt><dd>${esc(N(s.turno))}, ${esc(s.horario)}</dd></div>${s.pr ? `<div><dt>PR</dt><dd>${esc(N(s.pr))}</dd></div>` : ""}${cmdOrdem(s, { cmt_operacao: "Comandante" }).map(c => `<div><dt>${c.rot}</dt><dd>${idPMs(c.val, { fmt: "html" })}</dd></div>`).join("")}</dl></span>
       <button class="btn sm" id="edS">${ic("edit")}<span class="hide-m">Dados</span></button></div>
-    <div class="card mt noprint">
-      <div class="row"><span class="sp"><div class="tiny">Código de acesso das guarnições</div><span class="codebox">${esc(s.codigo)}</span></span>
-        <button class="btn sm" id="cpCod">${ic("copy")}</button><button class="btn sm ok" id="shCod">${ic("wa")} Enviar link</button><button class="btn sm gold" id="qrCod">QR code</button><button class="btn sm" id="cvBtn">${ic("users")} Convidar oficial</button><button class="btn sm" id="cdBtn">${ic("shield")} Oficial já cadastrado</button></div>
+    <div class="card mt noprint acsCard">
+      <div class="row" style="gap:8px;flex-wrap:nowrap"><span class="sp" style="min-width:0"><div class="tiny">Código das guarnições</div><span class="codebox">${esc(s.codigo)}</span></span>
+        <span class="bd estPill ${s.estado}">${s.estado === "aberto" ? ic("unlock", 13) + " Aberto" : s.estado === "fechado" ? ic("lock", 13) + " Fechado" : "Encerrado"}</span>
+        <button class="btn sm" id="cpCod" title="Copiar código">${ic("copy")}</button><button class="btn sm ok" id="shCod" title="Enviar link pelo WhatsApp">${ic("wa")}<span class="hide-m"> Enviar link</span></button></div>
+      <details class="acsMais" id="dAcs" ${LS.get("mf_acs_open", false) ? "open" : ""}><summary>Acesso, QR code, convites e situação do preenchimento</summary>
+      <div class="row mt" style="gap:8px;flex-wrap:wrap"><button class="btn sm gold" id="qrCod">QR code</button><button class="btn sm" id="cvBtn">${ic("users")} Convidar oficial</button><button class="btn sm" id="cdBtn">${ic("shield")} Oficial já cadastrado</button></div>
       <div class="seg estado mt" id="estSeg">
         <button data-e="aberto" class="aberto ${s.estado === "aberto" ? "on" : ""}">${ic("unlock", 15)} Aberto</button>
         <button data-e="fechado" class="fechado ${s.estado === "fechado" ? "on" : ""}">${ic("lock", 15)} Fechado</button>
         <button data-e="encerrado" class="encerrado ${s.estado === "encerrado" ? "on" : ""}">Encerrado</button></div>
-      <div class="row mt" style="gap:8px;align-items:flex-start"><div class="tiny sp" id="estTxt">${s.estado === "encerrado" && ex(s).desconectado_em ? `Todos desconectados às ${hmin(hhmm(ex(s).desconectado_em))} (fim da montagem). Links das guarnições, localização e convites desligados. Para voltar a usar, toque em Aberto ou Fechado.` : { aberto: "As guarnições podem cadastrar e corrigir as VTRs pelo código.", fechado: "Cadastro fechado. As guarnições só atualizam status. Edição só pelo comando.", encerrado: "Serviço encerrado: ninguém altera status pelo link. Somente leitura para as guarnições." }[s.estado]}</div>${s.estado !== "encerrado" ? `<button class="btn sm${modOn(s, "autofill") ? "" : " bad"}" id="autoBtn" title="Preenchimento de nome e posto pela CI ou nome">${ic(modOn(s, "autofill") ? "check" : "x", 14)} Preenchimento automático: ${modOn(s, "autofill") ? "ligado" : "desligado"}</button>` : ""}${s.estado !== "encerrado" ? `<button class="btn sm" id="modsGu" title="Escolha o que a guarnição pode usar neste serviço">${ic("lock", 14)} Funções da guarnição${ex(s).mods ? " (restritas)" : ""}</button>` : ""}${s.estado !== "encerrado" ? `<button class="btn sm bad" id="descTodos" title="Encerra os links das guarnições, a localização e os convites">${ic("lock", 14)} Desconectar todos</button>` : ""}</div>
+      <div class="row mt" style="gap:8px;align-items:flex-start"><div class="tiny sp" id="estTxt">${s.estado === "encerrado" && ex(s).desconectado_em ? `Todos desconectados às ${hmin(hhmm(ex(s).desconectado_em))} (fim da montagem). Links das guarnições, localização e convites desligados. Para voltar a usar, toque em Aberto ou Fechado.` : { aberto: "As guarnições podem cadastrar e corrigir as VTRs pelo código.", fechado: "Cadastro fechado. As guarnições só atualizam status. Edição só pelo comando.", encerrado: "Serviço encerrado: ninguém altera status pelo link. Somente leitura para as guarnições." }[s.estado]}</div>${s.estado !== "encerrado" ? `<button class="btn sm${modOn(s, "autofill") ? "" : " bad"}" id="autoBtn" title="Preenchimento de nome e posto pela CI ou nome">${ic(modOn(s, "autofill") ? "check" : "x", 14)} Preenchimento automático: ${modOn(s, "autofill") ? "ligado" : "desligado"}</button>` : ""}${s.estado !== "encerrado" ? `<button class="btn sm" id="modsGu" title="Escolha o que a guarnição pode usar neste serviço">${ic("lock", 14)} Funções da guarnição${ex(s).mods ? " (restritas)" : ""}</button>` : ""}${s.estado !== "encerrado" ? `<button class="btn sm bad" id="descTodos" title="Encerra os links das guarnições, a localização e os convites">${ic("lock", 14)} Desconectar todos</button>` : ""}</div></details>
     </div>
     <div class="stats mt" id="stats"></div>
     <div class="tabs noprint" id="tabs">
@@ -5205,6 +5231,8 @@ function desenhaServico(silencioso) {
   $("#edS").onclick = () => formServico(s);
   const link = baseUrl() + "?c=" + s.codigo;
   $("#cpCod").onclick = () => copiar(s.codigo);
+  $("#dAcs").ontoggle = e => LS.set("mf_acs_open", e.target.open);
+  $("#stats").onclick = e => { const b = e.target.closest("[data-fst]"); if (!b) return; S.filtro.st = S.filtro.st === b.dataset.fst ? "" : b.dataset.fst; S.tab = "vtr"; history.replaceState(null, "", "#/cmd/s/" + s.id + "/vtr"); desenhaServico(); };
   $("#qrCod").onclick = () => mostraQR(link, s);
   $("#cdBtn").onclick = () => podeAcessos() ? escolheCadastrado(s, () => toast("Acesso liberado para este serviço.", "ok")) : toast("Somente quem administra acessos pode liberar oficiais.", "err");
   $("#cvBtn").onclick = () => podeAcessos() ? telaConvitesAcesso(null, s, "acompanhar") : toast("Somente administradores convidam oficiais.", "err");
@@ -5239,10 +5267,10 @@ function atualizaCabecalho(t, pc, nAlert) {
     <div class="st"><b>${t.vtr}</b><span>Viaturas</span></div>
     <div class="st"><b>${t.moto}</b><span>Motos</span></div>
     <div class="st"><b>${t.pm}</b><span>Policiais</span></div>
-    <div class="st"><b style="color:var(--ok)">${pc.livre}</b><span>Disponíveis</span></div>
-    <div class="st"><b style="color:var(--bad)">${pc.ocupado}</b><span>Empenhadas</span></div>
-    <div class="st"><b style="color:#3b5bdb">${pc.indisp}</b><span>Indisponíveis</span></div>
-    ${nAlert ? `<div class="st" style="border-color:var(--bad)"><b style="color:var(--bad)">${nAlert}</b><span>Com erro grave</span></div>` : ""}
+    <div class="st" data-fst="livre" title="Mostrar só estas"><b style="color:var(--ok)">${pc.livre}</b><span>Disponíveis</span></div>
+    <div class="st" data-fst="ocupado" title="Mostrar só estas"><b style="color:var(--bad)">${pc.ocupado}</b><span>Empenhadas</span></div>
+    <div class="st" data-fst="indisp" title="Mostrar só estas"><b style="color:#3b5bdb">${pc.indisp}</b><span>Indisponíveis</span></div>
+    ${nAlert ? `<div class="st" data-fst="alerta" title="Mostrar só estas" style="border-color:var(--bad)"><b style="color:var(--bad)">${nAlert}</b><span>Com erro grave</span></div>` : ""}
     ${(() => { const r = (S.srv && S.srv.roteiro) || []; if (!r.length) return ""; const f = r.filter(x => x.feito).length; const atr = r.filter(x => !x.feito && prazoItem(S.srv, x) && prazoItem(S.srv, x) < new Date()).length; return `<div class="st" ${atr ? 'style="border-color:var(--bad)"' : ""}><b>${f}/${r.length}</b><span>Roteiro${atr ? ` • <span style="color:var(--bad)">${atr} atrasado(s)</span>` : ""}</span></div>`; })()}`;
 }
 
@@ -5263,14 +5291,16 @@ function abaVtr(el) {
     ${(S.cessPend || []).length ? `<div class="card" style="border-color:var(--gold)"><h3>${ic("car")} Pedidos de cessão recebidos (${S.cessPend.length})</h3>
       <p class="tiny" style="margin-top:-6px">Outro serviço do mesmo horário pediu VTR desta OPM. Ao ceder, ela continua no efetivo daqui como "empregada" e atua lá, sem contar duas vezes.</p>
       ${S.cessPend.map(p => `<div class="row" style="gap:8px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><b>VTR ${esc(limpaPrefixo(p.prefixo))}</b><span class="tiny sp">para ${esc(N(p.destino || ""))}${p.por ? " · pedido por " + esc(N(p.por)) : ""}</span>
-        <button class="btn sm ok" data-cok="${esc(p.id)}">${ic("check", 14)} Ceder</button><button class="btn sm bad" data-cno="${esc(p.id)}">${ic("x", 14)} Recusar</button></div>`).join("")}</div>` : ""}${rascV.map(r => { const v = S.vtrs.find(x => r.id === "st_" + x.id); return `<div class="rasc">${ic("clock", 15)}<span class="sp">${v ? "Edição da " + esc(nomeVtr(v)) : "Cadastro de viatura"} em andamento, salvo às <b>${hmin(hhmm(new Date(r.em)))}</b>.</span><button class="btn sm gold" data-cont="${esc(v ? v.id : "")}">Continuar</button></div>`; }).join("")}${cardPrevisto()}${cardFaltas()}${cardFuncoes()}<div class="row noprint mt">
-      ${podeUI("editar_vtr") ? `<button class="btn" id="impCpe" title="Cole a relação enviada pelas unidades do CPE (WhatsApp) e adicione ao mapa">${ic("plus")} Importar VTRs (mensagem, foto ou arquivo)</button><button class="btn" id="eqUsa">${ic("users")} Equipes salvas</button>` : ""}
-      ${S.vtrs.length ? `<button class="btn" id="distSet">${ic("pin")} Distribuir equipes e setores</button>` : ""}
+        <button class="btn sm ok" data-cok="${esc(p.id)}">${ic("check", 14)} Ceder</button><button class="btn sm bad" data-cno="${esc(p.id)}">${ic("x", 14)} Recusar</button></div>`).join("")}</div>` : ""}${rascV.map(r => { const v = S.vtrs.find(x => r.id === "st_" + x.id); return `<div class="rasc">${ic("clock", 15)}<span class="sp">${v ? "Edição da " + esc(nomeVtr(v)) : "Cadastro de viatura"} em andamento, salvo às <b>${hmin(hhmm(new Date(r.em)))}</b>.</span><button class="btn sm gold" data-cont="${esc(v ? v.id : "")}">Continuar</button></div>`; }).join("")}${cardPrevisto()}<div class="row noprint mt vtool">
+      ${podeUI("editar_vtr") ? `<button class="btn sm" id="impCpe" title="Cole a relação enviada pelas unidades do CPE (WhatsApp) e adicione ao mapa">${ic("plus")} Importar</button><button class="btn sm" id="eqUsa" title="Equipes salvas">${ic("users")} Equipes</button>` : ""}
+      ${S.vtrs.length ? `<button class="btn sm" id="distSet" title="Distribuir equipes e setores">${ic("pin")} Distribuir</button>` : ""}
       <input id="fq" placeholder="Buscar VTR, nome, CI, setor..." value="${esc(f.q)}" style="flex:2;min-width:180px">
       <select id="fg" style="flex:1;min-width:140px"><option value="">Todos os comandos</option>${grupos.map(g => `<option value="${esc(g)}" ${g === f.grupo ? "selected" : ""}>${esc(N(g))}</option>`).join("")}</select>
       <select id="fst" style="flex:1;min-width:140px"><option value="">Todos os status</option>${Object.entries(CATS).map(([k, l]) => `<option value="${k}" ${f.st === k ? "selected" : ""}>${l}</option>`).join("")}<option value="sem" ${f.st === "sem" ? "selected" : ""}>Sem status</option><option value="alerta" ${f.st === "alerta" ? "selected" : ""}>Com alerta</option></select>
     <div class="seg" id="fvw" style="flex:none"><button type="button" data-v="lista" class="${vistaVtr() === "lista" ? "on" : ""}">${ic("list", 14)} Lista</button><button type="button" data-v="cards" class="${vistaVtr() === "cards" ? "on" : ""}">${ic("car", 14)} Cartões</button></div>
-    </div><div id="lst"></div>`;
+    </div><div id="lst"></div>
+    <details class="card mt acsMais" id="dFal" ${LS.get("mf_fal_open", false) ? "open" : ""}><summary>${ic("users", 15)} Faltas, atrasos, funções, dispensas e VTR não montadas</summary><div class="inCards">${cardFaltas()}${cardFuncoes()}</div></details>`;
+  $("#dFal", el).ontoggle = e => LS.set("mf_fal_open", e.target.open);
   const desenha = () => {
     const q = up(f.q);
     const vs = S.vtrs.filter(v => {
@@ -5571,7 +5601,7 @@ function cardVtr(v) {
     </div>
     ${v.substituicoes && v.substituicoes.length ? `<div class="tiny">${ic("refresh", 12)} ${esc(textoSubst(v))}</div>` : ""}
     ${v.obs ? `<div class="tiny">📝 ${esc(F(v.obs))}</div>` : ""}
-    <div class="row" style="gap:6px;margin:6px 0 2px"><button class="chip" data-a="setor" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.setor ? "Trocar setor" : "Definir setor"}</button><button class="chip" data-a="subst" data-id="${esc(v.id)}">${ic("car", 13)} Substituir VTR</button>${v.cede_de ? `<span class="bd">recebida por cessão</span>` : `<button class="chip" data-a="ceder" data-id="${esc(v.id)}">${ic("out", 13)} Ceder</button>`}${v.token ? `<button class="chip" data-a="link" data-id="${esc(v.id)}">${ic("wa", 13)} Reenviar link</button><button class="chip" data-a="vcv" data-id="${esc(v.id)}" title="Abre a tela da guarnição, só para ver">${ic("eye", 13)} Ver como a guarnição</button>` : ""}<button class="chip" data-a="gps" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.gps_off ? "Reativar localização" : "Encerrar localização"}</button></div>
+    <div class="row" style="gap:6px;margin:6px 0 2px"><button class="chip" data-a="setor" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.setor ? "Trocar setor" : "Definir setor"}</button><details class="maisAc"><summary class="chip">${ic("list", 13)} Mais ações</summary><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="chip" data-a="subst" data-id="${esc(v.id)}">${ic("car", 13)} Substituir VTR</button>${v.cede_de ? `<span class="bd">recebida por cessão</span>` : `<button class="chip" data-a="ceder" data-id="${esc(v.id)}">${ic("out", 13)} Ceder</button>`}${v.token ? `<button class="chip" data-a="link" data-id="${esc(v.id)}">${ic("wa", 13)} Reenviar link</button><button class="chip" data-a="vcv" data-id="${esc(v.id)}" title="Abre a tela da guarnição, só para ver">${ic("eye", 13)} Ver como a guarnição</button>` : ""}<button class="chip" data-a="gps" data-id="${esc(v.id)}">${ic("pin", 13)} ${v.gps_off ? "Reativar localização" : "Encerrar localização"}</button></div></details></div>
     ${al.map(([k, m]) => `<div class="alert ${k === "bad" ? "bad" : ""}">${ic("alert")} ${esc(m)}</div>`).join("")}
     <button class="stbtn ${v.status ? ci.t : ""}" data-a="st" data-id="${esc(v.id)}">
       <span class="cd">${esc(v.status || "—")}</span>
