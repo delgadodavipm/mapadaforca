@@ -3981,7 +3981,7 @@ async function telaCodigo(app, codigo) {
     <button type="button" class="btn blk" id="btRec" style="margin-bottom:10px">${ic("link")} Já cadastrei minha VTR: recuperar o link</button>
     ${!rr && APARELHO.gu() ? `<div class="card" id="guSalva" style="border-left:4px solid var(--acc)"><div class="row" style="gap:8px"><span class="sp"><b>Guarnição salva neste aparelho</b><div class="tiny">${esc(nomeVtr(APARELHO.gu()))} • ${esc(N(APARELHO.gu().opm || ""))} • ${n2((APARELHO.gu().integrantes || []).length)} PM</div></span><button type="button" class="btn gold sm" id="guUsa">${ic("check")} Usar e revisar</button></div></div>` : ""}
     <form id="fv">${rr ? avisoRascunho(rr) : ""}${formVtr(rr ? rr.d : {}, srv, false)}
-    ${(srv.extras || {}).aprovacao !== false ? `<label class="chk mt"><input type="checkbox" id="guLoc" ${(srv.extras || {}).local_ativo ? "checked" : ""}> Confirmar pela minha localização <span class="tiny">(se a guarnição estiver junto do comandante, o cadastro é aprovado na hora; senão, aguarda aprovação do comando)</span></label>` : ""}
+    
     <input type="text" name="_hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
     <div class="card"><label class="chk" style="min-height:0;margin-bottom:8px"><input type="checkbox" id="guAp" ${APARELHO.on() ? "checked" : ""}> Guardar os dados da guarnição neste aparelho para os próximos serviços</label>
     <div class="tiny" style="margin:-4px 0 10px">Ficam só neste celular, não no sistema. ${APARELHO.gu() || Object.keys(APARELHO.pms()).length ? `<a href="#" id="guApaga">Apagar os dados salvos</a>` : ""}</div>
@@ -3999,7 +3999,8 @@ async function telaCodigo(app, codigo) {
     const d = lerFormVtr($("#fv")); const v = validaVtr(d); if (v) return toast(v, "err");
     d._hp = $("#fv")._hp.value;
     const bt = $("#btEnv"); bt.disabled = true;
-    if ($("#guLoc") && $("#guLoc").checked && navigator.geolocation) await new Promise(ok => navigator.geolocation.getCurrentPosition(p => { d._lat = p.coords.latitude; d._lng = p.coords.longitude; ok(); }, () => ok(), { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 }));
+    /* aprovação pela localização: só quando o serviço exige aprovação e o comando marcou a posição; o celular pergunta sozinho */
+    if ((srv.extras || {}).aprovacao !== false && (srv.extras || {}).local_ativo && navigator.geolocation) await new Promise(ok => navigator.geolocation.getCurrentPosition(p => { d._lat = p.coords.latitude; d._lng = p.coords.longitude; ok(); }, () => ok(), { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 }));
     try {
       const r = await S.api.pubSubmit(srv.codigo, d);
       ra.limpa(); APARELHO.guarda(d);
@@ -5921,7 +5922,7 @@ function abaAcesso(el) {
   const locOk = l && Date.now() - new Date(l.em) < 3 * 36e5;
   el.insertAdjacentHTML("afterbegin", `<div class="card"><h3>${ic("lock")} Acesso ao serviço</h3>
     <label class="chk" data-h="Desmarcado (padrão): a VTR cadastrada pela guarnição entra direto no serviço. Marcado: ela fica em “Aguardando aprovação” até o comando aprovar ou recusar."><input type="checkbox" id="acAp" ${e.aprovar_vtr !== "nao" ? "checked" : ""}> Exigir aprovação das VTRs cadastradas pelo link</label>
-    <p class="tiny" style="margin:-2px 0 8px">Com a opção ligada, a VTR fica em "Aguardando aprovação" (aba Viaturas) até o comandante ou o supervisor aprovar. É aprovada na hora quando:</p>
+    <div id="acReg" ${e.aprovar_vtr !== "nao" ? "" : "hidden"}><p class="tiny" style="margin:-2px 0 8px">Aprovada na hora quando:</p>
     <div class="grid g2">
       <div><label class="f">Guarnição junto de mim (localização)</label>
         <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" id="acLoc">${ic("pin", 14)} Marcar minha posição agora</button>
@@ -5929,7 +5930,7 @@ function abaAcesso(el) {
         ${l ? `<button class="btn sm" id="acLocOff">${ic("x", 14)} Desligar</button>` : ""}</div>
         <div class="tiny">${locOk ? `Ativa desde ${hhmm(new Date(l.em))} (vale por 3 h).` : l ? "Posição marcada há mais de 3 h: marque de novo na formatura." : "Marque na formatura, no local do PR."}</div></div>
       <div><label class="f">CI escaladas (uma por linha ou separadas por vírgula)</label><textarea id="acCis" rows="3" inputmode="numeric">${esc((e.escala_cis || []).join("\n"))}</textarea>
-        <div class="tiny">Se algum integrante da VTR tiver uma dessas CI, o cadastro é aprovado sozinho.</div></div></div>
+        <div class="tiny">Se algum integrante da VTR tiver uma dessas CI, o cadastro é aprovado sozinho.</div></div></div></div>
     <div class="row mt"><span class="sp"></span><button class="btn pri sm" id="acSv">${ic("check")} Salvar regras</button></div>
     <h3 class="mt">${ic("users")} Oficiais e policiais com função neste serviço</h3>
     <p class="tiny" style="margin-top:-6px">Só o criador do serviço, o coordenador e o comandante da operação dão acesso. Ninguém concede função acima da sua nem retira acesso de quem tem função igual ou superior. O acesso termina sozinho 2 dias após a data do serviço. O policial precisa ter entrado no aplicativo com a conta Google e informado a CI.</p>
@@ -5942,6 +5943,7 @@ function abaAcesso(el) {
   f.fn.onchange = () => { $("#acPerms", el).hidden = f.fn.value !== "auxiliar"; };
   const salva = async (campos, msg) => { try { await salvaSrv({ extras: { ...ex(S.srv), ...campos } }, msg); render(); } catch (er) { toast(errMsg(er), "err"); } };
   ligaAjuda(el);
+  $("#acAp", el).onchange = e2 => { $("#acReg", el).hidden = !e2.target.checked; };
   $("#acSv", el).onclick = () => salva({ aprovar_vtr: $("#acAp", el).checked ? "sim" : "nao", escala_cis: [...new Set($("#acCis", el).value.split(/[\s,;]+/).map(digits).filter(x => x.length >= 3))] }, "Regras salvas.");
   $("#acLoc", el).onclick = () => { if (!navigator.geolocation) return toast("Este aparelho não informa a localização.", "err");
     navigator.geolocation.getCurrentPosition(p => salva({ loc_cmt: { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), em: new Date().toISOString(), raio: +$("#acRaio", el).value } }, "Posição marcada. Vale por 3 horas."),
