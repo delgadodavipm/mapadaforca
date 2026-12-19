@@ -2740,7 +2740,7 @@ body.comFixo{padding-top:62px}
 .gbtn{background:#fff;color:#1f1f1f;border:1px solid #dadce0;font-weight:600;gap:10px}.gbtn:hover{background:#f6f8fb}
 .ou{display:flex;align-items:center;gap:10px;margin:14px 0 10px;color:var(--tx3);font-size:12.5px}.ou::before,.ou::after{content:"";flex:1;height:1px;background:var(--line)}
 .axBox{display:flex;flex-direction:column;gap:4px;margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--rc);max-height:240px;overflow:auto}
-.cartAv>div>div+div{margin-top:3px}.cartCfg .cartArea{min-width:240px}.cartCfg .cartArea select{width:100%;margin-top:2px}.cartCfg .cartCob{flex:1;min-width:240px}.dlMais{display:none}.estBox{margin-top:12px}.estBox .seg{display:flex}.estBox .seg button{flex:1;padding-left:4px;padding-right:4px;white-space:nowrap;justify-content:center;font-size:13.5px}.estTit{margin-bottom:6px;font-weight:600}.estDesc{margin-top:6px}.estPill{white-space:nowrap}.estPill.aberto{background:rgba(22,163,74,.15);color:var(--ok)}.estPill.fechado{background:rgba(217,119,6,.15);color:var(--warn)}
+.cartAv>div>div+div{margin-top:3px}.cartCfg .cartArea{min-width:240px}.cartCfg .cartArea select{width:100%;margin-top:2px}.cartCfg .cartCob{flex:1;min-width:240px}.mapCheiaB.on{width:auto;padding:0 10px;gap:6px;display:flex;align-items:center;font:600 13px system-ui;background:#1d4f91;color:#fff;border-color:#1d4f91}.mapCheiaB{width:34px;height:34px;display:grid;place-items:center;background:#fff;color:#1f2937;border:2px solid rgba(0,0,0,.2);border-radius:4px;cursor:pointer;padding:0}.leaflet-container.mapCheia{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;z-index:2000!important;margin:0!important;border-radius:0!important}body.temMapaCheio{overflow:hidden}.dlMais{display:none}.estBox{margin-top:12px}.estBox .seg{display:flex}.estBox .seg button{flex:1;padding-left:4px;padding-right:4px;white-space:nowrap;justify-content:center;font-size:13.5px}.estTit{margin-bottom:6px;font-weight:600}.estDesc{margin-top:6px}.estPill{white-space:nowrap}.estPill.aberto{background:rgba(22,163,74,.15);color:var(--ok)}.estPill.fechado{background:rgba(217,119,6,.15);color:var(--warn)}
 .acsMais>summary{cursor:pointer;list-style:none;margin-top:10px;font-size:13.5px;font-weight:600;color:var(--tx2);display:flex;gap:6px;align-items:center}.acsMais>summary::-webkit-details-marker{display:none}
 .acsMais>summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .2s}.acsMais[open]>summary::after{transform:rotate(-135deg)}
 details.card.acsMais>summary{margin-top:0}.inCards>.card{border:0;box-shadow:none;padding-left:0;padding-right:0;margin-top:6px}
@@ -6068,11 +6068,29 @@ function formFalta(tipo) {
 }
 
 /* --------- aba: MAPA (localização) --------- */
+/* todo mapa ganha o botão de tela cheia (canto superior esquerdo, abaixo do zoom) */
+function ligaTelaCheia() {
+  if (!window.L || L._mfCheia) return; L._mfCheia = true;
+  L.Map.addInitHook(function () {
+    const m = this, ctl = L.control({ position: "topleft" });
+    ctl.onAdd = () => { const b = L.DomUtil.create("button", "mapCheiaB"); b.type = "button"; b.title = "Maximizar o mapa"; b.setAttribute("aria-label", "Maximizar o mapa");
+      b.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>`;
+      L.DomEvent.disableClickPropagation(b);
+      const alterna = on => { const el = m.getContainer(); el.classList.toggle("mapCheia", on); document.body.classList.toggle("temMapaCheio", on); b.title = on ? "Minimizar o mapa" : "Maximizar o mapa";
+        b.classList.toggle("on", on); b.innerHTML = on ? `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg><span>Minimizar</span>` : `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>`;
+        setTimeout(() => m.invalidateSize(), 60); };
+      b.onclick = () => alterna(!m.getContainer().classList.contains("mapCheia"));
+      const esc = e => { if (e.key === "Escape" && m.getContainer().classList.contains("mapCheia")) alterna(false); }; document.addEventListener("keydown", esc);
+      m.on("unload", () => { document.removeEventListener("keydown", esc); document.body.classList.remove("temMapaCheio"); });
+      return b; };
+    m.whenReady(() => ctl.addTo(m));
+  });
+}
 function carregaLeaflet() {
-  if (window.L) return Promise.resolve();
+  if (window.L) { ligaTelaCheia(); return Promise.resolve(); }
   return new Promise((ok, ko) => {
     const c = document.createElement("link"); c.rel = "stylesheet"; c.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.appendChild(c);
-    const j = document.createElement("script"); j.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"; j.onload = ok; j.onerror = () => ko(new Error("Não foi possível carregar o mapa (sem internet?)")); document.head.appendChild(j);
+    const j = document.createElement("script"); j.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"; j.onload = () => { ligaTelaCheia(); ok(); }; j.onerror = () => ko(new Error("Não foi possível carregar o mapa (sem internet?)")); document.head.appendChild(j);
   });
 }
 const AREAS = {
