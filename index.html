@@ -6790,7 +6790,8 @@ function modoAreaCart(s) { const m = ex(s).cart_area; return ["oficial", "setor"
 /* setor oficial do cartão: o escolhido no cartão ou o que contém o ponto */
 function setorOfCart(c) { if (!c) return null; const a = setoresOficiais(c.setor)[0]; if (a) return a; const z = c.lat ? setorDoPonto(c.lat, c.lng) : null; return z ? { ...z, polys: SETORES_PMAM[z.cicom][z.setor] } : null; }
 const rotSetor = z => z ? `${z.cicom} · Setor ${z.setor}` : "";
-function focoCartOn(s) { const f = ex(s).cart_foco; return !(f === false || f === "false"); }
+/* no mapa da guarnição a área do cartão fica sempre destacada e o restante escurecido */
+function focoCartOn() { return true; }
 function clipMeioPlano(poly, a, b, c) {
   const out = [];
   for (let i = 0; i < poly.length; i++) {
@@ -7016,7 +7017,7 @@ function abaCart(el) {
         ${modoAreaCart(s) === "setor" ? `<div class="cartInt"><span class="sp">Dividir em <b>${nZonas(s)}</b> setor(es)<span class="tiny" style="display:block">${zonasCart(s).map(z => `Setor ${z.n}: ${z.ids.join(", ")}`).join(" • ")}</span></span><button type="button" class="btn sm" data-z="-1" ${nZonas(s) <= 1 ? "disabled" : ""}>−</button><button type="button" class="btn sm" data-z="1" ${nZonas(s) >= cartoesDe(s).filter(c => c.lat).length ? "disabled" : ""}>+</button></div>` : ""}
         <div class="tiny" style="margin-top:4px">${{ oficial: "Cada VTR patrulha o setor oficial da CICOM onde fica o seu cartão (ex.: 24ª CICOM S4). Fora dele, a guarnição e o comando são avisados.", setor: `A ${esc(nomeIntDe(s))} é dividida em setores maiores, cada um com um grupo de pontos de interesse (cartões próximos). As VTRs dos cartões de um setor patrulham o setor inteiro, sem sobrar sombra; as ruas adjacentes (entorno do cartão) também valem. Fora disso, a guarnição e o comando são avisados.`, interesse: `Todas as VTRs patrulham toda a ${esc(nomeIntDe(s))}; o aviso só ocorre ao sair dela.`, cicom: `Todas as VTRs podem patrulhar toda a ${esc((areaServico(s) || {}).nome || "área")}; o aviso só ocorre ao sair dela.`, raio: "A VTR deve ficar dentro do perímetro do ponto também no patrulhamento." }[modoAreaCart(s)]} No PRCV e na montagem, a VTR deve estar no local da atividade.</div></div>
       <div id="cCob" class="cartCob"></div>
-      <label class="chk" style="min-height:0;max-width:330px"><input type="checkbox" id="cFoco" ${focoCartOn(s) ? "checked" : ""}> No mapa da guarnição, destacar a área do cartão e escurecer o restante</label></div></div>`}
+</div></div>`}
     <div class="row mt noprint" style="gap:6px">
       ${ro ? "" : `<button class="btn sm" id="cDist">${ic("car")} Distribuir VTRs</button>`}
       <button class="btn sm" id="cPdf">${ic("print")} PDF dos cartões</button>
@@ -7080,7 +7081,6 @@ function abaCart(el) {
   { const ci = $("#cInt", el); if (ci) ci.onclick = () => editaAreaInt(el); }
   $$("[data-z]", el).forEach(b => b.onclick = async () => { const n = Math.max(1, nZonas(s) + +b.dataset.z); await salvaSrv({ extras: { ...ex(s), cart_zonas: n } }, `Área dividida em ${n} setor(es).`); abaCart(el); });
   $("#cArea", el).onclick = async e => { const b = e.target.closest("[data-m]"); if (!b || b.dataset.m === modoAreaCart(s)) return; await salvaSrv({ extras: { ...ex(s), cart_area: b.dataset.m } }, "Área de atuação: " + b.textContent + "."); abaCart(el); };
-  $("#cFoco", el).onchange = async e => { await salvaSrv({ extras: { ...ex(s), cart_foco: e.target.checked } }, e.target.checked ? "Destaque da área ligado no mapa das guarnições." : "Destaque da área desligado."); };
   { const cn = $("#cNovo", el); if (cn) cn.onclick = () => editaCartao(null, el); }
   { const ci = $("#cImp", el); if (ci) ci.onclick = () => importaCartoes(); }
   $("#cPdf", el).onclick = () => pdfCartoes(lista);
