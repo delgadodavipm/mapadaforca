@@ -4268,14 +4268,24 @@ async function telaMinhaVtr(app, link, prev) {
   { const txt = () => textoRegistro(s, v, $("#rgA").value, $("#rgL").value), at = () => { $("#rgT").textContent = txt(); };
     $("#rgA").oninput = at; $("#rgL").oninput = at; at(); ligaAjuda(app);
     $("#rgGps").onclick = () => { const b = $("#rgGps"); if (!navigator.geolocation) return toast("Este aparelho não informa a localização. Escreva o local.", "err");
-      b.disabled = true; b.innerHTML = `${ic("pin", 14)} Localizando...`; const fim = () => { b.disabled = false; b.innerHTML = `${ic("pin", 14)} Usar minha localização`; };
-      navigator.geolocation.getCurrentPosition(async p => {
-        const { latitude: la, longitude: lo } = p.coords; let t = "";
-        try { const j = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${la}&lon=${lo}`).then(r => r.json()), a = j.address || {};
-          t = [a.road || a.pedestrian || a.footway || a.square, a.house_number, a.suburb || a.neighbourhood || a.city_district].filter(Boolean).join(", "); } catch (e) { }
-        if (!t) { const sp = setorDoPonto(la, lo); t = sp ? `${sp.cicom || ""}${sp.setor ? " – setor " + sp.setor : ""}`.trim() : `${la.toFixed(5)}, ${lo.toFixed(5)}`; }
-        $("#rgL").value = up(t); at(); fim(); toast("Local preenchido. Confira e ajuste se precisar.", "ok");
-      }, e => { fim(); toast(e.code === 1 ? "Localização negada. Libere a localização do navegador ou escreva o local." : "Não foi possível obter a localização. Escreva o local.", "err"); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }); };
+      b.disabled = true; b.innerHTML = `${ic("pin", 14)} Localizando (até 12 s)...`; const fim = () => { b.disabled = false; b.innerHTML = `${ic("pin", 14)} Usar minha localização`; };
+      /* acompanha a posição por até 12 s e fica com a mais precisa (o GPS melhora nos primeiros segundos) */
+      let best = null, wid = null, acabou = false;
+      const usa = async () => { if (acabou) return; acabou = true; if (wid != null) navigator.geolocation.clearWatch(wid);
+        if (!best) { fim(); return toast("Não foi possível obter a localização. Escreva o local.", "err"); }
+        const { latitude: la, longitude: lo, accuracy: ac } = best.coords; let t = "";
+        try { const j = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=pt-BR&lat=${la}&lon=${lo}`).then(r => r.json()), a = j.address || {};
+          const lugar = j.name && !/^\d/.test(j.name) && j.name !== (a.road || "") ? j.name : "";
+          t = [lugar, a.road || a.pedestrian || a.footway || a.square, a.house_number, a.suburb || a.neighbourhood || a.quarter || a.city_district].filter((x, k, A) => x && A.indexOf(x) === k).join(", "); } catch (e) { }
+        const sp = setorDoPonto(la, lo), ref = sp ? `${sp.cicom || ""}${sp.setor ? " – setor " + sp.setor : ""}` : "";
+        if (!t) t = ref || `${la.toFixed(5)}, ${lo.toFixed(5)}`;
+        $("#rgL").value = up(t); at(); fim();
+        if (ac > 80) toast(`Localização imprecisa (cerca de ${Math.round(ac)} m). Confira o local e corrija se precisar: no computador ou em lugar fechado o celular não usa o GPS de verdade.`, "err");
+        else toast(`Local preenchido (precisão de ${Math.round(ac)} m). Confira antes de enviar.`, "ok"); };
+      wid = navigator.geolocation.watchPosition(p => { if (!best || p.coords.accuracy < best.coords.accuracy) best = p; if (p.coords.accuracy <= 20) usa(); },
+        e => { if (e.code === 1) { acabou = true; navigator.geolocation.clearWatch(wid); fim(); toast("Localização negada. Libere a localização do navegador ou escreva o local.", "err"); } },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+      setTimeout(usa, 12000); };
     $("#rgC").onclick = () => copiar(txt());
     $("#rgE").onclick = async () => {
       const f = $("#rgF").files[0], t = txt();
